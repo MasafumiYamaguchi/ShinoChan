@@ -19,26 +19,26 @@ test('theme store switches the root theme class', () => {
   useTheme.getState().setTheme('light');
 });
 
-test('the composer moves above the keyboard', async () => {
-  const { container } = render(<App />);
-  const screen = () => container.firstChild?.firstChild as HTMLElement;
-  expect(screen().getAttribute('style') ?? '').toMatch(
-    /padding-bottom:\s*26px/,
-  );
+test('only the composer moves above the keyboard', async () => {
+  const { container, findByText } = render(<App />);
+  const screen = container.firstChild?.firstChild as HTMLElement;
+  const composer = (await findByText('考えて')).parentElement?.parentElement
+    ?.parentElement as HTMLElement;
+  const style = (el: HTMLElement) => el.getAttribute('style') ?? '';
+  const screenBefore = style(screen);
+  expect(style(composer)).toMatch(/translateY\(0px\)/);
   await act(async () => {
     lynx
       .getJSModule('GlobalEventEmitter')
       .emit('keyboardstatuschanged', ['on', 300]);
   });
-  expect(screen().getAttribute('style') ?? '').toMatch(
-    /padding-bottom:\s*308px/,
-  );
+  // 300 + 8 - 26 = 282: 8px above the keyboard instead of 26px above the bottom.
+  expect(style(composer)).toMatch(/translateY\(-282px\)/);
+  expect(style(screen)).toBe(screenBefore);
   await act(async () => {
     lynx
       .getJSModule('GlobalEventEmitter')
       .emit('keyboardstatuschanged', ['off', 0]);
   });
-  expect(screen().getAttribute('style') ?? '').toMatch(
-    /padding-bottom:\s*26px/,
-  );
+  expect(style(composer)).toMatch(/translateY\(0px\)/);
 });

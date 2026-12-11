@@ -5,6 +5,8 @@ import { Icon } from '../ui/Icon.js';
 import { useKeyboardHeight } from '../ui/useKeyboardHeight.js';
 import styles from './Home.module.css';
 
+const COMPOSER_BOTTOM = 26;
+
 const SUGGESTIONS = [
   { title: '今日の話を聞いて', sub: '仕事でちょっと疲れた' },
   { title: '明日の予定', sub: '一緒に考えてほしい' },
@@ -15,13 +17,14 @@ export function Home() {
   const [text, setText] = useState('');
   const typing = text.length > 0;
   const keyboard = useKeyboardHeight();
-  // The screen's bottom padding is the home-bar inset (26px), or with the keyboard up
-  // the keyboard's height plus an 8px gap, so the greeting shrinks and nothing is covered.
+  // The composer is absolute at the bottom, so the keyboard moves only the composer
+  // and the rest of the screen stays where it is. It sits 26px above the bottom
+  // (home-bar inset); with the keyboard up, 8px above the keyboard.
   // Always set (never removed): dropping an inline style does not reset it in Lynx.
-  const bottom = keyboard > 0 ? keyboard + 8 : 26;
+  const lift = keyboard > 0 ? keyboard + 8 - COMPOSER_BOTTOM : 0;
 
   return (
-    <view className={styles.screen} style={{ paddingBottom: `${bottom}px` }}>
+    <view className={styles.screen}>
       <view className={styles.top}>
         <view
           className={styles.icbtn}
@@ -63,7 +66,10 @@ export function Home() {
         ))}
       </scroll-view>
 
-      <view className={styles.composer}>
+      <view
+        className={styles.composer}
+        style={{ transform: `translateY(${-lift}px)` }}
+      >
         <input
           className={styles.field}
           placeholder="しのにメッセージ"

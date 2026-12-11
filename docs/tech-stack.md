@@ -19,7 +19,7 @@
 | 動き・ジェスチャ | Main Thread Script、`@lynx-js/motion`、`@lynx-js/gesture-runtime` | motion は experimental。lynx-ui が中で使う範囲から |
 | 会話の一覧 | lynx-ui の `List`（中身はネイティブの `<list>`） | カリングと要素の再利用はネイティブ側がする。JS の仮想化（TanStack Virtual など）は使わない（DOM の計測に頼るので Lynx に合わない） |
 | 返事の流れ込み | 流れている最後の1件だけを別の部品・別のストアの切り出しにし、確定したメッセージは描き直さない。本文はネイティブの `<markdown>` 要素 | 長い会話の重さは、一覧の長さよりトークンごとの再描画が効く |
-| チャットの動き | 下への張り付き（`scrollToPosition`）、古い会話の読み込み（`upper-threshold-item-count`）、位置ずれ防止（`experimental-search-ref-anchor-strategy`）、キーボード回避（`keyboardstatuschanged` で画面の下の余白をキーボードの高さに。`src/ui/useKeyboardHeight.ts`） | 下から積むモードもキーボード回避も無いので自前 |
+| チャットの動き | 下への張り付き（`scrollToPosition`）、古い会話の読み込み（`upper-threshold-item-count`）、位置ずれ防止（`experimental-search-ref-anchor-strategy`）、キーボード回避（入力欄は absolute で、`keyboardstatuschanged` の高さぶん入力欄だけを translateY で上げる。他の要素は動かさない。`src/ui/useKeyboardHeight.ts`） | 下から積むモードもキーボード回避も無いので自前 |
 | 試験・整形 | Rstest + `@lynx-js/react/testing-library`、Biome | |
 
 ## まだ決めていないこと
