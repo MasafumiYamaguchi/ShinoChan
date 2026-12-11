@@ -164,6 +164,24 @@ for (const file of files(join(root, 'src'), ['.tsx'])) {
   }
 }
 
+// JS the main thread's engine (Lepus) lacks: a component renders there too, and the page
+// fails to load ("loadCard failed ... is not a function"). Add others as they are met.
+const MAIN_THREAD_MISSING = [/\.replaceAll\(/];
+for (const file of files(join(root, 'src'), ['.ts', '.tsx'])) {
+  if (file.includes('__tests__')) continue;
+  const lines = readFileSync(file, 'utf8').split('\n');
+  lines.forEach((text, i) => {
+    for (const re of MAIN_THREAD_MISSING)
+      if (re.test(text))
+        report(
+          file,
+          i + 1,
+          'error',
+          `${re.source.replace(/\\/g, '')}: not in Lynx's main-thread engine (use split/join)`,
+        );
+  });
+}
+
 for (const p of problems)
   console.log(
     `${p.level === 'error' ? 'error' : 'warn '} ${p.file}:${p.line}  ${p.msg}`,

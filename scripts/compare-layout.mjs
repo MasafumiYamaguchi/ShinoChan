@@ -8,8 +8,9 @@
 //   vertically:   as the scene's "anchor" in design/probe-map.json says (top edge by
 //                 default; bottom edge, both edges, or centre), plus height
 // Elements inside an overlay (drawer., sheet.) are compared the same way inside it (the
-// overlay is the frame); the overlay itself only by size: it is placed by a transform,
-// which layout does not report.
+// overlay is the frame); the overlay itself by size, and one anchored 'bottom' (a bottom
+// sheet) also by its distance from the bottom of the screen (the probe's rects include
+// transforms).
 //
 // Usage: node scripts/compare-layout.mjs [scene ...] [--tol 2] [--strict]
 //   Writes .probe/report.md too. --strict exits 1 on any difference.
@@ -61,11 +62,19 @@ const containerOf = (name) => {
   return null;
 };
 
+// Named in anchor.centerX, or inside one that is.
+function centredX(scene, name) {
+  return (map.scenes[scene].anchor?.centerX ?? []).some(
+    (n) => name === n || name.startsWith(`${n}.`),
+  );
+}
+
 // The scene's vertical anchor for a name: the longest listed name that is it or its parent.
 function anchorOf(scene, name) {
   let best = 'top';
   let len = -1;
   for (const [kind, names] of Object.entries(map.scenes[scene].anchor ?? {})) {
+    if (kind === 'centerX' || kind === 'fluid') continue;
     for (const n of names) {
       // Inside an overlay, the overlay is the frame: its own anchor is not inherited.
       const inherits = !Object.values(map.relativeTo).includes(n);
@@ -113,7 +122,10 @@ function compareScene(scene) {
   };
   const diffs = [];
   const missing = [];
+  // anchor.fluid: widths that follow the screen (a % max-width, flex: 1 tiles).
+  const fluid = new Set(map.scenes[scene].anchor?.fluid ?? []);
   const add = (name, what, want, got) => {
+    if (what === 'width' && fluid.has(name)) return;
     const d = got - want;
     if (Math.abs(d) > TOL)
       diffs.push({
@@ -140,6 +152,9 @@ function compareScene(scene) {
       if (spansX)
         add(name, 'width short of the screen', design.phone.w - m.w, W - a.w);
       else add(name, 'width', m.w, a.w);
+      // A bottom sheet: also where it sits (its content box, measured inside the surface).
+      if (v === 'bottom')
+        add(name, 'bottom inset', design.phone.h - m.y - m.h, H - a.y - a.h);
       if (v === 'stretch')
         add(name, 'height short of the screen', design.phone.h - m.h, H - a.h);
       else add(name, 'height', m.h, a.h);
@@ -165,12 +180,20 @@ function compareScene(scene) {
     }
     const F = frame.mock;
     const G = frame.app;
-    // Horizontal.
+    // Horizontal. (anchor.centerX: in a centred group, so placed from the centre.)
     const ml = m.x - F.x;
     const mr = F.x + F.w - m.x - m.w;
     const al = a.x - G.x;
     const ar = G.x + G.w - a.x - a.w;
-    if (ml <= 60 && mr <= 60) {
+    if (centredX(scene, name)) {
+      add(
+        name,
+        `offset from centre (x)${where}`,
+        ml + m.w / 2 - F.w / 2,
+        al + a.w / 2 - G.w / 2,
+      );
+      add(name, 'width', m.w, a.w);
+    } else if (ml <= 60 && mr <= 60) {
       add(name, `left inset${where}`, ml, al);
       add(name, `right inset${where}`, mr, ar);
     } else if (Math.abs(ml - mr) <= 2) {

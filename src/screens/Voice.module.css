@@ -14,7 +14,8 @@
 .orbWrap {
   position: absolute;
   left: 50%;
-  bottom: -32px;
+  /* The orb itself 32px below the picture; the ring (padding) around it. */
+  bottom: -38px;
   margin-left: -38px;
   padding: 6px;
   border-radius: var(--radius-pill);
@@ -24,12 +25,15 @@
 .caption {
   flex-direction: column;
   align-items: center;
-  margin-top: 56px;
+  /* 44px under the picture, as in the design (the orb hangs into it). */
+  margin-top: 44px;
 }
 
 .who {
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 12px;
+  /* The design's label sits in a 28px line, like the caption under it. */
+  line-height: 28px;
   color: var(--ink-muted);
   margin-bottom: 4px;
 }
@@ -45,7 +49,7 @@
 .controls {
   flex-direction: row;
   justify-content: center;
-  padding: 0 var(--space-4) 18px;
+  padding: 0 var(--space-4) 44px;
 }
 
 .ctl {

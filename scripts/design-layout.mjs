@@ -11,7 +11,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { chromium } from 'playwright-core';
 
@@ -33,8 +32,14 @@ if (!existsSync(join(source, 'components', 'bundle.css'))) {
 // The mocks' tokens: the app's generated tokens (same design/tokens.json) on the body,
 // and the app's own font files in place of the web font the mocks import.
 const fonts = join(root, 'src', 'assets', 'fonts');
-const face = (w, file) =>
-  `@font-face{font-family:"M PLUS Rounded 1c";font-weight:${w};src:url("${pathToFileURL(join(fonts, file)).href}");}`;
+// Both names: the mocks use "M PLUS Rounded 1c" by weight; the app's tokens (.t-title
+// and the rest) name one family per weight, "ShinoRounded-<weight>", as Lynx needs.
+// Without the second, those fall back to a system font and every text width is off.
+const face = (w, file) => {
+  // Inline: the page is set with setContent (about:blank), which may not load file: URLs.
+  const src = `data:font/ttf;base64,${readFileSync(join(fonts, file)).toString('base64')}`;
+  return `@font-face{font-family:"M PLUS Rounded 1c";font-weight:${w};src:url("${src}");}\n@font-face{font-family:"ShinoRounded-${w}";font-weight:100 900;src:url("${src}");}`;
+};
 const css = [
   face(400, 'MPLUSRounded1c-Regular.subset.ttf'),
   face(500, 'MPLUSRounded1c-Medium.subset.ttf'),
@@ -74,6 +79,14 @@ for (const [scene, def] of Object.entries(map.scenes)) {
     .replace('<body', '<body class="theme-light"');
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
+  // Measuring with a fallback font would shift every text box: stop instead.
+  // (document.fonts.check() is true for families with no face at all: load them by hand.)
+  const loaded = await page.evaluate(async () => {
+    const faces = [...document.fonts];
+    await Promise.all(faces.map((f) => f.load().catch(() => {})));
+    return faces.length > 0 && faces.every((f) => f.status === 'loaded');
+  });
+  if (!loaded) throw new Error('The app fonts did not load in the mock page.');
   const result = await page.evaluate(
     ({ phoneSel, elements }) => {
       const pick = (sel) => {

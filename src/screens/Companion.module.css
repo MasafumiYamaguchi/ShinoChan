@@ -12,9 +12,10 @@
   border-radius: var(--radius-xl);
 }
 
+/* The design spaces the profile's children 6px apart, plus their own margins. */
 .name {
   color: var(--ink);
-  margin-top: 10px;
+  margin-top: 16px;
 }
 
 .role {
@@ -27,7 +28,7 @@
 .tags {
   flex-direction: row;
   justify-content: center;
-  margin: 14px 0;
+  margin: 14px 0 20px;
 }
 
 .tagGap {
@@ -57,5 +58,6 @@
 }
 
 .mem {
+  flex-direction: column;
   margin: 0 var(--space-3);
 }

@@ -9,6 +9,9 @@
 
 /* Position and corners come from useFloatingSurface (floating.ts). */
 .sheet {
+  /* A column: in a row (this app's default) the content would be stretched to the
+     surface's height (1.5x the screen), and lynx-ui's 'fit' would measure that. */
+  flex-direction: column;
   background-color: var(--surface);
   box-shadow: var(--shadow-float);
 }
@@ -40,10 +43,14 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  margin: 0 4px;
   padding: 18px 8px 14px;
   border-radius: var(--radius-lg);
   background-color: var(--surface-sunk);
+}
+
+/* 8px between tiles, none at the ends (the design's grid gap). */
+.tileGap {
+  width: var(--space-2);
 }
 
 .tileLabel {

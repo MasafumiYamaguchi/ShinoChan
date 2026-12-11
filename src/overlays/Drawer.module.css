@@ -105,6 +105,11 @@
   padding-top: 10px;
 }
 
+/* The 2px under a row is the list's gap in the design: none under the last one. */
+.footRow {
+  margin-bottom: 0;
+}
+
 .sp {
   flex: 1;
 }

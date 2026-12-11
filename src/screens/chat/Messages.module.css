@@ -1,4 +1,6 @@
+/* A list cell does not stretch its child: each row sets its own width. */
 .dateRow {
+  width: 100%;
   flex-direction: row;
   justify-content: center;
   padding: 8px 0 18px;
@@ -14,6 +16,7 @@
 }
 
 .meRow {
+  width: 100%;
   flex-direction: row;
   justify-content: flex-end;
   padding: 0 var(--space-4) 18px;
@@ -33,10 +36,11 @@
   color: var(--ink);
 }
 
+/* Margins, not padding: the row's box is the message itself (as in the design). */
 .ai {
   flex-direction: row;
   align-items: flex-start;
-  padding: 0 var(--space-4) 18px;
+  margin: 0 var(--space-4) 18px;
 }
 
 .aiBody {

@@ -45,7 +45,7 @@ export function Voice() {
   const speakerIsShino = state === 'speaking';
 
   return (
-    <Screen>
+    <Screen bottom={0}>
       <TopBar
         left={
           <IconButton

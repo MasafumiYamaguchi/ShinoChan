@@ -44,7 +44,9 @@ export function AttachSheet() {
             <SheetHandle className={styles.handle} />
             <view {...probe('sheet.tiles')} className={styles.tiles}>
               <BigTile icon="camera" label="カメラ" probeName="sheet.tile0" />
+              <view className={styles.tileGap} />
               <BigTile icon="image" label="写真" />
+              <view className={styles.tileGap} />
               <BigTile icon="file" label="ファイル" />
             </view>
             <Row

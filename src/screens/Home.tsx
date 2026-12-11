@@ -18,8 +18,8 @@ const SUGGESTIONS = [
   { title: 'しりとりしよう', sub: '5分だけ' },
 ];
 
-// Room for the absolute dock: 26px home-bar inset + suggestions 92px + composer 90px.
-const DOCK_SPACE = 208;
+// Room for the absolute dock: 26px home-bar inset + suggestions 80px + composer 90px.
+const DOCK_SPACE = 196;
 
 export function Home() {
   const nav = useNavigate();

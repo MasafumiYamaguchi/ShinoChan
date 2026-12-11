@@ -76,6 +76,9 @@
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 12px;
   letter-spacing: 0.04em;
+  line-height: 18px;
   color: var(--ink-muted);
-  padding: 6px 16px 4px;
+  /* The design: 12px between blocks, less 4px under a label. */
+  padding: 6px 16px 0;
+  margin-bottom: 8px;
 }

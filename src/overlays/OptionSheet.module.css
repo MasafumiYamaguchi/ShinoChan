@@ -9,6 +9,9 @@
 
 /* Position and corners come from useFloatingSurface (floating.ts). */
 .sheet {
+  /* A column: in a row (this app's default) the content would be stretched to the
+     surface's height (1.5x the screen), and lynx-ui's 'fit' would measure that. */
+  flex-direction: column;
   background-color: var(--surface);
   box-shadow: var(--shadow-float);
 }

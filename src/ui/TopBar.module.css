@@ -9,8 +9,10 @@
   height: 44px;
 }
 
+/* The design's 4px gap on each side of the middle. */
 .mid {
   flex: 1;
+  margin: 0 var(--space-1);
   flex-direction: column;
   justify-content: center;
   align-items: center;
@@ -26,7 +28,7 @@
 .subtitle {
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--ink-muted);
   margin-top: 2px;
 }

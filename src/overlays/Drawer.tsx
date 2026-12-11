@@ -109,7 +109,7 @@ export function Drawer() {
 
             <view {...probe('drawer.foot')} className={styles.foot}>
               <view
-                className={styles.row}
+                className={`${styles.row} ${styles.footRow}`}
                 accessibility-element
                 accessibility-label="設定"
                 bindtap={() => go('/settings')}

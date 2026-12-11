@@ -1,5 +1,5 @@
 {
-  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (overlays are moved by transforms, so their own screen position is not compared). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar).",
+  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (an overlay itself is compared by size, and one anchored 'bottom' also by its distance from the screen's bottom). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar). 'centerX' lists elements in a centred group (compared from the centre); 'fluid' lists elements whose width follows the screen (width not compared).",
   "phone": ".oy-phone",
   "relativeTo": {
     "drawer.": "drawer",
@@ -31,7 +31,8 @@
       "anchor": {
         "stretch": ["hero"],
         "middle": ["hero.avatar", "hero.title", "hero.lead"],
-        "bottom": ["suggs", "sugg0", "composer"]
+        "bottom": ["suggs", "sugg0", "composer"],
+        "centerX": ["hero.title", "hero.lead", "hero.avatar"]
       }
     },
     "chat": {
@@ -43,7 +44,8 @@
         "ai0": ".oy-ai@0"
       },
       "anchor": {
-        "bottom": ["composer"]
+        "bottom": ["composer"],
+        "fluid": ["me0"]
       }
     },
     "chat+drawer": {
@@ -68,6 +70,10 @@
         "sheet.tile0": ".oy-tilebig@0",
         "sheet.srow0": ".oy-sheet .oy-srow@0",
         "sheet.switch0": ".oy-sheet .oy-switch@0"
+      },
+      "anchor": {
+        "fluid": ["sheet.tile0"],
+        "bottom": ["sheet"]
       }
     },
     "voice": {
@@ -83,7 +89,9 @@
         "voice.ctl0.btn": ".oy-controls .oy-icbtn@0"
       },
       "anchor": {
-        "bottom": ["voice.controls", "voice.ctl0"]
+        "bottom": ["voice.controls", "voice.ctl0"],
+        "centerX": ["voice.ctl0", "voice.caption"],
+        "fluid": ["voice.caption"]
       }
     },
     "companion": {

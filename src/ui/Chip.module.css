@@ -2,7 +2,8 @@
   flex-direction: row;
   align-items: center;
   height: 36px;
-  padding: 0 14px;
+  /* 14px in the design, less the border: the design draws its line inside. */
+  padding: 0 12.5px;
   border-radius: var(--radius-pill);
   flex-shrink: 0;
   /* Every variant has the border, so toggling does not change the width. */

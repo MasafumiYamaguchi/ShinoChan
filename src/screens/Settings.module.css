@@ -27,6 +27,7 @@
 .usageValue {
   font-family: "ShinoRounded-800", sans-serif;
   font-size: 15px;
+  line-height: 23px;
   color: var(--ink);
 }
 
@@ -53,5 +54,7 @@
 .usageNote {
   font-family: "ShinoRounded-500", sans-serif;
   font-size: 12px;
+  /* The design's note sits in the card's 23px line. */
+  line-height: 23px;
   color: var(--ink-muted);
 }

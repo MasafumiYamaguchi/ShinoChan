@@ -25,7 +25,8 @@
 .suggs {
   flex-direction: row;
   padding: 0 var(--space-3) var(--space-3);
-  height: 92px;
+  /* A 68px card and the 12px under it. */
+  height: 80px;
 }
 
 .sugg {
