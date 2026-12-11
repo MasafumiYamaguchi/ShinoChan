@@ -1,6 +1,7 @@
 /* Home (new conversation). Values follow the design system's HomeScreen. */
 .screen {
   flex-direction: column;
+  width: 100%;
   height: 100%;
   background-color: var(--bg);
   /* Placeholder insets until the host app passes the real safe area (env() is deprecated in Lynx). */
