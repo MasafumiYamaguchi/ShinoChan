@@ -5,9 +5,9 @@
   background-color: var(--bg);
   /* Placeholder insets until the host app passes the real safe area (env() is deprecated in Lynx). */
   padding-top: 40px;
-  /* Room for the absolute composer: 26px home-bar inset + its 90px height
-     (12 + 24 + 8 + 36 + 8 padding/field/bar, 2 border). Update both if the composer grows. */
-  padding-bottom: 116px;
+  /* Room for the absolute dock: 26px home-bar inset + suggestions 92px + composer 90px
+     (12 + 24 + 8 + 36 + 8 padding/field/bar, 2 border). Update it if either grows. */
+  padding-bottom: 208px;
   position: relative;
 }
 
@@ -102,13 +102,17 @@
   color: var(--ink-muted);
 }
 
-.composer {
+.dock {
   position: absolute;
-  left: var(--space-3);
-  right: var(--space-3);
+  left: 0;
+  right: 0;
   bottom: 26px;
   flex-direction: column;
-  transition: transform 0.25s;
+}
+
+.composer {
+  flex-direction: column;
+  margin: 0 var(--space-3);
   padding: 12px 8px 8px;
   background-color: var(--surface);
   border-width: 1px;
