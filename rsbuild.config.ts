@@ -2,11 +2,12 @@ import { networkInterfaces } from 'node:os';
 
 import { pluginQRCode } from '@lynx-js/qrcode-rsbuild-plugin';
 import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
-import { defineConfig } from '@lynx-js/rspeedy';
+import { defineConfig } from '@rsbuild/core';
 import { pluginTypeCheck } from '@rsbuild/plugin-type-check';
 
 // Virtual adapters a phone cannot reach (WSL / Hyper-V, Docker, VM software).
-const VIRTUAL_ADAPTER = /vEthernet|WSL|Hyper-V|Docker|VirtualBox|VMware|Loopback/i;
+const VIRTUAL_ADAPTER =
+  /vEthernet|WSL|Hyper-V|Docker|VirtualBox|VMware|Loopback/i;
 
 function isTailscale(ip: string): boolean {
   // Tailscale hands out addresses from 100.64.0.0/10.
@@ -23,7 +24,7 @@ function isPrivateLan(ip: string): boolean {
 }
 
 // The address the dev server binds to and puts in the QR code.
-// rspeedy picks the first non-loopback IPv4 when unset, which on Windows is often
+// The dev tooling picks the first non-loopback IPv4 when unset, which on Windows is often
 // the WSL adapter (172.x) that a phone cannot reach.
 // Order: SHINOCHAN_DEV_HOST, then Tailscale (reachable from the phone anywhere),
 // then the home LAN.
@@ -39,6 +40,11 @@ function devHost(): string | undefined {
 }
 
 export default defineConfig({
+  source: {
+    entry: {
+      main: './src/index.tsx',
+    },
+  },
   server: {
     host: devHost(),
   },
@@ -49,7 +55,11 @@ export default defineConfig({
         return `${url}?fullscreen=true`;
       },
     }),
-    pluginReactLynx(),
+    pluginReactLynx({
+      // Web-like defaults: flex layout and inherited text styles (font, color, line-height).
+      defaultDisplayLinear: false,
+      enableCSSInheritance: true,
+    }),
     pluginTypeCheck(),
   ],
 });

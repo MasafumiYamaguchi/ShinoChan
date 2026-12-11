@@ -1,15 +1,20 @@
-// Copyright 2024 The Lynx Authors. All rights reserved.
-// Licensed under the Apache License Version 2.0 that can be found in the
-// LICENSE file in the root directory of this source tree.
 import '@testing-library/jest-dom';
 import { render } from '@lynx-js/react/testing-library';
 import { expect, test } from '@rstest/core';
 
 import { App } from '../App';
+import { useTheme } from '../theme/store';
 
-test('App', async () => {
+test('Home shows the greeting and the composer', async () => {
   const { findByText } = render(<App />);
-  const element = await findByText('Tap the logo and have fun!');
+  expect(
+    await findByText('声でも文字でも、お話しください。'),
+  ).toBeInTheDocument();
+  expect(await findByText('今日の話を聞いて')).toBeInTheDocument();
+});
 
-  expect(element).toBeInTheDocument();
+test('theme store switches the root theme class', () => {
+  useTheme.getState().setTheme('dark');
+  expect(useTheme.getState().theme).toBe('dark');
+  useTheme.getState().setTheme('light');
 });

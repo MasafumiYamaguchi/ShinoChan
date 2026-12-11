@@ -1,0 +1,167 @@
+/* Home (new conversation). Values follow the design system's HomeScreen. */
+.screen {
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--bg);
+  /* Placeholder insets until the host app passes the real safe area (env() is deprecated in Lynx). */
+  padding-top: 40px;
+  padding-bottom: 26px;
+}
+
+.top {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px var(--space-2) 8px;
+}
+
+.mid {
+  flex: 1;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.icbtn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  align-items: center;
+  justify-content: center;
+}
+
+.pillsel {
+  flex-direction: row;
+  align-items: center;
+  height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-pill);
+}
+
+.pillName {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 16px;
+  color: var(--ink);
+  margin: 0 6px 0 8px;
+}
+
+.hero {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 0 var(--space-5);
+}
+
+.greeting {
+  color: var(--ink);
+  text-align: center;
+  margin-top: 14px;
+}
+
+.lead {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  text-align: center;
+  margin-top: 14px;
+}
+
+.suggs {
+  flex-direction: row;
+  padding: 0 var(--space-3) var(--space-3);
+  height: 92px;
+}
+
+.sugg {
+  flex-direction: column;
+  min-width: 156px;
+  margin-right: var(--space-2);
+  padding: 14px 16px;
+  background-color: var(--surface);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.suggTitle {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.suggSub {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+
+.composer {
+  flex-direction: column;
+  margin: 0 var(--space-3);
+  padding: 12px 8px 8px;
+  background-color: var(--surface);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.field {
+  height: 24px;
+  padding: 0 10px;
+  font-family: "ShinoRounded-400", sans-serif;
+  font-size: 16px;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.bar {
+  flex-direction: row;
+  align-items: center;
+}
+
+.icbtnSm {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+}
+
+.soft {
+  background-color: var(--surface-sunk);
+  margin-left: 0;
+}
+
+.ink {
+  background-color: var(--ink);
+}
+
+.chipLine {
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--line);
+}
+
+.chipText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  color: var(--ink);
+  margin-left: 6px;
+}
+
+.sp {
+  flex: 1;
+}

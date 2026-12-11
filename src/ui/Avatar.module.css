@@ -1,0 +1,46 @@
+.ava {
+  position: relative;
+  border-radius: var(--radius-pill);
+  background-color: var(--primary-soft);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.s28 {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.s40 {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.s88 {
+  width: 88px;
+  height: 88px;
+  font-size: 34px;
+}
+
+.initial {
+  font-family: "ShinoRounded-800", sans-serif;
+  color: var(--primary);
+}
+
+.online {
+  position: absolute;
+  right: 4%;
+  bottom: 4%;
+  width: 22%;
+  height: 22%;
+  min-width: 10px;
+  min-height: 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  border-width: 3px;
+  border-style: solid;
+  border-color: var(--bg);
+}

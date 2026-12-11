@@ -1,0 +1,109 @@
+import { useState } from '@lynx-js/react';
+
+import { Avatar } from '../ui/Avatar.js';
+import { Icon } from '../ui/Icon.js';
+import styles from './Home.module.css';
+
+const SUGGESTIONS = [
+  { title: '今日の話を聞いて', sub: '仕事でちょっと疲れた' },
+  { title: '明日の予定', sub: '一緒に考えてほしい' },
+  { title: 'しりとりしよう', sub: '5分だけ' },
+];
+
+export function Home() {
+  const [text, setText] = useState('');
+  const typing = text.length > 0;
+
+  return (
+    <view className={styles.screen}>
+      <view className={styles.top}>
+        <view
+          className={styles.icbtn}
+          accessibility-element
+          accessibility-label="メニュー"
+        >
+          <Icon name="menu" />
+        </view>
+        <view className={styles.mid}>
+          <view className={styles.pillsel}>
+            <Avatar size={28} online />
+            <text className={styles.pillName}>しの</text>
+            <Icon name="chevron-down" size="xs" color="ink-muted" />
+          </view>
+        </view>
+        <view
+          className={styles.icbtn}
+          accessibility-element
+          accessibility-label="新しい会話"
+        >
+          <Icon name="edit" />
+        </view>
+      </view>
+
+      <view className={styles.hero}>
+        <Avatar size={88} online />
+        <text className={`t-display ${styles.greeting}`}>
+          {'おかえりなさい。\n今日はどうでしたか？'}
+        </text>
+        <text className={styles.lead}>声でも文字でも、お話しください。</text>
+      </view>
+
+      <scroll-view scroll-orientation="horizontal" className={styles.suggs}>
+        {SUGGESTIONS.map((s) => (
+          <view key={s.title} className={styles.sugg}>
+            <text className={styles.suggTitle}>{s.title}</text>
+            <text className={styles.suggSub}>{s.sub}</text>
+          </view>
+        ))}
+      </scroll-view>
+
+      <view className={styles.composer}>
+        <input
+          className={styles.field}
+          placeholder="しのにメッセージ"
+          bindinput={(e) => setText(e.detail.value)}
+        />
+        <view className={styles.bar}>
+          <view
+            className={`${styles.icbtnSm} ${styles.soft}`}
+            accessibility-element
+            accessibility-label="添付"
+          >
+            <Icon name="plus" size="sm" />
+          </view>
+          <view className={styles.chipLine}>
+            <Icon name="sparkle" size="xs" />
+            <text className={styles.chipText}>考えて</text>
+          </view>
+          <view className={styles.sp} />
+          {typing ? (
+            <view
+              className={`${styles.icbtnSm} ${styles.ink}`}
+              accessibility-element
+              accessibility-label="送信"
+            >
+              <Icon name="arrow-up" size="sm" color="on-primary" />
+            </view>
+          ) : (
+            <>
+              <view
+                className={styles.icbtnSm}
+                accessibility-element
+                accessibility-label="音声入力"
+              >
+                <Icon name="mic" size="sm" />
+              </view>
+              <view
+                className={`${styles.icbtnSm} ${styles.ink}`}
+                accessibility-element
+                accessibility-label="音声モード"
+              >
+                <Icon name="wave" size="sm" color="on-primary" />
+              </view>
+            </>
+          )}
+        </view>
+      </view>
+    </view>
+  );
+}

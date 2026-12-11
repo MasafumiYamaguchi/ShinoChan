@@ -1,0 +1,6 @@
+.app {
+  height: 100%;
+  background-color: var(--bg);
+  font-family: "ShinoRounded-400", sans-serif;
+  color: var(--ink);
+}

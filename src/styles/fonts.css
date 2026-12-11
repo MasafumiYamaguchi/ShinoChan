@@ -1,0 +1,18 @@
+/* M PLUS Rounded 1c (OFL 1.1, src/assets/fonts/OFL.txt), subset by scripts/subset-fonts.py.
+   Lynx's @font-face has no font-weight descriptor, so each weight is its own family. */
+@font-face {
+  font-family: "ShinoRounded-400";
+  src: url("../assets/fonts/MPLUSRounded1c-Regular.subset.ttf");
+}
+@font-face {
+  font-family: "ShinoRounded-500";
+  src: url("../assets/fonts/MPLUSRounded1c-Medium.subset.ttf");
+}
+@font-face {
+  font-family: "ShinoRounded-700";
+  src: url("../assets/fonts/MPLUSRounded1c-Bold.subset.ttf");
+}
+@font-face {
+  font-family: "ShinoRounded-800";
+  src: url("../assets/fonts/MPLUSRounded1c-ExtraBold.subset.ttf");
+}
