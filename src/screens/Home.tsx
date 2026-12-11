@@ -2,6 +2,7 @@ import { useState } from '@lynx-js/react';
 
 import { Avatar } from '../ui/Avatar.js';
 import { Icon } from '../ui/Icon.js';
+import { useKeyboardHeight } from '../ui/useKeyboardHeight.js';
 import styles from './Home.module.css';
 
 const SUGGESTIONS = [
@@ -13,9 +14,14 @@ const SUGGESTIONS = [
 export function Home() {
   const [text, setText] = useState('');
   const typing = text.length > 0;
+  const keyboard = useKeyboardHeight();
+  // The screen's bottom padding is the home-bar inset (26px), or with the keyboard up
+  // the keyboard's height plus an 8px gap, so the greeting shrinks and nothing is covered.
+  // Always set (never removed): dropping an inline style does not reset it in Lynx.
+  const bottom = keyboard > 0 ? keyboard + 8 : 26;
 
   return (
-    <view className={styles.screen}>
+    <view className={styles.screen} style={{ paddingBottom: `${bottom}px` }}>
       <view className={styles.top}>
         <view
           className={styles.icbtn}

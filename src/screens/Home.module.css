@@ -5,7 +5,7 @@
   background-color: var(--bg);
   /* Placeholder insets until the host app passes the real safe area (env() is deprecated in Lynx). */
   padding-top: 40px;
-  padding-bottom: 26px;
+  /* padding-bottom is set inline by Home.tsx (home-bar inset or the keyboard). */
 }
 
 .top {
