@@ -4,7 +4,6 @@ import {
   SheetHandle,
   SheetRoot,
   SheetView,
-  useSheetSurface,
 } from '@lynx-js/lynx-ui';
 import { useNavigate } from 'react-router';
 
@@ -15,12 +14,7 @@ import type { IconName } from '../ui/icons.js';
 import { Row } from '../ui/Row.js';
 import { Switch } from '../ui/Switch.js';
 import styles from './AttachSheet.module.css';
-
-const FIT = ['fit'];
-// Floats 8px off the left, right and bottom edges with every corner round. Placed by
-// the surface (a margin on the content would push it off screen on the right).
-const FRAME = { insets: { left: 8, right: 8, bottom: 8 } };
-const RADIUS = 36;
+import { FIT, useFloatingSurface } from './floating.js';
 
 // The "+" sheet: camera / photos / files, think-before-answering, voice, remember this.
 export function AttachSheet() {
@@ -29,7 +23,7 @@ export function AttachSheet() {
   const thinking = useSettings((s) => s.thinking);
   const setSettings = useSettings((s) => s.set);
   const nav = useNavigate();
-  const surface = useSheetSurface({ frame: FRAME, cornerRadius: RADIUS });
+  const surface = useFloatingSurface();
 
   return (
     <SheetRoot

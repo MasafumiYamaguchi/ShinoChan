@@ -4,9 +4,10 @@ import { beforeEach, expect, rs, test } from '@rstest/core';
 import { MemoryRouter } from 'react-router';
 
 import { App } from '../App';
+import { OptionSheet } from '../overlays/OptionSheet';
 import { THINK_MS, TICK_MS, useChat } from '../state/chat';
 import { useMemories } from '../state/memories';
-import { useSettings } from '../state/settings';
+import { REPLY_LENGTHS, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
 import { useTheme } from '../theme/store';
 
@@ -124,14 +125,44 @@ test('forgetting a memory removes its row', async () => {
   expect(queryByText(label)).toBeNull();
 });
 
-test('theme mode cycles auto -> light -> dark', () => {
-  expect(useTheme.getState().mode).toBe('auto');
-  useTheme.getState().cycleMode();
-  expect(useTheme.getState().mode).toBe('light');
-  useTheme.getState().cycleMode();
+test('a setting with choices opens a sheet and picking applies it', async () => {
+  const { findByText, queryByText } = renderAt('/settings');
+  expect(await findByText('今月のアプリ利用')).toBeInTheDocument();
+  expect(queryByText('くわしく話す')).toBeNull();
+
+  await tapLabel('返事の長さ');
+  expect(await findByText('くわしく話す')).toBeInTheDocument();
+  // The current value is marked.
+  expect(
+    document.querySelector('[accessibility-label="ふつう、選択中"]'),
+  ).not.toBeNull();
+  await tapLabel('ながめ');
+  expect(useSettings.getState().replyLength).toBe('ながめ');
+
+  await tapLabel('テーマ');
+  expect(await findByText('端末の設定に合わせる')).toBeInTheDocument();
+  await tapLabel('ダーク');
   expect(useTheme.getState()).toMatchObject({ mode: 'dark', theme: 'dark' });
-  useTheme.getState().cycleMode();
-  expect(useTheme.getState()).toMatchObject({ mode: 'auto', theme: 'light' });
+});
+
+// The sheet unmounts after its main-thread leave animation, which does not run
+// here: check that picking asks it to close.
+test('picking an option selects it and closes the sheet', async () => {
+  const onSelect = rs.fn();
+  const onClose = rs.fn();
+  render(
+    <OptionSheet
+      open={true}
+      title="返事の長さ"
+      options={REPLY_LENGTHS}
+      value="ふつう"
+      onSelect={onSelect}
+      onClose={onClose}
+    />,
+  );
+  await tapLabel('みじかめ');
+  expect(onSelect).toHaveBeenCalledWith('みじかめ');
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 test('suggestions and composer move together above the keyboard', async () => {

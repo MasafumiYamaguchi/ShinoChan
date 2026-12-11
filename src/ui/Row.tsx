@@ -18,6 +18,10 @@ type Props = {
   dividerInset?: number;
   // Tighter side padding (4px), for rows inside a sheet.
   compact?: boolean;
+  // Bold label (the chosen option in a picker).
+  strong?: boolean;
+  // Announced as selected by screen readers.
+  selected?: boolean;
   onTap?: () => void;
 };
 
@@ -38,13 +42,17 @@ export function Row({
   divider = false,
   dividerInset = 64,
   compact = false,
+  strong = false,
+  selected,
   onTap,
 }: Props) {
   return (
     <view
       className={`${styles.row} ${compact ? styles.compact : ''}`}
       accessibility-element={onTap ? true : undefined}
-      accessibility-label={onTap ? label : undefined}
+      accessibility-label={
+        onTap ? (selected ? `${label}、選択中` : label) : undefined
+      }
       bindtap={onTap}
     >
       {divider ? (
@@ -55,7 +63,9 @@ export function Row({
       ) : null}
       {icon ? <Tile icon={icon} tone={warn ? 'warn' : tone} /> : null}
       <view className={`${styles.text} ${icon ? styles.afterTile : ''}`}>
-        <text className={`${styles.label} ${warn ? styles.warn : ''}`}>
+        <text
+          className={`${styles.label} ${warn ? styles.warn : ''} ${strong ? styles.strong : ''}`}
+        >
           {label}
         </text>
         {sub ? <text className={styles.sub}>{sub}</text> : null}

@@ -7,7 +7,7 @@
   background-color: var(--scrim);
 }
 
-/* Position and corners come from useSheetSurface (AttachSheet.tsx). */
+/* Position and corners come from useFloatingSurface (floating.ts). */
 .sheet {
   background-color: var(--surface);
   box-shadow: var(--shadow-float);

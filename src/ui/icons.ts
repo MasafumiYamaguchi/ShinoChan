@@ -32,6 +32,8 @@ export const ICONS = {
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
   'chevron-right': '<path d="M9 6l6 6-6 6"/>',
+  // Not in the design system's set; drawn on the same grid and stroke.
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   'chevron-left': '<path d="M15 6l-6 6 6 6"/>',
   'chevron-down': '<path d="M6 9l6 6 6-6"/>',
   sparkle:

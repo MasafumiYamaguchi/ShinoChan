@@ -35,6 +35,10 @@
   color: var(--ink);
 }
 
+.strong {
+  font-family: "ShinoRounded-700", sans-serif;
+}
+
 .warn {
   font-family: "ShinoRounded-700", sans-serif;
   color: var(--danger);

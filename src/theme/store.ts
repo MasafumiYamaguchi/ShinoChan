@@ -8,13 +8,21 @@ export const THEME_LABEL: Record<ThemeMode, string> = {
   light: 'ライト',
   dark: 'ダーク',
 };
-const ORDER: ThemeMode[] = ['auto', 'light', 'dark'];
+
+export const THEME_MODES = [
+  { value: 'auto', label: THEME_LABEL.auto, sub: '端末の設定に合わせる' },
+  { value: 'light', label: THEME_LABEL.light },
+  { value: 'dark', label: THEME_LABEL.dark },
+] as const satisfies readonly {
+  value: ThemeMode;
+  label: string;
+  sub?: string;
+}[];
 
 type ThemeState = {
   mode: ThemeMode;
   theme: ThemeId;
-  setTheme: (theme: ThemeId) => void;
-  cycleMode: () => void;
+  setMode: (mode: ThemeMode) => void;
 };
 
 // 'auto' should follow the system. Lynx gives JS no system color scheme yet, so it
@@ -26,12 +34,7 @@ const resolve = (mode: ThemeMode): ThemeId =>
 export const useTheme = create<ThemeState>((set) => ({
   mode: 'auto',
   theme: 'light',
-  setTheme: (theme) => set({ mode: theme, theme }),
-  cycleMode: () =>
-    set((s) => {
-      const mode = ORDER[(ORDER.indexOf(s.mode) + 1) % ORDER.length] ?? 'auto';
-      return { mode, theme: resolve(mode) };
-    }),
+  setMode: (mode) => set({ mode, theme: resolve(mode) }),
 }));
 
 export function useColor(token: ColorToken): string {

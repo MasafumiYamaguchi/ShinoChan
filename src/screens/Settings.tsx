@@ -1,6 +1,9 @@
+import { useState } from '@lynx-js/react';
+
+import { OptionSheet } from '../overlays/OptionSheet.js';
 import { useMemories } from '../state/memories.js';
-import { useSettings } from '../state/settings.js';
-import { THEME_LABEL, useTheme } from '../theme/store.js';
+import { REPLY_LENGTHS, useSettings } from '../state/settings.js';
+import { THEME_LABEL, THEME_MODES, useTheme } from '../theme/store.js';
 import { IconButton } from '../ui/IconButton.js';
 import { Group, GroupLabel, Row } from '../ui/Row.js';
 import { Screen } from '../ui/Screen.js';
@@ -21,7 +24,11 @@ export function Settings() {
   const back = useBack('/');
   const s = useSettings();
   const mode = useTheme((t) => t.mode);
-  const cycleMode = useTheme((t) => t.cycleMode);
+  const setMode = useTheme((t) => t.setMode);
+  // Which choice sheet is up. Each has its own sheet, so a closing sheet keeps
+  // its own options while it slides away.
+  const [picker, setPicker] = useState<'length' | 'theme' | null>(null);
+  const close = () => setPicker(null);
   const clearMemories = useMemories((m) => m.clear);
   const ratio = Math.min(1, USED_YEN / CAP_YEN);
 
@@ -61,7 +68,7 @@ export function Settings() {
             value={s.replyLength}
             chevron
             divider
-            onTap={s.cycleReplyLength}
+            onTap={() => setPicker('length')}
           />
           <Row
             icon="bell"
@@ -98,7 +105,7 @@ export function Settings() {
             value={THEME_LABEL[mode]}
             chevron
             divider
-            onTap={cycleMode}
+            onTap={() => setPicker('theme')}
           />
           <Row
             icon="trash"
@@ -109,6 +116,23 @@ export function Settings() {
           />
         </Group>
       </scroll-view>
+
+      <OptionSheet
+        open={picker === 'length'}
+        title="返事の長さ"
+        options={REPLY_LENGTHS}
+        value={s.replyLength}
+        onSelect={(replyLength) => s.set({ replyLength })}
+        onClose={close}
+      />
+      <OptionSheet
+        open={picker === 'theme'}
+        title="テーマ"
+        options={THEME_MODES}
+        value={mode}
+        onSelect={setMode}
+        onClose={close}
+      />
     </Screen>
   );
 }
