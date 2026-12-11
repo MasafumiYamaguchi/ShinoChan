@@ -1,0 +1,60 @@
+.dateRow {
+  flex-direction: row;
+  justify-content: center;
+  padding: 8px 0 18px;
+}
+
+.date {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  color: var(--ink-muted);
+  background-color: var(--surface-sunk);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+}
+
+.meRow {
+  flex-direction: row;
+  justify-content: flex-end;
+  padding: 0 var(--space-4) 18px;
+}
+
+.me {
+  max-width: 80%;
+  background-color: var(--primary-soft);
+  padding: 10px 16px;
+  border-radius: 24px 24px 8px 24px;
+}
+
+.meText {
+  font-family: "ShinoRounded-400", sans-serif;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--ink);
+}
+
+.ai {
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 0 var(--space-4) 18px;
+}
+
+.aiBody {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: 10px;
+  padding-top: 2px;
+}
+
+.aiText {
+  font-family: "ShinoRounded-400", sans-serif;
+  font-size: 16px;
+  line-height: 27px;
+  color: var(--ink);
+}
+
+.acts {
+  flex-direction: row;
+  margin: 4px 0 0 -8px;
+}

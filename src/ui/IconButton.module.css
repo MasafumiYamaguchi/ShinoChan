@@ -1,0 +1,38 @@
+.btn {
+  border-radius: var(--radius-pill);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.md {
+  width: 44px;
+  height: 44px;
+}
+
+.sm {
+  width: 36px;
+  height: 36px;
+}
+
+.lg {
+  width: 64px;
+  height: 64px;
+}
+
+.plain,
+.muted {
+  background-color: transparent;
+}
+
+.soft {
+  background-color: var(--surface-sunk);
+}
+
+.ink {
+  background-color: var(--ink);
+}
+
+.danger {
+  background-color: var(--danger);
+}

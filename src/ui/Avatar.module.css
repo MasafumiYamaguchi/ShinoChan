@@ -44,3 +44,11 @@
   border-style: solid;
   border-color: var(--bg);
 }
+
+.me {
+  background-color: var(--surface-sunk);
+}
+
+.meInitial {
+  color: var(--ink);
+}

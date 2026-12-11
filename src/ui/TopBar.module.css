@@ -1,0 +1,32 @@
+.top {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px var(--space-2) 8px;
+}
+
+.side {
+  width: 44px;
+  height: 44px;
+}
+
+.mid {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.title {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--ink);
+}
+
+.subtitle {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}

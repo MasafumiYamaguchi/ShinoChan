@@ -1,0 +1,19 @@
+.portrait {
+  width: 100%;
+  height: 184px;
+  border-radius: var(--radius-lg);
+  background-color: var(--primary-soft);
+  align-items: center;
+  justify-content: center;
+}
+
+.tall {
+  height: 372px;
+  border-radius: var(--radius-xl);
+}
+
+.initial {
+  font-family: "ShinoRounded-800", sans-serif;
+  font-size: 72px;
+  color: var(--accent);
+}

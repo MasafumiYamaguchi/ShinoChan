@@ -1,0 +1,61 @@
+.scroll {
+  flex: 1;
+  flex-direction: column;
+}
+
+.profile {
+  flex-direction: column;
+  align-items: center;
+  margin: 0 var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  background-color: var(--surface);
+  border-radius: var(--radius-xl);
+}
+
+.name {
+  color: var(--ink);
+  margin-top: 10px;
+}
+
+.role {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+
+.tags {
+  flex-direction: row;
+  justify-content: center;
+  margin: 14px 0;
+}
+
+.tagGap {
+  width: 6px;
+}
+
+.acts {
+  flex-direction: row;
+  width: 100%;
+}
+
+.actGap {
+  width: var(--space-2);
+}
+
+.head2 {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 18px 20px 8px;
+}
+
+.link {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  color: var(--primary);
+}
+
+.mem {
+  margin: 0 var(--space-3);
+}

@@ -59,6 +59,8 @@ export default defineConfig({
       // Web-like defaults: flex layout and inherited text styles (font, color, line-height).
       defaultDisplayLinear: false,
       enableCSSInheritance: true,
+      // lynx-ui (Sheet, Switch, ...) runs its gestures on the new gesture system.
+      enableNewGesture: true,
     }),
     pluginTypeCheck(),
   ],

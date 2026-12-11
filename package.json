@@ -12,7 +12,9 @@
     "tokens": "node scripts/gen-tokens.mjs"
   },
   "dependencies": {
+    "@lynx-js/lynx-ui": "^3.144.0",
     "@lynx-js/react": "^0.129.3",
+    "react-router": "^6.30.6",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

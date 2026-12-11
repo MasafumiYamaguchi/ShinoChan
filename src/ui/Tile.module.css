@@ -1,0 +1,28 @@
+.tile {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.plain {
+  background-color: var(--surface-sunk);
+}
+
+.ink {
+  background-color: var(--primary);
+}
+
+.slate {
+  background-color: var(--primary-soft);
+}
+
+.blush {
+  background-color: var(--blush-soft);
+}
+
+.warn {
+  background-color: transparent;
+}

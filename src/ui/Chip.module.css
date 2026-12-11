@@ -1,0 +1,34 @@
+.chip {
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  /* Every variant has the border, so toggling does not change the width. */
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: transparent;
+}
+
+.fill {
+  background-color: var(--surface-sunk);
+}
+
+.on {
+  background-color: var(--primary-soft);
+}
+
+.line {
+  border-color: var(--line);
+}
+
+.label {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.withIcon {
+  margin-left: 6px;
+}

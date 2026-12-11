@@ -1,0 +1,38 @@
+.typing {
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 16px;
+  background-color: var(--surface-sunk);
+  border-radius: 24px 24px 24px 8px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--ink-muted);
+  animation: bounce 1.2s ease-in-out infinite;
+}
+
+.d2 {
+  animation-delay: 0.15s;
+}
+
+.d3 {
+  animation-delay: 0.3s;
+  margin-right: 0;
+}
+
+@keyframes bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
