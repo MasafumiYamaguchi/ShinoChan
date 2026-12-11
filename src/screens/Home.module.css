@@ -105,9 +105,11 @@
 .dock {
   position: absolute;
   left: 0;
-  right: 0;
   bottom: 26px;
+  /* Lynx does not stretch an absolute box from left + right: give the width. */
+  width: 100%;
   flex-direction: column;
+  align-items: stretch;
 }
 
 .composer {
