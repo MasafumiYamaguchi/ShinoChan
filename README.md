@@ -21,6 +21,8 @@ npm run build    # dist/main.lynx.bundle を作る
 npm test         # Rstest
 ```
 
+dev サーバーは `lynx.config.ts` で、待ち受けと QR のアドレスを選ぶ：環境変数 `SHINOCHAN_DEV_HOST` → Tailscale（100.64.0.0/10）→ 家の LAN の順。WSL などの仮想アダプターは除く（rspeedy の既定では WSL の 172.x が選ばれ、スマホから fetch エラーになった）。選んだアドレスだけで待ち受けるので、PC からも `localhost` ではなくそのアドレスで開く。
+
 実機で見るには Lynx Explorer が要る。Android は配布版がある。iOS は配布版がシミュレーター用だけで、実機にはソースからビルドする（[Quick Start](https://lynxjs.org/guide/start/quick-start.html)）。
 
 ## しの
