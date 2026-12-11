@@ -1,6 +1,7 @@
 import { useRef, useState } from '@lynx-js/react';
 import type { NodesRef } from '@lynx-js/types';
 
+import { probe } from '../dev/probe.js';
 import { useSettings } from '../state/settings.js';
 import { useUi } from '../state/ui.js';
 import { Chip } from './Chip.js';
@@ -31,7 +32,7 @@ export function Composer({ onSend, onVoice, busy = false }: Props) {
   };
 
   return (
-    <view className={styles.composer}>
+    <view {...probe('composer')} className={styles.composer}>
       <input
         ref={input}
         className={styles.field}
@@ -40,10 +41,11 @@ export function Composer({ onSend, onVoice, busy = false }: Props) {
         bindinput={(e) => setText(e.detail.value)}
         bindconfirm={send}
       />
-      <view className={styles.bar}>
+      <view {...probe('composer.bar')} className={styles.bar}>
         <IconButton
           icon="plus"
           label="添付"
+          probeName="composer.plus"
           variant="soft"
           size="sm"
           onTap={() => openSheet(true)}
@@ -51,6 +53,7 @@ export function Composer({ onSend, onVoice, busy = false }: Props) {
         <view className={styles.gap} />
         <Chip
           label="考えて"
+          probeName="composer.chip"
           icon="sparkle"
           variant={thinking ? 'on' : 'line'}
           onTap={() => setSettings({ thinking: !thinking })}

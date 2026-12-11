@@ -3,7 +3,9 @@ import './styles/tokens.css';
 import './styles/base.css';
 
 import { Route, Routes } from 'react-router';
-
+import { ProbeScene } from './dev/ProbeScene.js';
+import { PROBE_ON, probe } from './dev/probe.js';
+import { StartScene } from './dev/startScene.js';
 import { AttachSheet } from './overlays/AttachSheet.js';
 import { Drawer } from './overlays/Drawer.js';
 import { Chat } from './screens/Chat.js';
@@ -17,7 +19,7 @@ import { useTheme } from './theme/store.js';
 export function App() {
   const theme = useTheme((s) => s.theme);
   return (
-    <view className={`theme-${theme} app`}>
+    <view {...probe('root')} className={`theme-${theme} app`}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/chat" element={<Chat />} />
@@ -27,6 +29,8 @@ export function App() {
       </Routes>
       <Drawer />
       <AttachSheet />
+      <ProbeScene />
+      {PROBE_ON ? <StartScene /> : null}
     </view>
   );
 }

@@ -1,3 +1,4 @@
+import { probe } from '../dev/probe.js';
 import styles from './Chip.module.css';
 import { Icon } from './Icon.js';
 import type { IconName } from './icons.js';
@@ -7,11 +8,20 @@ type Props = {
   icon?: IconName;
   variant?: 'fill' | 'line' | 'on';
   onTap?: () => void;
+  // Layout probe name (dev builds; see src/dev/probe.ts).
+  probeName?: string;
 };
 
-export function Chip({ label, icon, variant = 'fill', onTap }: Props) {
+export function Chip({
+  label,
+  icon,
+  variant = 'fill',
+  onTap,
+  probeName,
+}: Props) {
   return (
     <view
+      {...probe(probeName)}
       className={`${styles.chip} ${styles[variant]}`}
       accessibility-element
       accessibility-label={label}

@@ -1,0 +1,14 @@
+# Opens every scene that has a mock (and the choice sheets), one screenshot each.
+# While it runs, the dev build's layout probe writes .probe/<scene>.json.
+appId: ${APP_ID}
+name: ShinoChan tour
+---
+# The first load also fetches the fonts: give it longer.
+- runFlow: { file: shot.yaml, env: { NAME: home, WAIT_MS: 9000 } }
+- runFlow: { file: shot.yaml, env: { NAME: chat } }
+- runFlow: { file: shot.yaml, env: { NAME: chat+drawer } }
+- runFlow: { file: shot.yaml, env: { NAME: chat+sheet } }
+- runFlow: { file: shot.yaml, env: { NAME: voice } }
+- runFlow: { file: shot.yaml, env: { NAME: companion } }
+- runFlow: { file: shot.yaml, env: { NAME: settings } }
+- runFlow: { file: shot.yaml, env: { NAME: settings+picker-length } }

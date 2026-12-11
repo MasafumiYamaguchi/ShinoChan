@@ -1,5 +1,6 @@
 import type { ReactNode } from '@lynx-js/react';
 
+import { probe } from '../dev/probe.js';
 import { Icon } from './Icon.js';
 import type { IconName } from './icons.js';
 import styles from './Row.module.css';
@@ -18,6 +19,8 @@ type Props = {
   dividerInset?: number;
   // Tighter side padding (4px), for rows inside a sheet.
   compact?: boolean;
+  // Layout probe name (dev builds; see src/dev/probe.ts).
+  probeName?: string;
   // Bold label (the chosen option in a picker).
   strong?: boolean;
   // Announced as selected by screen readers.
@@ -42,12 +45,14 @@ export function Row({
   divider = false,
   dividerInset = 64,
   compact = false,
+  probeName,
   strong = false,
   selected,
   onTap,
 }: Props) {
   return (
     <view
+      {...probe(probeName)}
       className={`${styles.row} ${compact ? styles.compact : ''}`}
       accessibility-element={onTap ? true : undefined}
       accessibility-label={
@@ -84,10 +89,30 @@ export function Row({
 }
 
 // The rounded white box that groups rows.
-export function Group({ children }: { children: ReactNode }) {
-  return <view className={styles.group}>{children}</view>;
+export function Group({
+  children,
+  probeName,
+}: {
+  children: ReactNode;
+  probeName?: string;
+}) {
+  return (
+    <view {...probe(probeName)} className={styles.group}>
+      {children}
+    </view>
+  );
 }
 
-export function GroupLabel({ label }: { label: string }) {
-  return <text className={styles.glabel}>{label}</text>;
+export function GroupLabel({
+  label,
+  probeName,
+}: {
+  label: string;
+  probeName?: string;
+}) {
+  return (
+    <text {...probe(probeName)} className={styles.glabel}>
+      {label}
+    </text>
+  );
 }

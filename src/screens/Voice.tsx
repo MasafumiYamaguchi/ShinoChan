@@ -1,6 +1,7 @@
 import { useEffect, useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
+import { probe } from '../dev/probe.js';
 import { IconButton } from '../ui/IconButton.js';
 import { Orb, type OrbState } from '../ui/Orb.js';
 import { Portrait } from '../ui/Portrait.js';
@@ -60,14 +61,18 @@ export function Voice() {
       />
 
       <view className={styles.voice}>
-        <view className={styles.standee}>
-          <Portrait tall />
+        <view {...probe('voice.standee')} className={styles.standee}>
+          <Portrait tall probeName="voice.portrait" />
           <view className={styles.orbWrap}>
-            <Orb size={64} state={muted ? 'thinking' : state} />
+            <Orb
+              size={64}
+              state={muted ? 'thinking' : state}
+              probeName="voice.orb"
+            />
           </view>
         </view>
         {captions ? (
-          <view className={styles.caption}>
+          <view {...probe('voice.caption')} className={styles.caption}>
             <text className={styles.who}>
               {speakerIsShino ? 'しの' : 'あなた'}
             </text>
@@ -80,8 +85,9 @@ export function Voice() {
         ) : null}
       </view>
 
-      <view className={styles.controls}>
+      <view {...probe('voice.controls')} className={styles.controls}>
         <Control
+          probeName="voice.ctl0"
           icon={muted ? 'mic-off' : 'mic'}
           label="ミュート"
           onTap={() => setMuted(!muted)}
@@ -103,15 +109,18 @@ function Control({
   label,
   danger = false,
   onTap,
+  probeName,
 }: {
   icon: 'mic' | 'mic-off' | 'keyboard' | 'speaker' | 'close';
   label: string;
   danger?: boolean;
   onTap?: () => void;
+  probeName?: string;
 }) {
   return (
-    <view className={styles.ctl}>
+    <view {...probe(probeName)} className={styles.ctl}>
       <IconButton
+        probeName={probeName ? `${probeName}.btn` : undefined}
         icon={icon}
         label={label}
         variant={danger ? 'danger' : 'soft'}

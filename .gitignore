@@ -24,3 +24,12 @@ coverage/
 *.log
 *.local
 *.tsbuildinfo
+
+# design system source (owner's artifact; kept local, not published)
+design/source/
+
+# layout probe output, screenshots and local tools
+.probe/
+.maestro-out/
+.tools/
+.maestro/baseline/

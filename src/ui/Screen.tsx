@@ -1,5 +1,6 @@
 import type { ReactNode } from '@lynx-js/react';
 
+import { probe } from '../dev/probe.js';
 import styles from './Screen.module.css';
 
 // A full screen with the top inset. The inset is a placeholder until the host app
@@ -12,7 +13,11 @@ export function Screen({
   bottom?: number;
 }) {
   return (
-    <view className={styles.screen} style={{ paddingBottom: `${bottom}px` }}>
+    <view
+      {...probe('screen')}
+      className={styles.screen}
+      style={{ paddingBottom: `${bottom}px` }}
+    >
       {children}
     </view>
   );

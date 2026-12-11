@@ -15,6 +15,10 @@
 
 .inner {
   flex-direction: column;
+}
+
+.body {
+  flex-direction: column;
   padding: 10px var(--space-4) 30px;
 }
 

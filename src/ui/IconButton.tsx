@@ -1,3 +1,4 @@
+import { probe } from '../dev/probe.js';
 import type { ColorToken } from '../theme/colors.js';
 import { Icon } from './Icon.js';
 import styles from './IconButton.module.css';
@@ -22,6 +23,8 @@ type Props = {
   // Icon size; by default md, or sm in a small button.
   iconSize?: 'md' | 'sm' | 'xs';
   onTap?: () => void;
+  // Layout probe name (dev builds; see src/dev/probe.ts).
+  probeName?: string;
 };
 
 // 44px by default (the smallest tap target); sm 36px, lg 64px.
@@ -32,9 +35,11 @@ export function IconButton({
   iconSize,
   size = 'md',
   onTap,
+  probeName,
 }: Props) {
   return (
     <view
+      {...probe(probeName)}
       className={`${styles.btn} ${styles[size]} ${styles[variant]}`}
       accessibility-element
       accessibility-label={label}

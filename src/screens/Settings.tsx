@@ -1,8 +1,10 @@
-import { useState } from '@lynx-js/react';
+import { useEffect } from '@lynx-js/react';
 
+import { probe } from '../dev/probe.js';
 import { OptionSheet } from '../overlays/OptionSheet.js';
 import { useMemories } from '../state/memories.js';
 import { REPLY_LENGTHS, useSettings } from '../state/settings.js';
+import { useUi } from '../state/ui.js';
 import { THEME_LABEL, THEME_MODES, useTheme } from '../theme/store.js';
 import { IconButton } from '../ui/IconButton.js';
 import { Group, GroupLabel, Row } from '../ui/Row.js';
@@ -27,8 +29,11 @@ export function Settings() {
   const setMode = useTheme((t) => t.setMode);
   // Which choice sheet is up. Each has its own sheet, so a closing sheet keeps
   // its own options while it slides away.
-  const [picker, setPicker] = useState<'length' | 'theme' | null>(null);
+  const picker = useUi((u) => u.picker);
+  const setPicker = useUi((u) => u.setPicker);
   const close = () => setPicker(null);
+  // A choice sheet belongs to this screen: leaving closes it.
+  useEffect(() => () => useUi.getState().setPicker(null), []);
   const clearMemories = useMemories((m) => m.clear);
   const ratio = Math.min(1, USED_YEN / CAP_YEN);
 
@@ -39,7 +44,7 @@ export function Settings() {
         title="設定"
       />
       <scroll-view scroll-orientation="vertical" className={styles.scroll}>
-        <view className={styles.card}>
+        <view {...probe('card')} className={styles.card}>
           <view className={styles.usageHead}>
             <text className={styles.usageLabel}>今月のアプリ利用</text>
             <text className={styles.usageValue}>
@@ -47,7 +52,7 @@ export function Settings() {
               <text className={styles.usageCap}>{`/ ${yen(CAP_YEN)}`}</text>
             </text>
           </view>
-          <view className={styles.meter}>
+          <view {...probe('meter')} className={styles.meter}>
             <view
               className={styles.meterFill}
               style={{ width: `${Math.round(ratio * 100)}%` }}
@@ -58,9 +63,16 @@ export function Settings() {
           </text>
         </view>
 
-        <GroupLabel label="会話" />
-        <Group>
-          <Row icon="wave" tone="ink" label="声" value="準備中" chevron />
+        <GroupLabel label="会話" probeName="glabel0" />
+        <Group probeName="group0">
+          <Row
+            icon="wave"
+            tone="ink"
+            label="声"
+            value="準備中"
+            chevron
+            probeName="row0"
+          />
           <Row
             icon="sliders"
             tone="blush"
@@ -78,6 +90,7 @@ export function Settings() {
             trailing={
               <Switch
                 label="通知"
+                probeName="switch0"
                 checked={s.notifications}
                 onChange={(on) => s.set({ notifications: on })}
               />
@@ -85,8 +98,8 @@ export function Settings() {
           />
         </Group>
 
-        <GroupLabel label="記憶" />
-        <Group>
+        <GroupLabel label="記憶" probeName="glabel1" />
+        <Group probeName="group1">
           <Row
             icon="bookmark"
             tone="ink"

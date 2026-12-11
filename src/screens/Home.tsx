@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router';
 
+import { probe } from '../dev/probe.js';
 import { useChat } from '../state/chat.js';
 import { useUi } from '../state/ui.js';
 import { Avatar } from '../ui/Avatar.js';
@@ -48,19 +49,29 @@ export function Home() {
         <CompanionPill onTap={() => nav('/companion')} />
       </TopBar>
 
-      <view className={styles.hero}>
-        <Avatar size={88} online />
-        <text className={`t-display ${styles.greeting}`}>
+      <view {...probe('hero')} className={styles.hero}>
+        <Avatar size={88} online probeName="hero.avatar" />
+        <text
+          {...probe('hero.title')}
+          className={`t-display ${styles.greeting}`}
+        >
           {'おかえりなさい。\n今日はどうでしたか？'}
         </text>
-        <text className={styles.lead}>声でも文字でも、お話しください。</text>
+        <text {...probe('hero.lead')} className={styles.lead}>
+          声でも文字でも、お話しください。
+        </text>
       </view>
 
       <Dock lift={lift}>
-        <scroll-view scroll-orientation="horizontal" className={styles.suggs}>
-          {SUGGESTIONS.map((s) => (
+        <scroll-view
+          {...probe('suggs')}
+          scroll-orientation="horizontal"
+          className={styles.suggs}
+        >
+          {SUGGESTIONS.map((s, i) => (
             <view
               key={s.title}
+              {...probe(i === 0 ? 'sugg0' : undefined)}
               className={styles.sugg}
               accessibility-element
               accessibility-label={s.title}

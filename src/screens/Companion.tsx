@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router';
 
+import { probe } from '../dev/probe.js';
 import { useMemories } from '../state/memories.js';
 import { Button } from '../ui/Button.js';
 import { Chip } from '../ui/Chip.js';
@@ -25,18 +26,20 @@ export function Companion() {
         right={<IconButton icon="more" label="その他" />}
       />
       <scroll-view scroll-orientation="vertical" className={styles.scroll}>
-        <view className={styles.profile}>
-          <Portrait />
-          <text className={`t-title ${styles.name}`}>しの</text>
+        <view {...probe('profile')} className={styles.profile}>
+          <Portrait probeName="profile.portrait" />
+          <text {...probe('profile.name')} className={`t-title ${styles.name}`}>
+            しの
+          </text>
           <text className={styles.role}>あなた付きのメイド・3か月目</text>
-          <view className={styles.tags}>
+          <view {...probe('profile.tags')} className={styles.tags}>
             <Chip label="物静か" />
             <view className={styles.tagGap} />
             <Chip label="ていねい" />
             <view className={styles.tagGap} />
             <Chip label="丸眼鏡" />
           </view>
-          <view className={styles.acts}>
+          <view {...probe('profile.acts')} className={styles.acts}>
             <Button label="話す" icon="chat" grow onTap={() => nav('/chat')} />
             <view className={styles.actGap} />
             <Button
@@ -49,18 +52,19 @@ export function Companion() {
           </view>
         </view>
 
-        <view className={styles.head2}>
+        <view {...probe('head2')} className={styles.head2}>
           <text className="t-headline">覚えていること</text>
           <text className={styles.link}>すべて見る</text>
         </view>
         <view className={styles.mem}>
-          <Group>
+          <Group probeName="mem">
             {memories.length === 0 ? (
               <Row label="まだ何も覚えていません" />
             ) : (
               memories.map((m, i) => (
                 <Row
                   key={m.id}
+                  probeName={i === 0 ? 'mem.row0' : undefined}
                   label={m.text}
                   sub={m.from}
                   divider={i > 0}

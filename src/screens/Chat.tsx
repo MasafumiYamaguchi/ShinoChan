@@ -40,6 +40,9 @@ export function Chat() {
     ? [...messages, { id: streamingId, role: 'streaming', text: '' }]
     : messages;
   const count = 1 + items.length;
+  // The first of each kind is measured by the layout probe (dev builds).
+  const firstMe = items.findIndex((m) => m.role === 'me');
+  const firstShino = items.findIndex((m) => m.role === 'shino');
 
   // Keep the newest line in view: on a new item, when the reply is committed (the
   // count stays the same but the action row appears under it), and when the keyboard
@@ -95,14 +98,20 @@ export function Chat() {
         {/* One array, so the arriving reply keeps its list-item (same key) when it
             is committed: the native list updates that cell instead of removing
             it and inserting a new one. */}
-        {items.map((m) => (
+        {items.map((m, i) => (
           <list-item key={m.id} item-key={m.id}>
             {m.role === 'streaming' ? (
               <StreamingMessage />
             ) : m.role === 'me' ? (
-              <MyMessage text={m.text} />
+              <MyMessage
+                text={m.text}
+                probeName={i === firstMe ? 'me0' : undefined}
+              />
             ) : (
-              <ShinoMessage text={m.text} />
+              <ShinoMessage
+                text={m.text}
+                probeName={i === firstShino ? 'ai0' : undefined}
+              />
             )}
           </list-item>
         ))}

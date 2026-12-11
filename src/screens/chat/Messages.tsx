@@ -1,5 +1,6 @@
 import { memo } from '@lynx-js/react';
 
+import { probe } from '../../dev/probe.js';
 import { useChat } from '../../state/chat.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { IconButton } from '../../ui/IconButton.js';
@@ -8,10 +9,16 @@ import styles from './Messages.module.css';
 
 // Her words sit on the ground as reading text; only mine go in a bubble.
 
-export const MyMessage = memo(function MyMessage({ text }: { text: string }) {
+export const MyMessage = memo(function MyMessage({
+  text,
+  probeName,
+}: {
+  text: string;
+  probeName?: string;
+}) {
   return (
     <view className={styles.meRow}>
-      <view className={styles.me}>
+      <view {...probe(probeName)} className={styles.me}>
         <text className={styles.meText}>{text}</text>
       </view>
     </view>
@@ -20,11 +27,13 @@ export const MyMessage = memo(function MyMessage({ text }: { text: string }) {
 
 export const ShinoMessage = memo(function ShinoMessage({
   text,
+  probeName,
 }: {
   text: string;
+  probeName?: string;
 }) {
   return (
-    <view className={styles.ai}>
+    <view {...probe(probeName)} className={styles.ai}>
       <Avatar size={28} />
       <view className={styles.aiBody}>
         <text className={styles.aiText}>{text}</text>
@@ -85,7 +94,9 @@ export function StreamingMessage() {
 export function DateChip({ label }: { label: string }) {
   return (
     <view className={styles.dateRow}>
-      <text className={styles.date}>{label}</text>
+      <text {...probe('datechip')} className={styles.date}>
+        {label}
+      </text>
     </view>
   );
 }

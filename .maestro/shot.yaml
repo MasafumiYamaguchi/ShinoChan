@@ -1,0 +1,25 @@
+# One scene: open the dev build straight at it (…bundle?scene=NAME, see
+# src/dev/startScene.ts), let it settle (loading, the overlay's animation, and the
+# layout probe's 800ms quiet time), then take its screenshot or compare it with the
+# baseline (MODE=assert). Waits are fixed: Lynx's labels are not in Maestro's tree.
+appId: ${APP_ID}
+---
+- stopApp: ${APP_ID}
+- openLink: ${OPEN_PREFIX + encodeURIComponent(encodeURIComponent(NAME))}
+# Maestro has no plain sleep: wait for something that never appears.
+- extendedWaitUntil:
+    visible: "zz-never-shown"
+    timeout: ${WAIT_MS || 5000}
+    optional: true
+- runFlow:
+    when:
+      true: ${MODE == 'assert'}
+    commands:
+      - assertScreenshot:
+          path: ${BASELINE}/${NAME}.png
+- runFlow:
+    when:
+      true: ${MODE != 'assert'}
+    commands:
+      - takeScreenshot:
+          path: ${NAME}

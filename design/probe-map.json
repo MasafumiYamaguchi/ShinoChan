@@ -1,0 +1,118 @@
+{
+  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (overlays are moved by transforms, so their own screen position is not compared). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar).",
+  "phone": ".oy-phone",
+  "relativeTo": {
+    "drawer.": "drawer",
+    "sheet.": "sheet"
+  },
+  "topBar": {
+    "top": ".oy-top",
+    "top.left": ".oy-top > :first-child",
+    "top.mid": ".oy-top > .mid"
+  },
+  "composer": {
+    "composer": ".oy-composer",
+    "composer.bar": ".oy-composer .bar",
+    "composer.plus": ".oy-composer .bar > :first-child",
+    "composer.chip": ".oy-composer .oy-chip"
+  },
+  "scenes": {
+    "home": {
+      "preview": "HomeScreen",
+      "include": ["topBar", "composer"],
+      "elements": {
+        "hero": ".oy-hero",
+        "hero.avatar": ".oy-hero .oy-ava",
+        "hero.title": ".oy-hero h1",
+        "hero.lead": ".oy-hero p",
+        "suggs": ".oy-suggs",
+        "sugg0": ".oy-sugg@0"
+      },
+      "anchor": {
+        "stretch": ["hero"],
+        "middle": ["hero.avatar", "hero.title", "hero.lead"],
+        "bottom": ["suggs", "sugg0", "composer"]
+      }
+    },
+    "chat": {
+      "preview": "ChatScreen",
+      "include": ["topBar", "composer"],
+      "elements": {
+        "datechip": ".oy-datechip",
+        "me0": ".oy-me@0",
+        "ai0": ".oy-ai@0"
+      },
+      "anchor": {
+        "bottom": ["composer"]
+      }
+    },
+    "chat+drawer": {
+      "preview": "DrawerScreen",
+      "elements": {
+        "drawer": ".oy-drawer",
+        "drawer.search": ".oy-drawer .oy-search",
+        "drawer.row0": ".oy-drawer .oy-row@0",
+        "drawer.sec0": ".oy-drawer .oy-sec@0",
+        "drawer.foot": ".oy-drawer .foot"
+      },
+      "anchor": {
+        "stretch": ["drawer"],
+        "bottom": ["drawer.foot"]
+      }
+    },
+    "chat+sheet": {
+      "preview": "SheetScreen",
+      "elements": {
+        "sheet": ".oy-sheet",
+        "sheet.tiles": ".oy-sheet .oy-tiles",
+        "sheet.tile0": ".oy-tilebig@0",
+        "sheet.srow0": ".oy-sheet .oy-srow@0",
+        "sheet.switch0": ".oy-sheet .oy-switch@0"
+      }
+    },
+    "voice": {
+      "preview": "VoiceScreen",
+      "include": ["topBar"],
+      "elements": {
+        "voice.standee": ".oy-standee",
+        "voice.portrait": ".oy-standee .oy-portrait",
+        "voice.orb": ".oy-orb",
+        "voice.caption": ".oy-caption",
+        "voice.controls": ".oy-controls",
+        "voice.ctl0": ".oy-ctl@0",
+        "voice.ctl0.btn": ".oy-controls .oy-icbtn@0"
+      },
+      "anchor": {
+        "bottom": ["voice.controls", "voice.ctl0"]
+      }
+    },
+    "companion": {
+      "preview": "CompanionScreen",
+      "include": ["topBar"],
+      "elements": {
+        "profile": ".oy-profile",
+        "profile.portrait": ".oy-profile .oy-portrait",
+        "profile.name": ".oy-profile h2",
+        "profile.tags": ".oy-profile .tags",
+        "profile.acts": ".oy-profile .acts",
+        "head2": ".oy-head2",
+        "mem": ".oy-mem",
+        "mem.row0": ".oy-mem .oy-srow@0"
+      }
+    },
+    "settings": {
+      "preview": "SettingsScreen",
+      "include": ["topBar"],
+      "elements": {
+        "card": ".oy-card",
+        "meter": ".oy-meter",
+        "glabel0": ".oy-glabel@0",
+        "group0": ".oy-group@0",
+        "row0": ".oy-srow@0",
+        "switch0": ".oy-switch@0",
+        "glabel1": ".oy-glabel@1",
+        "group1": ".oy-group@1"
+      }
+    }
+  }
+}

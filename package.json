@@ -4,9 +4,15 @@
   "type": "module",
   "scripts": {
     "build": "rsbuild build",
-    "check": "biome check --write",
+    "check": "biome check --write && node scripts/lint-lynx.mjs",
+    "design:layout": "node scripts/design-layout.mjs",
     "dev": "rsbuild dev",
+    "e2e:baseline": "node scripts/maestro.mjs baseline",
+    "e2e:tour": "node scripts/maestro.mjs tour",
+    "e2e:visual": "node scripts/maestro.mjs visual",
     "format": "biome format --write",
+    "layout:compare": "node scripts/compare-layout.mjs",
+    "lint:lynx": "node scripts/lint-lynx.mjs",
     "preview": "rsbuild preview",
     "test": "rstest run",
     "tokens": "node scripts/gen-tokens.mjs"
@@ -31,6 +37,8 @@
     "@types/react": "^19.2.18",
     "agent-lynx": "^0.14.29",
     "jsdom": "^27.4.0",
+    "known-css-properties": "^0.37.0",
+    "playwright-core": "^1.57.0",
     "typescript": "^6.0.3"
   },
   "engines": {

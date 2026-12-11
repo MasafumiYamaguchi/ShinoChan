@@ -7,6 +7,7 @@ import {
 } from '@lynx-js/lynx-ui';
 import { useNavigate } from 'react-router';
 
+import { probe } from '../dev/probe.js';
 import { useSettings } from '../state/settings.js';
 import { useUi } from '../state/ui.js';
 import { Icon } from '../ui/Icon.js';
@@ -39,61 +40,74 @@ export function AttachSheet() {
           innerClassName={styles.inner}
           surface={surface}
         >
-          <SheetHandle className={styles.handle} />
-          <view className={styles.tiles}>
-            <BigTile icon="camera" label="カメラ" />
-            <BigTile icon="image" label="写真" />
-            <BigTile icon="file" label="ファイル" />
+          <view {...probe('sheet')} className={styles.body}>
+            <SheetHandle className={styles.handle} />
+            <view {...probe('sheet.tiles')} className={styles.tiles}>
+              <BigTile icon="camera" label="カメラ" probeName="sheet.tile0" />
+              <BigTile icon="image" label="写真" />
+              <BigTile icon="file" label="ファイル" />
+            </view>
+            <Row
+              icon="sparkle"
+              tone="ink"
+              label="考えてから答える"
+              probeName="sheet.srow0"
+              sub="少し時間をかけて丁寧に"
+              dividerInset={52}
+              compact
+              trailing={
+                <Switch
+                  label="考えてから答える"
+                  probeName="sheet.switch0"
+                  checked={thinking}
+                  onChange={(on) => setSettings({ thinking: on })}
+                />
+              }
+            />
+            <Row
+              icon="wave"
+              tone="slate"
+              label="声で話す"
+              sub="音声モードに切り替える"
+              chevron
+              divider
+              dividerInset={52}
+              compact
+              onTap={() => {
+                setOpen(false);
+                nav('/voice');
+              }}
+            />
+            <Row
+              icon="bookmark"
+              tone="blush"
+              label="覚えておいて"
+              sub="この会話を記憶に残す"
+              chevron
+              divider
+              dividerInset={52}
+              compact
+              onTap={() => setOpen(false)}
+            />
           </view>
-          <Row
-            icon="sparkle"
-            tone="ink"
-            label="考えてから答える"
-            sub="少し時間をかけて丁寧に"
-            dividerInset={52}
-            compact
-            trailing={
-              <Switch
-                label="考えてから答える"
-                checked={thinking}
-                onChange={(on) => setSettings({ thinking: on })}
-              />
-            }
-          />
-          <Row
-            icon="wave"
-            tone="slate"
-            label="声で話す"
-            sub="音声モードに切り替える"
-            chevron
-            divider
-            dividerInset={52}
-            compact
-            onTap={() => {
-              setOpen(false);
-              nav('/voice');
-            }}
-          />
-          <Row
-            icon="bookmark"
-            tone="blush"
-            label="覚えておいて"
-            sub="この会話を記憶に残す"
-            chevron
-            divider
-            dividerInset={52}
-            compact
-            onTap={() => setOpen(false)}
-          />
         </SheetContent>
       </SheetView>
     </SheetRoot>
   );
 }
 
-function BigTile({ icon, label }: { icon: IconName; label: string }) {
+function BigTile({
+  icon,
+  label,
+  probeName,
+}: {
+  icon: IconName;
+  label: string;
+  probeName?: string;
+}) {
   return (
     <view
+      {...probe(probeName)}
       className={styles.tile}
       accessibility-element
       accessibility-label={label}

@@ -1,0 +1,40 @@
+{
+  "scene": "chat+drawer",
+  "preview": "DrawerScreen",
+  "phone": {
+    "w": 360,
+    "h": 760
+  },
+  "rects": {
+    "drawer": {
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 760
+    },
+    "drawer.search": {
+      "x": 12,
+      "y": 48,
+      "w": 226,
+      "h": 44
+    },
+    "drawer.row0": {
+      "x": 10,
+      "y": 98,
+      "w": 280,
+      "h": 48
+    },
+    "drawer.sec0": {
+      "x": 10,
+      "y": 248,
+      "w": 280,
+      "h": 36
+    },
+    "drawer.foot": {
+      "x": 10,
+      "y": 679,
+      "w": 280,
+      "h": 59
+    }
+  }
+}
