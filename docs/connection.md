@@ -9,21 +9,23 @@
 
 ## 契約（v1）
 
-`/v1/pair` のほかは `Authorization: Bearer <token>` が要る。無い・違うときは 401。
+`/v1/pair` のほかは `Authorization: Bearer <token>` が要る。無い・違うときは 401。`Origin` の付いた要求（ブラウザのページから）は、どの道も 403 `origin`。
 
 | 道 | 中身 | 返り |
 |---|---|---|
-| `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403／429 |
+| `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403 `wrong`（数字が違う）／429（数字が出ていない・期限切れ・5 回まちがえた）／409 `full`（8 台つないでいる） |
 | `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?}` |
 | `POST /v1/turns` | `{clientTurnId, text}`（2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／423 `sleeping`／503 `starting` |
 | `GET /v1/turns/:id/events?after=n` | n より後の事象。無ければ 8 秒まで待つ | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
 
+形が違うときは 400。`clientTurnId` は英数字と `_` `-` で 8〜64 文字、`deviceName` は 1〜40 文字。
+
 事象は `{n, type, ...}`。`type` は次のどれか。
 
 | type | 中身 | 意味 |
 |---|---|---|
-| `thinking` | — | 考え始めた |
+| `thinking` | — | 考え始めた（受けた直後に 1 回。長く考えるときは、一言の後にもう一度） |
 | `text` | `text` | 返事の一部。届いた順につなげる |
 | `silent` | — | 返事をしなかった |
 | `forgotten` | `turnId`（`null` もある） | 示したターンと、この頼みの文を画面から消す |

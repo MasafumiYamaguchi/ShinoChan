@@ -35,6 +35,7 @@ const MAX_BODY = 32 * 1024;
 const MAX_TEXT = 2000;
 const MAX_CODE_TRIES = 5;
 const CODE_MS = 5 * 60_000;
+const CLIENT_TURN_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const ROOT = join(import.meta.dirname, '..');
 
 const digest = (s) => createHash('sha256').update(s).digest();
@@ -138,12 +139,22 @@ export function createDoor({
 
   async function route(req, url, res) {
     const key = `${req.method} ${url.pathname}`;
+    // A web page's request: the backend serves none. If Lynx sent an Origin, it shows here.
+    if (req.headers.origin !== undefined) throw new HttpError(403, 'origin');
     if (key === 'POST /v1/pair') {
       const body = await readJson(req);
+      const name = body?.deviceName;
+      if (
+        !/^\d{8}$/.test(body?.code ?? '') ||
+        typeof name !== 'string' ||
+        !name.trim() ||
+        name.length > 40
+      )
+        throw new HttpError(400, 'bad_request');
       if (codeUsed || tries >= MAX_CODE_TRIES || Date.now() > codeUntil)
-        throw new HttpError(429, 'code_over');
+        throw new HttpError(429, 'over');
       tries++;
-      if (body?.code !== code) throw new HttpError(403, 'wrong_code');
+      if (body.code !== code) throw new HttpError(403, 'wrong');
       if (trial) tries = 0;
       else codeUsed = true;
       const token = randomBytes(32).toString('base64url');
@@ -165,7 +176,10 @@ export function createDoor({
     if (key === 'POST /v1/turns') {
       const body = await readJson(req);
       const { clientTurnId, text } = body ?? {};
-      if (typeof clientTurnId !== 'string' || !clientTurnId)
+      if (
+        typeof clientTurnId !== 'string' ||
+        !CLIENT_TURN_ID.test(clientTurnId)
+      )
         throw new HttpError(400, 'bad_request');
       // Sent again: the same turn, whatever she is doing now.
       const before = seen.get(clientTurnId);

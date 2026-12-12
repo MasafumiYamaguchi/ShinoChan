@@ -37,23 +37,31 @@ const follow = async (id) => {
 try {
   assert.equal((await call('GET', '/v1/state')).status, 401);
   const wrong = code === '00000000' ? '11111111' : '00000000';
-  assert.equal((await call('POST', '/v1/pair', { code: wrong })).status, 403);
+  assert.equal(
+    (await call('POST', '/v1/pair', { code: wrong, deviceName: 'check' }))
+      .status,
+    403,
+  );
+  assert.equal((await call('POST', '/v1/pair', { code })).status, 400);
   const pair = await call('POST', '/v1/pair', { code, deviceName: 'check' });
   assert.equal(pair.status, 200);
-  assert.equal((await call('POST', '/v1/pair', { code })).status, 429);
+  assert.equal(
+    (await call('POST', '/v1/pair', { code, deviceName: 'check' })).status,
+    429,
+  );
   token = 'x'.repeat(43);
   assert.equal((await call('GET', '/v1/state')).status, 401);
   token = pair.body.token;
   assert.deepEqual((await call('GET', '/v1/state')).body, { state: 'ready' });
 
-  const sent = { clientTurnId: 'a', text: 'ただいま' };
+  const sent = { clientTurnId: 'check-0001', text: 'ただいま' };
   const first = await call('POST', '/v1/turns', sent);
   assert.equal(first.status, 202);
   const again = await call('POST', '/v1/turns', sent);
   assert.equal(again.status, 200);
   assert.equal(again.body.turnId, first.body.turnId);
   const other = await call('POST', '/v1/turns', {
-    clientTurnId: 'b',
+    clientTurnId: 'check-0002',
     text: 'x',
   });
   assert.equal(other.status, 409);
@@ -72,7 +80,7 @@ try {
   assert.deepEqual(await follow(first.body.turnId), events);
 
   const long = await call('POST', '/v1/turns', {
-    clientTurnId: 'c',
+    clientTurnId: 'check-0003',
     text: 'wait 1',
   });
   assert.equal(long.status, 202);
@@ -82,8 +90,14 @@ try {
   assert.equal((await call('POST', cancel, {})).status, 200);
 
   assert.equal((await call('GET', '/v1/turns/none/events')).status, 404);
-  const tooLong = { clientTurnId: 'd', text: 'あ'.repeat(2001) };
+  const tooLong = { clientTurnId: 'check-0004', text: 'あ'.repeat(2001) };
   assert.equal((await call('POST', '/v1/turns', tooLong)).status, 413);
+  const short = { clientTurnId: 'a', text: 'x' };
+  assert.equal((await call('POST', '/v1/turns', short)).status, 400);
+  const page = await fetch(`${base}/v1/state`, {
+    headers: { authorization: `Bearer ${token}`, origin: 'http://a.example' },
+  });
+  assert.equal(page.status, 403);
   await assert.rejects(call('GET', '/__spike/drop'));
   console.log('fake door: ok');
 } finally {
