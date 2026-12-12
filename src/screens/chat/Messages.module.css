@@ -57,11 +57,12 @@
   margin-left: 8px;
 }
 
-/* The same bubble as the typing dots (src/ui/Typing): the small corner by her. */
+/* The same bubble as the typing dots (src/ui/Typing): the small corner at the top
+   left, by her avatar. */
 .aiBubble {
   background-color: var(--surface-sunk);
   padding: 10px 16px;
-  border-radius: 24px 24px 24px 8px;
+  border-radius: 8px 24px 24px 24px;
 }
 
 .aiText {
