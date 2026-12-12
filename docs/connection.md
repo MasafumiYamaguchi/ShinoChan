@@ -16,7 +16,7 @@
 | `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403／429 |
 | `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?}` |
 | `POST /v1/turns` | `{clientTurnId, text}`（2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／423 `sleeping`／503 `starting` |
-| `GET /v1/turns/:id/events?after=n` | n より後の事象。無ければ 20 秒まで待つ | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
+| `GET /v1/turns/:id/events?after=n` | n より後の事象。無ければ 8 秒まで待つ | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
 
 事象は `{n, type, ...}`。`type` は次のどれか。
@@ -31,6 +31,8 @@
 
 アプリが守ること:
 
+- Android の Lynx の `fetch` は、10 秒返事が無いと切る（ページからは変えられない見込み）。だからサーバーの待ちは 8 秒まで。
+- Lynx は、つながらない・切れた・時間切れのとき、例外ではなく **`status` 499** を返す。間の Serve は、サーバーが居ないとき 502 を返す。どちらも「電波が切れた」と同じに扱う。
 - 電波が切れても、ターンは続いている。`after` に最後の番号を付けて聞き直す。
 - 送れたか分からないときは、**同じ `clientTurnId`** で送り直す。
 - 止めるのは「できれば」。`done` が来るまで受け続ける。
@@ -42,7 +44,7 @@
 スマホから届くかの試し（`spikes/door`）:
 
 1. `npx rsbuild build --config spikes/door/rsbuild.config.ts`
-2. `node scripts/fake-door.mjs`（8 桁の数字が出る）
+2. `node scripts/fake-door.mjs --trial`（8 桁の数字が出る）
 3. `tailscale serve --bg --https=8443 http://127.0.0.1:47100`（やめるときは `tailscale serve --https=8443 off`）
 4. Lynx Explorer で `https://<PC の名前>:8443/door.lynx.bundle?fullscreen=true&door=<https://<PC の名前>:8443 を URL エンコード>&code=<8 桁>` を開く
 

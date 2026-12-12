@@ -1,15 +1,16 @@
 // A stand-in for the backend the app talks to: the same HTTP contract, canned replies.
 // For building the client and for trying the network path from a phone (spikes/door).
 //
-//   node scripts/fake-door.mjs [--port 47100]
+//   node scripts/fake-door.mjs [--port 47100] [--trial]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
-// (docs/connection.md). Prints an 8-digit pairing code, good for one pairing.
+// (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
+// 5 minutes; with --trial it stays good until the server stops.
 //
 //   POST /v1/pair                {code, deviceName}      -> {token, deviceId}
 //   GET  /v1/state                                       -> {state, activeTurnId?}
 //   POST /v1/turns               {clientTurnId, text}    -> 202 {turnId} (200: seen before)
-//   GET  /v1/turns/:id/events?after=n   waits up to 20 s -> {events, next, done}
+//   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
 //
 // Extra routes under /__spike are for the network trial only.
@@ -108,9 +109,14 @@ async function play(turn, text) {
   turn.push({ type: 'done', reason: turn.cancelled ? 'cancelled' : 'stop' });
 }
 
-export function createDoor({ holdMs = 20_000, log = console.log } = {}) {
+export function createDoor({
+  // Below 10 s: Lynx on Android gives up on a silent request then (docs/connection.md).
+  holdMs = 8_000,
+  trial = false,
+  log = console.log,
+} = {}) {
   const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
-  const codeUntil = Date.now() + CODE_MS;
+  const codeUntil = trial ? Number.POSITIVE_INFINITY : Date.now() + CODE_MS;
   let tries = 0;
   let codeUsed = false;
   const devices = new Map(); // deviceId -> digest of its token
@@ -138,7 +144,8 @@ export function createDoor({ holdMs = 20_000, log = console.log } = {}) {
         throw new HttpError(429, 'code_over');
       tries++;
       if (body?.code !== code) throw new HttpError(403, 'wrong_code');
-      codeUsed = true;
+      if (trial) tries = 0;
+      else codeUsed = true;
       const token = randomBytes(32).toString('base64url');
       const deviceId = randomUUID();
       devices.set(deviceId, digest(token));
@@ -265,9 +272,10 @@ export function createDoor({ holdMs = 20_000, log = console.log } = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const at = process.argv.indexOf('--port');
   const port = at > 0 ? Number(process.argv[at + 1]) : 47_100;
-  const { server, code } = createDoor();
+  const trial = process.argv.includes('--trial');
+  const { server, code } = createDoor({ trial });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
-    console.log(`pairing code (5 min, once): ${code}`);
+    console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);
   });
 }

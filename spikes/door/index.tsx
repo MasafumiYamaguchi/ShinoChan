@@ -56,8 +56,10 @@ async function follow(id: string, from: number) {
   const order: number[] = [];
   for (;;) {
     const r = await call('GET', `/v1/turns/${id}/events?after=${after}`);
-    expectStatus(r, 200);
     polls++;
+    // 499: Lynx's own mark for a request that failed or ran out of time (10 s).
+    if (r.status === 499 && polls < 20) continue;
+    expectStatus(r, 200);
     for (const e of r.body.events as Event[]) {
       order.push(e.n);
       if (e.type === 'text' && firstText < 0) firstText = Date.now() - from;
@@ -144,10 +146,23 @@ const steps: { name: string; run: () => Promise<string> }[] = [
       return `${f.polls} 回`;
     },
   },
-  ...[20, 45, 90].map((s) => ({
-    name: `${s} 秒の待ち`,
+  {
+    name: '長く考えるターン（25 秒）',
     run: async () => {
-      expectStatus(await call('GET', `/__spike/hold?ms=${s * 1000}`), 200);
+      const at = Date.now();
+      const r = await call('POST', '/v1/turns', {
+        clientTurnId: newId(),
+        text: 'wait 25',
+      });
+      expectStatus(r, 202);
+      const f = await follow(String(r.body.turnId), at);
+      return `${f.polls} 回`;
+    },
+  },
+  ...[1, 2, 3].map((n) => ({
+    name: `8 秒の待ち ${n}`,
+    run: async () => {
+      expectStatus(await call('GET', '/__spike/hold?ms=8000'), 200);
       return '';
     },
   })),
