@@ -95,7 +95,7 @@ export function Voice() {
         <Control
           icon="keyboard"
           label="文字で"
-          onTap={() => nav('/chat', { replace: true })}
+          onTap={() => nav('/', { replace: true })}
         />
         <Control icon="speaker" label="スピーカー" />
         <Control icon="close" label="終了" danger onTap={back} />

@@ -1,12 +1,16 @@
 /* A list cell does not stretch its child: each row sets its own width. */
-.dateRow {
+.chipRow {
   width: 100%;
   flex-direction: row;
   justify-content: center;
-  padding: 8px 0 18px;
+  padding: 0 0 18px;
 }
 
-.date {
+.first {
+  padding-top: 8px;
+}
+
+.chip {
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 12px;
   color: var(--ink-muted);
@@ -17,9 +21,17 @@
 
 .meRow {
   width: 100%;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0 var(--space-4) 18px;
+}
+
+/* ✓ 既読 stands to the left of the bubble, at its foot. */
+.meLine {
+  width: 100%;
   flex-direction: row;
   justify-content: flex-end;
-  padding: 0 var(--space-4) 18px;
+  align-items: flex-end;
 }
 
 .me {
@@ -34,6 +46,60 @@
   font-size: 16px;
   line-height: 25px;
   color: var(--ink);
+}
+
+.read {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 6px;
+  padding-bottom: 2px;
+}
+
+.readText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--accent);
+  margin-left: 2px;
+}
+
+.meNote,
+.aiNote {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+
+.meNote {
+  margin-top: 4px;
+}
+
+.aiNote {
+  margin: 6px 0 0 16px;
+}
+
+.again {
+  flex-direction: row;
+  align-items: center;
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 16px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-pill);
+}
+
+.againText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+  margin-left: 6px;
+}
+
+.cannot {
+  color: var(--ink-muted);
 }
 
 /* The cell's row; the message inside it (.ai) is the box the design measures. */
@@ -72,7 +138,6 @@
   color: var(--ink);
 }
 
-.acts {
-  flex-direction: row;
-  margin: 2px 0 0 4px;
+.gap {
+  height: 8px;
 }

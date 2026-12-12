@@ -21,8 +21,27 @@
   color: var(--ink);
 }
 
+.off {
+  background-color: var(--surface-sunk);
+  color: var(--ink-muted);
+}
+
+.small {
+  height: 44px;
+  padding: 0 16px;
+  background-color: var(--surface);
+  color: var(--ink);
+}
+
 .label {
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 15px;
+}
+
+.afterIcon {
   margin-left: 8px;
+}
+
+.small .label {
+  font-size: 13px;
 }

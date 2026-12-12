@@ -1,0 +1,59 @@
+{
+  "pair": {
+    "request": { "code": "01234567", "deviceName": "わたしのスマホ" },
+    "response": {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "deviceId": "0b0c0d0e-0000-4000-8000-000000000001"
+    }
+  },
+  "states": [
+    { "state": "ready" },
+    { "state": "busy" },
+    { "state": "busy", "activeTurnId": "0b0c0d0e-0000-4000-8000-000000000002" },
+    { "state": "starting" },
+    { "state": "sleeping", "until": "2026-12-13T23:00:00.000Z" }
+  ],
+  "turn": {
+    "request": { "clientTurnId": "c-20261213-0001", "text": "ただいま" },
+    "response": { "turnId": "0b0c0d0e-0000-4000-8000-000000000002" }
+  },
+  "refusals": { "busy": 409, "sleeping": 423, "starting": 503 },
+  "events": [
+    {
+      "events": [
+        { "n": 1, "type": "thinking" },
+        { "n": 2, "type": "text", "text": "おかえりなさい。" }
+      ],
+      "next": 2,
+      "done": false
+    },
+    { "events": [], "next": 2, "done": false },
+    {
+      "events": [{ "n": 3, "type": "done", "reason": "stop" }],
+      "next": 3,
+      "done": true
+    },
+    {
+      "events": [
+        { "n": 1, "type": "thinking" },
+        { "n": 2, "type": "silent" },
+        { "n": 3, "type": "done", "reason": "stop" }
+      ],
+      "next": 3,
+      "done": true
+    },
+    {
+      "events": [
+        {
+          "n": 1,
+          "type": "forgotten",
+          "turnId": "0b0c0d0e-0000-4000-8000-000000000002"
+        },
+        { "n": 2, "type": "text", "text": "忘れました。" },
+        { "n": 3, "type": "done", "reason": "stop" }
+      ],
+      "next": 3,
+      "done": true
+    }
+  ]
+}

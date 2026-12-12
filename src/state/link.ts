@@ -1,0 +1,168 @@
+import { create } from 'zustand';
+
+import { parsePlace } from '../door/address.js';
+import {
+  type Door,
+  type Fetch,
+  openDoor,
+  type PairFailure,
+  type Presence,
+  pair,
+} from '../door/client.js';
+
+// The link to the PC she lives on: whether there is one, and how she is right now.
+// The token stays in memory only: it is gone when the app closes, until our own host app
+// can keep it in the phone's key store.
+
+export type LinkPresence = Presence | { state: 'unreachable' };
+
+type LinkState = {
+  // 'removed': there was a link, and the PC no longer knows this phone.
+  status: 'none' | 'linked' | 'removed';
+  // The PC's address as typed (asked again as it was).
+  place: string;
+  // Just paired: the "connected" screen is up.
+  welcome: boolean;
+  presence: LinkPresence;
+  connect: (
+    place: string,
+    code: string,
+    deviceName: string,
+  ) => Promise<PairFailure | null>;
+  closeWelcome: () => void;
+};
+
+export const READY_MS = 15_000;
+export const BUSY_MS = 3_000;
+export const AWAY_MS = 5_000;
+const MISSED_MS = 1_000;
+// One lost request can be a change of antenna: she is "unreachable" from the second.
+const MISSES = 2;
+
+// Called on lynx: the function alone has lost its host.
+const fetchLynx: Fetch = (url, init) => lynx.fetch(url, init);
+
+let door: Door | null = null;
+// The watch loop in charge; a new link (or its end) makes the older one stop.
+let watch = 0;
+let misses = 0;
+// A turn of this phone's is going on: its own requests tell how she is.
+let ownTurn = false;
+
+const wakers = new Set<() => void>();
+
+// Waits, but no longer than until checkNow().
+export function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const wake = () => {
+      clearTimeout(timer);
+      wakers.delete(wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    wakers.add(wake);
+  });
+}
+
+// Whatever is waiting to try again does so now.
+export function checkNow() {
+  for (const wake of [...wakers]) wake();
+}
+
+export const currentDoor = () => door;
+
+export const useLink = create<LinkState>((set) => ({
+  status: 'none',
+  place: '',
+  welcome: false,
+  presence: { state: 'ready' },
+
+  connect: async (place, code, deviceName) => {
+    const base = parsePlace(place);
+    if (!base) return 'unreachable';
+    const answer = await pair(fetchLynx, base, code, deviceName);
+    if (typeof answer === 'string') return answer;
+    door = openDoor(fetchLynx, base, answer.token);
+    misses = 0;
+    set({
+      status: 'linked',
+      place: place.trim(),
+      welcome: true,
+      presence: { state: 'ready' },
+    });
+    void keepWatch(++watch);
+    return null;
+  },
+
+  closeWelcome: () => set({ welcome: false }),
+}));
+
+// She answered: she is there.
+export function reached(presence?: Presence) {
+  misses = 0;
+  const now = useLink.getState().presence;
+  const next = presence ?? (now.state === 'unreachable' ? READY : now);
+  // Same as before: no new object, so nothing re-renders every few seconds.
+  if (JSON.stringify(next) !== JSON.stringify(now))
+    useLink.setState({ presence: next });
+}
+const READY: Presence = { state: 'ready' };
+
+// A request got no answer. Returns how long to wait before the next try.
+export function missed(): number {
+  misses++;
+  if (misses < MISSES) return MISSED_MS;
+  if (useLink.getState().presence.state !== 'unreachable')
+    useLink.setState({ presence: { state: 'unreachable' } });
+  return AWAY_MS;
+}
+
+// The PC does not know this phone any more.
+export function forgetLink() {
+  watch++;
+  door = null;
+  ownTurn = false;
+  useLink.setState({ status: 'removed', welcome: false });
+  checkNow();
+}
+
+// While on, the watch asks nothing; once off, it asks at once.
+export function setOwnTurn(on: boolean) {
+  ownTurn = on;
+  if (!on) checkNow();
+}
+
+async function keepWatch(mine: number) {
+  while (mine === watch) {
+    let wait = READY_MS;
+    if (!ownTurn && door) {
+      const answer = await door.state();
+      if (mine !== watch) return;
+      // A turn that began meanwhile knows better.
+      if (!ownTurn) {
+        if (answer === 'removed') return forgetLink();
+        if (answer === 'lost') wait = missed();
+        else {
+          reached(answer);
+          wait =
+            answer.state === 'ready'
+              ? READY_MS
+              : answer.state === 'busy'
+                ? BUSY_MS
+                : AWAY_MS;
+        }
+      }
+    }
+    await pause(wait);
+  }
+}
+
+// For the tests and the dev scenes: no link, nobody watching.
+export function resetLink() {
+  watch++;
+  door = null;
+  misses = 0;
+  ownTurn = false;
+  checkNow();
+  useLink.setState(useLink.getInitialState(), true);
+}

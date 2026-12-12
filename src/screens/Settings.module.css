@@ -4,57 +4,11 @@
   padding: 0 var(--space-3);
 }
 
-.card {
-  flex-direction: column;
-  padding: var(--space-4);
-  margin-bottom: var(--space-3);
-  background-color: var(--surface);
-  border-radius: var(--radius-lg);
-}
-
-.usageHead {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
-.usageLabel {
-  font-family: "ShinoRounded-700", sans-serif;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-
-.usageValue {
-  font-family: "ShinoRounded-800", sans-serif;
-  font-size: 15px;
-  line-height: 23px;
-  color: var(--ink);
-}
-
-.usageCap {
-  font-family: "ShinoRounded-500", sans-serif;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-
-.meter {
-  height: 10px;
-  margin: 10px 0 8px;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface-sunk);
-  overflow: hidden;
-}
-
-.meterFill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background-color: var(--accent);
-}
-
-.usageNote {
+.note {
   font-family: "ShinoRounded-500", sans-serif;
   font-size: 12px;
-  /* The design's note sits in the card's 23px line. */
-  line-height: 23px;
+  line-height: 18px;
   color: var(--ink-muted);
+  padding: 0 16px;
+  margin-bottom: 12px;
 }

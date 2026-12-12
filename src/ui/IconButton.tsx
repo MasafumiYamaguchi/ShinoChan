@@ -4,7 +4,7 @@ import { Icon } from './Icon.js';
 import styles from './IconButton.module.css';
 import type { IconName } from './icons.js';
 
-type Variant = 'plain' | 'soft' | 'ink' | 'danger' | 'muted';
+type Variant = 'plain' | 'soft' | 'ink' | 'danger' | 'muted' | 'off';
 type Size = 'sm' | 'md' | 'lg';
 
 const ICON_COLOR: Record<Variant, ColorToken> = {
@@ -13,6 +13,7 @@ const ICON_COLOR: Record<Variant, ColorToken> = {
   ink: 'bg',
   danger: 'on-danger',
   muted: 'ink-muted',
+  off: 'ink-muted',
 };
 
 type Props = {
@@ -22,6 +23,7 @@ type Props = {
   size?: Size;
   // Icon size; by default md, or sm in a small button.
   iconSize?: 'md' | 'sm' | 'xs';
+  // 'off' looks disabled, and is: no tap, and announced so.
   onTap?: () => void;
   // Layout probe name (dev builds; see src/dev/probe.ts).
   probeName?: string;
@@ -42,9 +44,9 @@ export function IconButton({
       {...probe(probeName)}
       className={`${styles.btn} ${styles[size]} ${styles[variant]}`}
       accessibility-element
-      accessibility-label={label}
+      accessibility-label={variant === 'off' ? `${label}、無効` : label}
       accessibility-traits="button"
-      bindtap={onTap}
+      bindtap={variant === 'off' ? undefined : onTap}
     >
       <Icon
         name={icon}

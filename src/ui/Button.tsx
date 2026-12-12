@@ -8,6 +8,9 @@ type Props = {
   icon?: IconName;
   variant?: 'primary' | 'soft';
   grow?: boolean;
+  disabled?: boolean;
+  // 44px, on the surface colour: inside a notice.
+  small?: boolean;
   onTap?: () => void;
 };
 
@@ -16,19 +19,28 @@ export function Button({
   icon,
   variant = 'primary',
   grow = false,
+  disabled = false,
+  small = false,
   onTap,
 }: Props) {
-  const color: ColorToken = variant === 'primary' ? 'on-primary' : 'ink';
+  const look = disabled ? 'off' : small ? 'small' : variant;
+  const color: ColorToken = disabled
+    ? 'ink-muted'
+    : variant === 'primary' && !small
+      ? 'on-primary'
+      : 'ink';
   return (
     <view
-      className={`${styles.btn} ${styles[variant]} ${grow ? styles.grow : ''}`}
+      className={`${styles.btn} ${styles[look]} ${grow ? styles.grow : ''}`}
       accessibility-element
-      accessibility-label={label}
+      accessibility-label={disabled ? `${label}、無効` : label}
       accessibility-traits="button"
-      bindtap={onTap}
+      bindtap={disabled ? undefined : onTap}
     >
       {icon ? <Icon name={icon} size="sm" color={color} /> : null}
-      <text className={styles.label}>{label}</text>
+      <text className={`${styles.label} ${icon ? styles.afterIcon : ''}`}>
+        {label}
+      </text>
     </view>
   );
 }

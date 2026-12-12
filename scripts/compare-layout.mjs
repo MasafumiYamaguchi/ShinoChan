@@ -12,7 +12,7 @@
 // sheet) also by its distance from the bottom of the screen (the probe's rects include
 // transforms).
 //
-// Usage: node scripts/compare-layout.mjs [scene ...] [--tol 2] [--strict]
+// Usage: node scripts/compare-layout.mjs [scene ...] [--web] [--tol 2] [--strict]
 //   Writes .probe/report.md too. --strict exits 1 on any difference.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +33,12 @@ const only = args.filter(
 const map = JSON.parse(
   readFileSync(join(root, 'design', 'probe-map.json'), 'utf8'),
 );
-const probeDir = join(root, '.probe');
+// --web: what scripts/web-shots.mjs measured in a browser instead.
+const probeDir = join(
+  root,
+  '.probe',
+  ...(args.includes('--web') ? ['web'] : []),
+);
 const round = (n) => Math.round(n * 10) / 10;
 
 function load(path) {

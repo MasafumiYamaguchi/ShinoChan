@@ -90,6 +90,36 @@ try {
   assert.equal((await call('POST', cancel, {})).status, 200);
 
   assert.equal((await call('GET', '/v1/turns/none/events')).status, 404);
+  // The words that make something else happen.
+  const say = async (n, text) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-word-${n}`,
+      text,
+    });
+    assert.equal(r.status, 202);
+    return { id: r.body.turnId, events: await follow(r.body.turnId) };
+  };
+  const silent = await say(1, 'silent');
+  assert.deepEqual(
+    silent.events.map((e) => e.type),
+    ['thinking', 'silent', 'done'],
+  );
+  const forgot = await say(2, 'forget');
+  assert.deepEqual(forgot.events[0], {
+    n: 1,
+    type: 'forgotten',
+    turnId: silent.id,
+  });
+  assert.equal((await say(3, 'fail')).events.at(-1).reason, 'failed');
+  await say(4, 'sleep 1');
+  const asleep = await call('GET', '/v1/state');
+  assert.equal(asleep.body.state, 'sleeping');
+  assert.ok(Date.parse(asleep.body.until) > Date.now() - 1000);
+  const refused = { clientTurnId: 'check-0005', text: 'x' };
+  assert.equal((await call('POST', '/v1/turns', refused)).status, 423);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await call('GET', '/v1/state')).body.state, 'ready');
+
   const tooLong = { clientTurnId: 'check-0004', text: 'あ'.repeat(2001) };
   assert.equal((await call('POST', '/v1/turns', tooLong)).status, 413);
   const short = { clientTurnId: 'a', text: 'x' };

@@ -13,6 +13,15 @@
 //   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
 //
+// Words that make something else happen than the usual reply (start the text with one):
+//   wait N    she thinks for N seconds
+//   long      a first phrase, more thinking, then several sentences
+//   silent    she says nothing          fail      the reply fails
+//   forget    the turn before this one is forgotten
+//   sleep N, start N, pc N   for N seconds after the reply (20 if none) she sleeps, the
+//             app is starting, or a turn runs on the PC: texts are refused
+//   unpair    this phone is removed after the reply
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -97,18 +106,50 @@ class Turn {
   }
 }
 
-// What she "says". A text starting with "wait N" makes her think for N seconds.
-async function play(turn, text) {
-  const slow = /^wait (\d{1,3})/.exec(text);
-  turn.push({ type: 'thinking' });
-  await sleep(slow ? Number(slow[1]) * 1000 : 600);
-  for (const line of ['おかえりなさい。', '今日もお疲れさまでした。']) {
-    if (turn.cancelled) break;
-    turn.push({ type: 'text', text: line });
-    await sleep(400);
+const REPLY = ['おかえりなさい。', '今日もお疲れさまでした。'];
+const LONG = [
+  'そうですね、三つあります。',
+  'まず、温かいお茶を淹れて、少し座ってください。',
+  '次に、明日の支度を先に済ませてしまいましょう。',
+  '最後に、今日は早めに休んでくださいね。',
+];
+
+// What she "says". before: the turn before this one.
+async function play(turn, text, before) {
+  const [, word = '', n] = /^([a-z]+)(?: (\d{1,3}))?/.exec(text) ?? [];
+  const say = async (lines) => {
+    for (const line of lines) {
+      if (turn.cancelled) return;
+      turn.push({ type: 'text', text: line });
+      await sleep(400);
+    }
+  };
+  // Stops waiting when she is told to stop, as the real one does.
+  const think = async (ms) => {
+    const until = Date.now() + ms;
+    while (!turn.cancelled && Date.now() < until)
+      await sleep(Math.min(100, until - Date.now()));
+  };
+  if (word === 'forget') {
+    turn.push({ type: 'forgotten', turnId: before?.id ?? null });
+    await say(['忘れました。']);
+  } else {
+    turn.push({ type: 'thinking' });
+    await think(word === 'wait' && n ? Number(n) * 1000 : 600);
+    if (word === 'fail') return turn.push({ type: 'done', reason: 'failed' });
+    if (word === 'silent' && !turn.cancelled) turn.push({ type: 'silent' });
+    else if (word === 'long') {
+      await say(['少し考えますね。']);
+      if (!turn.cancelled) turn.push({ type: 'thinking' });
+      await think(2500);
+      await say(LONG);
+    } else await say(REPLY);
   }
   turn.push({ type: 'done', reason: turn.cancelled ? 'cancelled' : 'stop' });
 }
+
+const MOOD = { sleep: 'sleeping', start: 'starting', pc: 'busy' };
+const REFUSED = { sleeping: 423, starting: 503, busy: 409 };
 
 export function createDoor({
   // Below 10 s: Lynx on Android gives up on a silent request then (docs/connection.md).
@@ -124,6 +165,24 @@ export function createDoor({
   const turns = new Map();
   const seen = new Map(); // clientTurnId -> turnId
   let active = null;
+  let last = null;
+  // Why she takes no text right now, other than a turn of the phone's.
+  let mood = null; // {state, until: ms}
+
+  const moodNow = () => {
+    if (mood && Date.now() > mood.until) mood = null;
+    return mood;
+  };
+  // What a word asks for once its reply is over.
+  const afterwards = (text) => {
+    const [, word = '', n] = /^([a-z]+)(?: (\d{1,3}))?/.exec(text) ?? [];
+    if (MOOD[word])
+      mood = {
+        state: MOOD[word],
+        until: Date.now() + (n ? Number(n) : 20) * 1000,
+      };
+    if (word === 'unpair') devices.clear();
+  };
 
   const authorized = (header) => {
     if (typeof header !== 'string' || !header.startsWith('Bearer '))
@@ -170,7 +229,9 @@ export function createDoor({
         200,
         active
           ? { state: 'busy', activeTurnId: active.id }
-          : { state: 'ready' },
+          : moodNow()?.state === 'sleeping'
+            ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
+            : { state: mood?.state ?? 'ready' },
       ];
 
     if (key === 'POST /v1/turns') {
@@ -188,13 +249,16 @@ export function createDoor({
         throw new HttpError(400, 'bad_request');
       if ([...text].length > MAX_TEXT) throw new HttpError(413, 'too_large');
       if (active) throw new HttpError(409, 'busy');
+      if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
       const turn = new Turn(randomUUID());
       turns.set(turn.id, turn);
       seen.set(clientTurnId, turn.id);
       active = turn;
-      void play(turn, text).finally(() => {
+      void play(turn, text, last).finally(() => {
         if (active === turn) active = null;
+        afterwards(text);
       });
+      last = turn;
       return [202, { turnId: turn.id }];
     }
 

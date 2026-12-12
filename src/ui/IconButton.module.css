@@ -25,7 +25,8 @@
   background-color: transparent;
 }
 
-.soft {
+.soft,
+.off {
   background-color: var(--surface-sunk);
 }
 

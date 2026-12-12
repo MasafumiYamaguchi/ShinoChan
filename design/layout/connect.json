@@ -1,0 +1,40 @@
+{
+  "scene": "connect",
+  "preview": "Main",
+  "phone": {
+    "w": 360,
+    "h": 760
+  },
+  "rects": {
+    "connect.avatar": {
+      "x": 136,
+      "y": 56,
+      "w": 88,
+      "h": 88
+    },
+    "connect.title": {
+      "x": 114,
+      "y": 154,
+      "w": 132,
+      "h": 30
+    },
+    "connect.lead": {
+      "x": 24,
+      "y": 194,
+      "w": 312,
+      "h": 44
+    },
+    "connect.fields": {
+      "x": 16,
+      "y": 256,
+      "w": 328,
+      "h": 124
+    },
+    "connect.code": {
+      "x": 16,
+      "y": 422,
+      "w": 328,
+      "h": 68
+    }
+  }
+}

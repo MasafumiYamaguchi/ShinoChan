@@ -39,15 +39,31 @@
 - 送れたか分からないときは、**同じ `clientTurnId`** で送り直す。
 - 止めるのは「できれば」。`done` が来るまで受け続ける。
 
+## アプリの作り
+
+- `src/door/client.ts`: 契約の道ごとに関数 1 つ。失敗も値で返し（`lost`・`removed`・`busy` など）、例外を投げず、自分では送り直さない。
+- `src/state/link.ts`: つないでいるか、しのが今どうしているか。`/v1/state` を 15 秒おき（話し中は 3 秒、届かない・眠っている・支度中は 5 秒）に聞く。返事を受けている間は聞かない。1 回の失敗では「届きません」にせず、2 回続いたらそうする。
+- `src/state/chat.ts`: 送る・受ける・止める・送り直す。断られた文（409・423・503）は入力欄に戻す。
+- トークンはメモリーにだけ持つ。アプリを閉じると消えるので、開き直したらまた数字を打つ（端末の鍵の保管庫に置くのは、自前のホストアプリを作るとき）。会話の画面も閉じると空になる。
+- 場所は `https` だけ。`http` は `127.0.0.1` と `localhost` だけ許す（手元の試し用）。
+
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`（意味はファイルの頭）。
 
-スマホから届くかの試し（`spikes/door`）:
+スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
+
+スマホでアプリから話す:
+
+1. `node scripts/fake-door.mjs`（8 桁の数字が出る。5 分、1 回だけ）
+2. `tailscale serve --bg --https=8443 http://127.0.0.1:47100`（やめるときは `tailscale serve --https=8443 off`）
+3. `npm run dev` の QR コードを Lynx Explorer で読み、PC の場所に `<PC の名前>:8443`、数字に 1. の 8 桁を打つ
+
+道だけの試し（`spikes/door`）:
 
 1. `npx rsbuild build --config spikes/door/rsbuild.config.ts`
-2. `node scripts/fake-door.mjs --trial`（8 桁の数字が出る）
-3. `tailscale serve --bg --https=8443 http://127.0.0.1:47100`（やめるときは `tailscale serve --https=8443 off`）
+2. `node scripts/fake-door.mjs --trial`（数字を何度でも使える）
+3. 上の 2. と同じ `tailscale serve`
 4. Lynx Explorer で `https://<PC の名前>:8443/door.lynx.bundle?fullscreen=true&door=<https://<PC の名前>:8443 を URL エンコード>&code=<8 桁>` を開く
 
 結果は画面に出て、`.probe/door-*.json` にも残る。

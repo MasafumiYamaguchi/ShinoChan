@@ -1,54 +1,134 @@
 {
-  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (an overlay itself is compared by size, and one anchored 'bottom' also by its distance from the screen's bottom). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar). 'centerX' lists elements in a centred group (compared from the centre); 'fluid' lists elements whose width follows the screen (width not compared). 'rhythm' lists scenes with no mock of their own whose named elements, in order, must keep the gap the mock ('like': scene, first, second) has between two of them. 'left' lists elements held at the left edge only.",
+  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (an overlay itself is compared by size, and one anchored 'bottom' also by its distance from the screen's bottom). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar). 'centerX' lists elements in a centred group (compared from the centre); 'fluid' lists elements whose width follows the screen (width not compared). 'rhythm' lists scenes with no mock of their own whose named elements, in order, must keep the gap the mock ('like': scene, first, second) has between two of them. 'left' lists elements held at the left edge only. A scene with 'screen' is one of the approved screens (design/source/screens/<name>.dc.html) instead of a design system preview.",
   "phone": ".oy-phone",
   "relativeTo": {
     "drawer.": "drawer",
     "sheet.": "sheet"
   },
+  "screenPhone": ".scr",
   "topBar": {
     "top": ".oy-top",
     "top.left": ".oy-top > :first-child",
     "top.mid": ".oy-top > .mid"
   },
-  "composer": {
-    "composer": ".oy-composer",
-    "composer.bar": ".oy-composer .bar",
-    "composer.plus": ".oy-composer .bar > :first-child",
-    "composer.chip": ".oy-composer .oy-chip"
+  "status": {
+    "top.who": ".who"
+  },
+  "messageBox": {
+    "composer": ".cmp"
   },
   "scenes": {
-    "home": {
-      "preview": "HomeScreen",
-      "include": ["topBar", "composer"],
+    "connect": {
+      "screen": "Main",
+      "include": [],
       "elements": {
-        "hero": ".oy-hero",
-        "hero.avatar": ".oy-hero .oy-ava",
-        "hero.title": ".oy-hero h1",
-        "hero.lead": ".oy-hero p",
-        "suggs": ".oy-suggs",
-        "sugg0": ".oy-sugg@0"
+        "connect.avatar": ".hd .oy-ava",
+        "connect.title": ".hd h1",
+        "connect.lead": ".hd p",
+        "connect.fields": ".oy-group",
+        "connect.code": ".code input"
       },
       "anchor": {
-        "stretch": ["hero"],
+        "centerX": ["connect.title", "connect.lead"]
+      }
+    },
+    "home": {
+      "screen": "Home",
+      "include": ["topBar", "status", "messageBox"],
+      "elements": {
+        "hero.avatar": "main .oy-ava",
+        "hero.title": "main h2"
+      },
+      "anchor": {
         "middle": ["hero.avatar", "hero.title", "hero.lead"],
-        "bottom": ["suggs", "sugg0", "composer"],
-        "centerX": ["hero.title", "hero.lead", "hero.avatar"]
+        "bottom": ["composer", "notice"],
+        "centerX": ["hero.title", "hero.lead", "hero.avatar", "top.who"]
+      }
+    },
+    "asleep": {
+      "screen": "Asleep",
+      "include": ["topBar", "status", "messageBox"],
+      "elements": {
+        "hero.avatar": "main .oy-ava",
+        "hero.title": "main h2",
+        "hero.lead": "main p"
+      },
+      "anchor": {
+        "middle": ["hero.avatar", "hero.title", "hero.lead"],
+        "bottom": ["composer", "notice"],
+        "centerX": ["hero.title", "hero.lead", "hero.avatar", "top.who"]
+      }
+    },
+    "unreachable": {
+      "screen": "Unreachable",
+      "include": ["topBar", "status", "messageBox"],
+      "elements": {
+        "hero.avatar": "main .oy-ava",
+        "hero.title": "main h2",
+        "hero.lead": "main p",
+        "notice": ".say"
+      },
+      "anchor": {
+        "middle": ["hero.avatar", "hero.title", "hero.lead"],
+        "bottom": ["composer", "notice"],
+        "centerX": ["hero.title", "hero.lead", "hero.avatar", "top.who"],
+        "fluid": ["hero.lead"]
+      }
+    },
+    "removed": {
+      "screen": "Removed",
+      "include": ["topBar", "status"],
+      "elements": {
+        "hero.avatar": "main .oy-ava",
+        "hero.title": "main h2",
+        "hero.lead": "main p"
+      },
+      "anchor": {
+        "middle": ["hero.avatar", "hero.title", "hero.lead"],
+        "bottom": ["composer", "notice"],
+        "centerX": ["hero.title", "hero.lead", "hero.avatar", "top.who"],
+        "fluid": ["top.who"]
       }
     },
     "chat": {
-      "preview": "ChatScreen",
-      "include": ["topBar", "composer"],
+      "screen": "Replied",
+      "include": ["topBar", "status", "messageBox"],
       "elements": {
         "datechip": ".oy-datechip",
         "me0": ".oy-me@0",
-        "ai0": ".oy-ai@0",
+        "me0.read": ".mark@0",
         "ai0.bubble": ".oy-ai .txt@0"
       },
       "anchor": {
         "bottom": ["composer"],
-        "fluid": ["me0", "ai0.bubble"],
-        "left": ["ai0.bubble"]
+        "fluid": ["me0", "ai0.bubble", "datechip"],
+        "left": ["ai0.bubble"],
+        "centerX": ["top.who"]
       }
+    },
+    "chat+busy": {
+      "screen": "Busy",
+      "include": ["topBar", "status", "messageBox"],
+      "elements": {
+        "notice": ".say"
+      },
+      "anchor": {
+        "bottom": ["composer", "notice"],
+        "centerX": ["top.who"]
+      }
+    },
+    "settings": {
+      "screen": "Settings",
+      "include": ["topBar"],
+      "elements": {
+        "glabel0": ".oy-glabel@0",
+        "group0": ".oy-group@0",
+        "row0": ".oy-srow@0",
+        "note": "p.note",
+        "glabel1": ".oy-glabel@1",
+        "group1": ".oy-group@1"
+      },
+      "anchor": {}
     },
     "chat+drawer": {
       "preview": "DrawerScreen",
@@ -109,25 +189,11 @@
         "mem": ".oy-mem",
         "mem.row0": ".oy-mem .oy-srow@0"
       }
-    },
-    "settings": {
-      "preview": "SettingsScreen",
-      "include": ["topBar"],
-      "elements": {
-        "card": ".oy-card",
-        "meter": ".oy-meter",
-        "glabel0": ".oy-glabel@0",
-        "group0": ".oy-group@0",
-        "row0": ".oy-srow@0",
-        "switch0": ".oy-switch@0",
-        "glabel1": ".oy-glabel@1",
-        "group1": ".oy-group@1"
-      }
     }
   },
   "rhythm": {
     "chat+thread": {
-      "like": ["chat", "me0", "ai0"],
+      "like": ["chat", "me0", "ai0.bubble"],
       "names": ["me0", "ai0", "me1", "ai1", "me2", "ai2"]
     }
   }

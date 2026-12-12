@@ -22,14 +22,18 @@ export function useDockLift(): number {
 // dropping an inline style does not reset it in Lynx.
 export function Dock({
   lift,
+  onHeight,
   children,
 }: {
   lift: number;
+  // Its height now: the message box grows, and a notice comes and goes.
+  onHeight?: (height: number) => void;
   children: ReactNode;
 }) {
   return (
     <view
       className={styles.dock}
+      bindlayoutchange={(e) => onHeight?.(e.detail.height)}
       style={{
         transform: `translateY(${-lift}px)`,
         transition: KEYBOARD_TRANSITION,

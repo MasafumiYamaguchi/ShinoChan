@@ -1,86 +1,63 @@
-import { useRef, useState } from '@lynx-js/react';
+import { useEffect, useRef } from '@lynx-js/react';
 import type { NodesRef } from '@lynx-js/types';
 
 import { probe } from '../dev/probe.js';
-import { useSettings } from '../state/settings.js';
-import { useUi } from '../state/ui.js';
-import { Chip } from './Chip.js';
+import { canSend, MAX_TEXT, useChat } from '../state/chat.js';
+import { useLink } from '../state/link.js';
 import styles from './Composer.module.css';
 import { IconButton } from './IconButton.js';
+import { writeInputSoon } from './writeInput.js';
 
-type Props = {
-  onSend: (text: string) => void;
-  onVoice?: () => void;
-  busy?: boolean;
-};
-
-// The message box. The right end is always voice (mic, voice mode); typing turns it
-// into send. "+" opens the attach sheet; 考えて toggles think-before-answering.
-export function Composer({ onSend, onVoice, busy = false }: Props) {
-  const [text, setText] = useState('');
+// The message box: what is typed, and one button, send or (while she answers) stop.
+// Typing is always possible; what cannot be sent yet stays here.
+export function Composer() {
   const input = useRef<NodesRef>(null);
-  const thinking = useSettings((s) => s.thinking);
-  const setSettings = useSettings((s) => s.set);
-  const openSheet = useUi((s) => s.setSheet);
-  const typing = text.trim().length > 0;
+  const draft = useChat((s) => s.draft);
+  const rev = useChat((s) => s.draftRev);
+  const phase = useChat((s) => s.phase);
+  const stopping = useChat((s) => s.stopping);
+  const type = useChat((s) => s.type);
+  const send = useChat((s) => s.send);
+  const stop = useChat((s) => s.stop);
+  const status = useLink((s) => s.status);
+  const presence = useLink((s) => s.presence);
 
-  const send = () => {
-    if (!typing || busy) return;
-    onSend(text);
-    setText('');
-    input.current?.invoke({ method: 'setValue', params: { value: '' } }).exec();
-  };
+  // The box holds its own text: it is written only when the app changed the draft (sent,
+  // given back), or when it comes up with a draft kept from before.
+  useEffect(() => {
+    const value = useChat.getState().draft;
+    if (rev === 0 && !value) return;
+    return writeInputSoon(input, value);
+  }, [rev]);
 
   return (
     <view {...probe('composer')} className={styles.composer}>
-      <input
+      <textarea
         ref={input}
         className={styles.field}
         placeholder="しのにメッセージ"
-        confirm-type="send"
-        bindinput={(e) => setText(e.detail.value)}
-        bindconfirm={send}
+        maxlength={MAX_TEXT}
+        bindinput={(e) => type(e.detail.value)}
       />
-      <view {...probe('composer.bar')} className={styles.bar}>
+      {phase === 'answering' ? (
         <IconButton
-          icon="plus"
-          label="添付"
-          probeName="composer.plus"
-          variant="soft"
-          size="sm"
-          onTap={() => openSheet(true)}
+          icon="stop"
+          label="止める"
+          // Without a signal the stop would not arrive either.
+          variant={stopping || presence.state !== 'ready' ? 'off' : 'ink'}
+          onTap={stop}
         />
-        <view className={styles.gap} />
-        <Chip
-          label="考えて"
-          probeName="composer.chip"
-          icon="sparkle"
-          variant={thinking ? 'on' : 'line'}
-          onTap={() => setSettings({ thinking: !thinking })}
+      ) : (
+        <IconButton
+          icon="arrow-up"
+          label="送る"
+          iconSize="sm"
+          variant={
+            canSend({ phase, draft }, { status, presence }) ? 'ink' : 'off'
+          }
+          onTap={send}
         />
-        <view className={styles.sp} />
-        {typing ? (
-          <IconButton
-            icon="arrow-up"
-            label={busy ? '返事を待っています' : '送信'}
-            variant={busy ? 'soft' : 'ink'}
-            size="sm"
-            onTap={send}
-          />
-        ) : (
-          <>
-            <IconButton icon="mic" label="音声入力" size="sm" />
-            <view className={styles.gap} />
-            <IconButton
-              icon="wave"
-              label="音声モード"
-              variant="ink"
-              size="sm"
-              onTap={onVoice}
-            />
-          </>
-        )}
-      </view>
+      )}
     </view>
   );
 }

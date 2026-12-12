@@ -4,7 +4,7 @@
 
 ## いまの状態
 
-画面はデザインシステムの全部（ホーム・会話・音声・ドロワー・「＋」シート・プロフィール・設定）。中身はまだモック（返事は決まった文を少しずつ流すだけ、音声・記憶・利用額も仮）。技術の選び方は [docs/tech-stack.md](docs/tech-stack.md)。表示の確かめ方（lint・モックとの配置の比較・Maestro）は [docs/visual-testing.md](docs/visual-testing.md)。
+文字の会話ができる。PC の側のしのにつなぎ（8 桁の数字）、送り、返事を文ごとに受け、止め、電波が切れても続きから受ける。つなぎ方は [docs/connection.md](docs/connection.md)。履歴はまだ無く、アプリを閉じると画面は空になり、つなぎ直しも要る。音声・ドロワー・「＋」シート・プロフィールの画面はあるが、中身が仮なので、どこからも開かないようにしてある。技術の選び方は [docs/tech-stack.md](docs/tech-stack.md)。表示の確かめ方（lint・モックとの配置の比較・Maestro）は [docs/visual-testing.md](docs/visual-testing.md)。
 
 ## 技術
 
@@ -19,7 +19,8 @@ npm install
 npm run dev      # 開発サーバー。端末に出る QR コードを Lynx Explorer で読む
 npm run build    # dist/main.lynx.bundle を作る
 npm test         # Rstest
-npm run check    # Biome（整形と lint）
+npm run check    # Biome（整形と lint）と Lynx 用の lint
+npm run shots    # スマホ無しで全画面を描いてスクショ（.maestro-out/web/）
 npm run tokens   # design/tokens.json から tokens.css と colors.ts を作り直す
 ```
 

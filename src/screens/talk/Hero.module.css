@@ -1,0 +1,22 @@
+.hero {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 0 var(--space-5);
+}
+
+.title {
+  color: var(--ink);
+  text-align: center;
+  margin-top: 14px;
+}
+
+.lead {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  text-align: center;
+  margin-top: 14px;
+}

@@ -7,7 +7,7 @@ import {
 import { useLocation, useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
-import { HISTORY, useChat } from '../state/chat.js';
+import { resetChat } from '../state/chat.js';
 import { useUi } from '../state/ui.js';
 import { Avatar } from '../ui/Avatar.js';
 import { Icon } from '../ui/Icon.js';
@@ -17,11 +17,17 @@ import styles from './Drawer.module.css';
 
 const FIT = ['fit'];
 
+// MOCK until the PC gives the history.
+const HISTORY: { section: string; titles: string[] }[] = [
+  { section: '今日', titles: ['寒かった帰り道', '明日のプレゼンの準備'] },
+  { section: '昨日', titles: ['カレーの隠し味', '寝る前のしりとり'] },
+  { section: '12月', titles: ['年末どこ行く？'] },
+];
+
 // Left drawer: search, her, what she remembers, history by date, and me (settings).
 export function Drawer() {
   const open = useUi((s) => s.drawer);
   const setOpen = useUi((s) => s.setDrawer);
-  const reset = useChat((s) => s.reset);
   const nav = useNavigate();
   const { pathname } = useLocation();
 
@@ -51,7 +57,7 @@ export function Drawer() {
                 icon="edit"
                 label="新しい会話"
                 onTap={() => {
-                  reset();
+                  resetChat();
                   go('/');
                 }}
               />
@@ -60,12 +66,12 @@ export function Drawer() {
             <scroll-view scroll-orientation="vertical" className={styles.list}>
               <view
                 {...probe('drawer.row0')}
-                className={`${styles.row} ${pathname === '/' || pathname === '/chat' ? styles.active : ''}`}
+                className={`${styles.row} ${pathname === '/' ? styles.active : ''}`}
                 accessibility-element
                 accessibility-label="しの"
-                bindtap={() => go('/chat')}
+                bindtap={() => go('/')}
               >
-                <Avatar size={28} online />
+                <Avatar size={28} mark="here" />
                 <text className={`${styles.rowText} ${styles.bold}`}>しの</text>
               </view>
               <NavRow
@@ -93,7 +99,7 @@ export function Drawer() {
                       className={styles.row}
                       accessibility-element
                       accessibility-label={title}
-                      bindtap={() => go('/chat')}
+                      bindtap={() => go('/')}
                     >
                       <text
                         className={`${styles.rowText} ${styles.flush}`}

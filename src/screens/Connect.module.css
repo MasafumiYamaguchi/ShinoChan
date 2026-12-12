@@ -1,0 +1,126 @@
+.scroll {
+  flex: 1;
+  flex-direction: column;
+  padding: 0 var(--space-4);
+}
+
+.head {
+  flex-direction: column;
+  align-items: center;
+  padding: 12px var(--space-2) 18px;
+}
+
+.title {
+  color: var(--ink);
+  text-align: center;
+  margin-top: 14px;
+}
+
+.lead {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  text-align: center;
+  margin-top: 10px;
+}
+
+.fields {
+  flex-direction: column;
+  background-color: var(--surface);
+  border-radius: var(--radius-lg);
+}
+
+.field {
+  flex-direction: column;
+  padding: 9px 16px;
+}
+
+.line {
+  height: 1px;
+  margin-left: 16px;
+  background-color: var(--line);
+}
+
+.label {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.input {
+  width: 100%;
+  height: 28px;
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.codeLabel {
+  margin: 18px 16px 8px;
+}
+
+/* The line is drawn inside, so the box keeps its size when the line gets thicker. */
+.code {
+  height: 68px;
+  flex-direction: row;
+  align-items: center;
+  background-color: var(--surface);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.focus {
+  border-width: 2px;
+  border-color: var(--accent);
+}
+
+.bad {
+  border-width: 2px;
+  border-color: var(--blush-ink);
+}
+
+.codeInput {
+  width: 100%;
+  height: 48px;
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 30px;
+  letter-spacing: 3.6px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.hint,
+.error {
+  margin: 8px 16px 12px;
+}
+
+.hint {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+
+.error {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--blush-ink);
+}
+
+.foot {
+  flex-direction: column;
+  padding: 0 var(--space-4);
+}
+
+.welcome {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 0 var(--space-5);
+}

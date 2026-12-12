@@ -1,8 +1,9 @@
-// Measures the design system's mock screens: for each scene in design/probe-map.json,
-// opens the preview in a headless browser (Edge, or Playwright's Chromium), and writes
+// Measures the mocks: for each scene in design/probe-map.json, opens the design system's
+// preview, or the approved screen, in a headless browser (Edge, or Playwright's Chromium), and writes
 // design/layout/<scene>.json with each named element's rect relative to the mock phone.
-// The mock source is the design system artifact, kept locally in design/source/
-// (git-ignored). Run after the design changes: node scripts/design-layout.mjs
+// The sources are artifacts of the owner's, kept locally in design/source/ (git-ignored):
+// the design system's project folder, and the approved screens in design/source/screens/.
+// Run after the design changes: node scripts/design-layout.mjs
 import {
   existsSync,
   mkdirSync,
@@ -53,6 +54,11 @@ const css = [
   ),
 ].join('\n');
 
+const screensCss = join(source, 'screens', 'shino.css');
+const screenCss = existsSync(screensCss)
+  ? readFileSync(screensCss, 'utf8')
+  : '';
+
 async function launch() {
   try {
     return await chromium.launch({ channel: 'msedge' });
@@ -71,11 +77,16 @@ for (const [scene, def] of Object.entries(map.scenes)) {
   const elements = { ...def.elements };
   for (const group of def.include ?? []) Object.assign(elements, map[group]);
   const html = readFileSync(
-    join(source, 'components', def.preview, 'preview.html'),
+    def.screen
+      ? join(source, 'screens', `${def.screen}.dc.html`)
+      : join(source, 'components', def.preview, 'preview.html'),
     'utf8',
   )
     .replace(/<!--[\s\S]*?-->/, '')
-    .replace('<head>', () => `<head><style>${css}</style>`)
+    .replace(
+      '<head>',
+      () => `<head><style>${css}${def.screen ? screenCss : ''}</style>`,
+    )
     .replace('<body', '<body class="theme-light"');
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
@@ -115,13 +126,13 @@ for (const [scene, def] of Object.entries(map.scenes)) {
       }
       return { phone: { w: phone.width, h: phone.height }, rects, missing };
     },
-    { phoneSel: map.phone, elements },
+    { phoneSel: def.screen ? map.screenPhone : map.phone, elements },
   );
   if (result.missing.length)
     console.warn(`${scene}: not in the mock: ${result.missing.join(', ')}`);
   writeFileSync(
     join(outDir, `${scene}.json`),
-    `${JSON.stringify({ scene, preview: def.preview, ...result, missing: undefined }, null, 2)}\n`,
+    `${JSON.stringify({ scene, preview: def.screen ?? def.preview, ...result, missing: undefined }, null, 2)}\n`,
   );
   console.log(`${scene}: ${Object.keys(result.rects).length} elements`);
 }

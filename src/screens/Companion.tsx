@@ -40,7 +40,7 @@ export function Companion() {
             <Chip label="丸眼鏡" />
           </view>
           <view {...probe('profile.acts')} className={styles.acts}>
-            <Button label="話す" icon="chat" grow onTap={() => nav('/chat')} />
+            <Button label="話す" icon="chat" grow onTap={() => nav('/')} />
             <view className={styles.actGap} />
             <Button
               label="声で"

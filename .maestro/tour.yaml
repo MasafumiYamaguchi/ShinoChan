@@ -7,11 +7,16 @@ name: ShinoChan tour
 # The first load also fetches the fonts: give it longer.
 - runFlow: { file: shot.yaml, env: { NAME: home, WAIT_MS: 9000 } }
 - runFlow: { file: shot.yaml, env: { NAME: chat } }
-# Two more exchanges sent through the app; her replies take a few seconds to arrive.
-- runFlow: { file: shot.yaml, env: { NAME: chat+thread, WAIT_MS: 9000 } }
+- runFlow: { file: shot.yaml, env: { NAME: chat+thread } }
+- runFlow: { file: shot.yaml, env: { NAME: chat+busy } }
+- runFlow: { file: shot.yaml, env: { NAME: chat+failed } }
+- runFlow: { file: shot.yaml, env: { NAME: connect } }
+- runFlow: { file: shot.yaml, env: { NAME: asleep } }
+- runFlow: { file: shot.yaml, env: { NAME: unreachable } }
+- runFlow: { file: shot.yaml, env: { NAME: removed } }
 - runFlow: { file: shot.yaml, env: { NAME: chat+drawer } }
 - runFlow: { file: shot.yaml, env: { NAME: chat+sheet } }
 - runFlow: { file: shot.yaml, env: { NAME: voice } }
 - runFlow: { file: shot.yaml, env: { NAME: companion } }
 - runFlow: { file: shot.yaml, env: { NAME: settings } }
-- runFlow: { file: shot.yaml, env: { NAME: settings+picker-length } }
+- runFlow: { file: shot.yaml, env: { NAME: settings+picker-theme } }
