@@ -23,7 +23,8 @@ type ChatState = {
   reset: () => void;
 };
 
-const SEED: Message[] = [
+// The opening conversation (the chat screen's mock shows this one).
+export const SEED: Message[] = [
   { id: 'm1', role: 'me', text: 'ただいま〜。今日めちゃくちゃ寒かった' },
   {
     id: 'm2',

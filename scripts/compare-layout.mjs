@@ -248,12 +248,64 @@ function compareScene(scene) {
   };
 }
 
-const scenes = only.length ? only : Object.keys(map.scenes);
-const results = scenes.map(compareScene);
+// Scenes with no mock of their own, where a run of elements must keep the spacing the
+// mock shows between two of them (probe-map "rhythm": a longer chat keeps the gap
+// between messages that the opening one has).
+function compareRhythm(scene) {
+  const spec = map.rhythm[scene];
+  const device = load(join(probeDir, `${scene}.json`));
+  if (!device) return { scene, error: `no measurement (.probe/${scene}.json)` };
+  const [likeScene, a, b] = spec.like;
+  const design = load(join(root, 'design', 'layout', `${likeScene}.json`));
+  const da = design?.rects[a];
+  const db = design?.rects[b];
+  if (!da || !db)
+    return { scene, error: `${a} / ${b} not in the ${likeScene} mock` };
+  const want = round(db.y - da.y - da.h);
+  const present = spec.names.filter((n) => device.rects[n]);
+  const missing = spec.names.filter((n) => !device.rects[n]);
+  const diffs = [];
+  for (let i = 1; i < present.length; i++) {
+    const p = device.rects[present[i - 1]];
+    const q = device.rects[present[i]];
+    const gap = round(q.y - p.y - p.h);
+    if (Math.abs(gap - want) > TOL)
+      diffs.push({
+        name: `${present[i - 1]} → ${present[i]}`,
+        what: 'gap',
+        design: want,
+        app: gap,
+        diff: round(gap - want),
+      });
+  }
+  const r = device.rects.root;
+  return {
+    scene,
+    size: r ? `${round(r.w)}x${round(r.h)}` : '?',
+    unit: device.unit ?? 'dp',
+    measuredAt: device.at,
+    rhythm: `${present.length} element(s), gap like ${likeScene} ${a} → ${b}: ${want}`,
+    diffs,
+    missing,
+  };
+}
+
+const rhythmScenes = Object.keys(map.rhythm ?? {});
+const scenes = only.length
+  ? only.filter((s) => s in map.scenes)
+  : Object.keys(map.scenes);
+const results = [
+  ...scenes.map(compareScene),
+  ...(only.length
+    ? only.filter((s) => rhythmScenes.includes(s))
+    : rhythmScenes
+  ).map(compareRhythm),
+];
 const extra = existsSync(probeDir)
   ? readdirSync(probeDir)
-      .filter((f) => f.endsWith('.json') && !(f.slice(0, -5) in map.scenes))
+      .filter((f) => f.endsWith('.json'))
       .map((f) => f.slice(0, -5))
+      .filter((s) => !(s in map.scenes) && !rhythmScenes.includes(s))
   : [];
 
 const lines = [`# Layout vs design (tolerance ${TOL}px)`, ''];
@@ -265,8 +317,11 @@ for (const r of results) {
   }
   total += r.diffs.length;
   const when = new Date(r.measuredAt).toLocaleString('ja-JP');
+  const about = r.rhythm
+    ? r.rhythm
+    : `status area ${r.status.app}${r.status.assumed ? ' (assumed)' : ''} vs design ${r.status.design}`;
   lines.push(
-    `## ${r.scene}: ${r.diffs.length} difference(s)  (device ${r.size} ${r.unit}, status area ${r.status.app}${r.status.assumed ? ' (assumed)' : ''} vs design ${r.status.design}, measured ${when})`,
+    `## ${r.scene}: ${r.diffs.length} difference(s)  (device ${r.size} ${r.unit}, ${about}, measured ${when})`,
   );
   for (const d of r.diffs)
     lines.push(

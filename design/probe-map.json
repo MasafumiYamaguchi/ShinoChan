@@ -1,5 +1,5 @@
 {
-  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (an overlay itself is compared by size, and one anchored 'bottom' also by its distance from the screen's bottom). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar). 'centerX' lists elements in a centred group (compared from the centre); 'fluid' lists elements whose width follows the screen (width not compared).",
+  "$comment": "Pairs the app's probe names (src/dev/probe.ts) with elements of the design system's mock screens. A selector may end in @N for the Nth match. Names under a container are compared relative to it (an overlay itself is compared by size, and one anchored 'bottom' also by its distance from the screen's bottom). Vertically an element is compared by its top edge unless the scene's 'anchor' says otherwise: 'bottom' (bottom edge), 'stretch' (both edges), 'middle' (centre against the screen centre); a name also covers its sub-names (composer covers composer.bar). 'centerX' lists elements in a centred group (compared from the centre); 'fluid' lists elements whose width follows the screen (width not compared). 'rhythm' lists scenes with no mock of their own whose named elements, in order, must keep the gap the mock ('like': scene, first, second) has between two of them.",
   "phone": ".oy-phone",
   "relativeTo": {
     "drawer.": "drawer",
@@ -121,6 +121,12 @@
         "glabel1": ".oy-glabel@1",
         "group1": ".oy-group@1"
       }
+    }
+  },
+  "rhythm": {
+    "chat+thread": {
+      "like": ["chat", "me0", "ai0"],
+      "names": ["me0", "ai0", "me1", "ai1", "me2", "ai2"]
     }
   }
 }

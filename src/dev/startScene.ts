@@ -1,6 +1,7 @@
 import { useEffect, useRef } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
+import { useChat } from '../state/chat.js';
 import { useUi } from '../state/ui.js';
 import { PROBE_ON } from './probe.js';
 
@@ -38,12 +39,25 @@ function startPath(): string {
 function openStartOverlay() {
   const [screen, overlay] = requestedScene()?.split('+') ?? [];
   const ui = useUi.getState();
-  if (overlay === 'drawer') ui.setDrawer(true);
+  if (screen === 'chat' && overlay === 'thread') sendTwo();
+  else if (overlay === 'drawer') ui.setDrawer(true);
   else if (overlay === 'sheet') ui.setSheet(true);
   else if (screen === 'settings' && overlay === 'picker-length')
     ui.setPicker('length');
   else if (screen === 'settings' && overlay === 'picker-theme')
     ui.setPicker('theme');
+}
+
+// chat+thread: two more exchanges through the real send path (her reply streams in and
+// is committed into the same cell), so the spacing between messages can be measured.
+function sendTwo() {
+  const chat = useChat.getState();
+  chat.send('ただいま');
+  const again = () => {
+    if (useChat.getState().streaming) setTimeout(again, 200);
+    else useChat.getState().send('ありがとう');
+  };
+  setTimeout(again, 200);
 }
 
 // Goes to the requested scene once, after the first render (in an effect, so the first

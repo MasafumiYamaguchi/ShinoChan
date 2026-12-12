@@ -40,9 +40,15 @@ export function Chat() {
     ? [...messages, { id: streamingId, role: 'streaming', text: '' }]
     : messages;
   const count = 1 + items.length;
-  // The first of each kind is measured by the layout probe (dev builds).
-  const firstMe = items.findIndex((m) => m.role === 'me');
-  const firstShino = items.findIndex((m) => m.role === 'shino');
+  // Probe names for the layout probe (dev builds): me0, ai0, me1, ai1… by kind.
+  const seen = { me: 0, shino: 0 };
+  const probeNames = items.map((m) =>
+    m.role === 'me'
+      ? `me${seen.me++}`
+      : m.role === 'shino'
+        ? `ai${seen.shino++}`
+        : undefined,
+  );
 
   // Keep the newest line in view: on a new item, when the reply is committed (the
   // count stays the same but the action row appears under it), and when the keyboard
@@ -103,15 +109,9 @@ export function Chat() {
             {m.role === 'streaming' ? (
               <StreamingMessage />
             ) : m.role === 'me' ? (
-              <MyMessage
-                text={m.text}
-                probeName={i === firstMe ? 'me0' : undefined}
-              />
+              <MyMessage text={m.text} probeName={probeNames[i]} />
             ) : (
-              <ShinoMessage
-                text={m.text}
-                probeName={i === firstShino ? 'ai0' : undefined}
-              />
+              <ShinoMessage text={m.text} probeName={probeNames[i]} />
             )}
           </list-item>
         ))}
