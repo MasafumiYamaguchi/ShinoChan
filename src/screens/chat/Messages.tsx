@@ -7,7 +7,7 @@ import { IconButton } from '../../ui/IconButton.js';
 import { Typing } from '../../ui/Typing.js';
 import styles from './Messages.module.css';
 
-// Her words sit on the ground as reading text; only mine go in a bubble.
+// A messenger thread: her bubbles on the left by her avatar, mine on the right.
 
 export const MyMessage = memo(function MyMessage({
   text,
@@ -33,39 +33,46 @@ export const ShinoMessage = memo(function ShinoMessage({
   probeName?: string;
 }) {
   return (
-    <view {...probe(probeName)} className={styles.ai}>
-      <Avatar size={28} />
-      <view className={styles.aiBody}>
-        <text className={styles.aiText}>{text}</text>
-        <view className={styles.acts}>
-          <IconButton
-            icon="copy"
-            label="コピー"
-            variant="muted"
-            size="sm"
-            iconSize="xs"
-          />
-          <IconButton
-            icon="speaker"
-            label="読み上げ"
-            variant="muted"
-            size="sm"
-            iconSize="xs"
-          />
-          <IconButton
-            icon="thumb-up"
-            label="よかった"
-            variant="muted"
-            size="sm"
-            iconSize="xs"
-          />
-          <IconButton
-            icon="refresh"
-            label="もう一度"
-            variant="muted"
-            size="sm"
-            iconSize="xs"
-          />
+    <view className={styles.aiRow}>
+      <view {...probe(probeName)} className={styles.ai}>
+        <Avatar size={28} />
+        <view className={styles.aiBody}>
+          <view
+            {...probe(probeName && `${probeName}.bubble`)}
+            className={styles.aiBubble}
+          >
+            <text className={styles.aiText}>{text}</text>
+          </view>
+          <view className={styles.acts}>
+            <IconButton
+              icon="copy"
+              label="コピー"
+              variant="muted"
+              size="sm"
+              iconSize="xs"
+            />
+            <IconButton
+              icon="speaker"
+              label="読み上げ"
+              variant="muted"
+              size="sm"
+              iconSize="xs"
+            />
+            <IconButton
+              icon="thumb-up"
+              label="よかった"
+              variant="muted"
+              size="sm"
+              iconSize="xs"
+            />
+            <IconButton
+              icon="refresh"
+              label="もう一度"
+              variant="muted"
+              size="sm"
+              iconSize="xs"
+            />
+          </view>
         </view>
       </view>
     </view>
@@ -78,14 +85,18 @@ export function StreamingMessage() {
   const streaming = useChat((s) => s.streaming);
   if (!streaming) return null;
   return (
-    <view className={styles.ai}>
-      <Avatar size={28} />
-      <view className={styles.aiBody}>
-        {streaming.text === null ? (
-          <Typing />
-        ) : (
-          <text className={styles.aiText}>{streaming.text}</text>
-        )}
+    <view className={styles.aiRow}>
+      <view className={styles.ai}>
+        <Avatar size={28} />
+        <view className={styles.aiBody}>
+          {streaming.text === null ? (
+            <Typing />
+          ) : (
+            <view className={styles.aiBubble}>
+              <text className={styles.aiText}>{streaming.text}</text>
+            </view>
+          )}
+        </view>
       </view>
     </view>
   );

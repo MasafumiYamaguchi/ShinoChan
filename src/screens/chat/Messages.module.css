@@ -36,29 +36,42 @@
   color: var(--ink);
 }
 
-/* Margins, not padding: the row's box is the message itself (as in the design). */
-.ai {
+/* The cell's row; the message inside it (.ai) is the box the design measures. */
+.aiRow {
+  width: 100%;
   flex-direction: row;
-  align-items: flex-start;
-  margin: 0 var(--space-4) 18px;
+  padding: 0 var(--space-4) 18px;
 }
 
-.aiBody {
+.ai {
   flex: 1;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+/* Her bubble and its actions; as wide as the words, at most 80% of the row (as mine). */
+.aiBody {
+  max-width: 80%;
   flex-direction: column;
   align-items: flex-start;
-  margin-left: 10px;
-  padding-top: 2px;
+  margin-left: 8px;
+}
+
+/* The same bubble as the typing dots (src/ui/Typing): the small corner by her. */
+.aiBubble {
+  background-color: var(--surface-sunk);
+  padding: 10px 16px;
+  border-radius: 24px 24px 24px 8px;
 }
 
 .aiText {
   font-family: "ShinoRounded-400", sans-serif;
   font-size: 16px;
-  line-height: 27px;
+  line-height: 25px;
   color: var(--ink);
 }
 
 .acts {
   flex-direction: row;
-  margin: 4px 0 0 -8px;
+  margin: 2px 0 0 4px;
 }

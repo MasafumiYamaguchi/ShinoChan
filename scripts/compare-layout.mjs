@@ -74,7 +74,7 @@ function anchorOf(scene, name) {
   let best = 'top';
   let len = -1;
   for (const [kind, names] of Object.entries(map.scenes[scene].anchor ?? {})) {
-    if (kind === 'centerX' || kind === 'fluid') continue;
+    if (kind === 'centerX' || kind === 'fluid' || kind === 'left') continue;
     for (const n of names) {
       // Inside an overlay, the overlay is the frame: its own anchor is not inherited.
       const inherits = !Object.values(map.relativeTo).includes(n);
@@ -124,6 +124,9 @@ function compareScene(scene) {
   const missing = [];
   // anchor.fluid: widths that follow the screen (a % max-width, flex: 1 tiles).
   const fluid = new Set(map.scenes[scene].anchor?.fluid ?? []);
+  // anchor.left: held at the left edge only (e.g. her bubble, whose right edge follows
+  // its % max-width and the words).
+  const leftOnly = new Set(map.scenes[scene].anchor?.left ?? []);
   const add = (name, what, want, got) => {
     if (what === 'width' && fluid.has(name)) return;
     const d = got - want;
@@ -192,6 +195,9 @@ function compareScene(scene) {
         ml + m.w / 2 - F.w / 2,
         al + a.w / 2 - G.w / 2,
       );
+      add(name, 'width', m.w, a.w);
+    } else if (leftOnly.has(name)) {
+      add(name, `left inset${where}`, ml, al);
       add(name, 'width', m.w, a.w);
     } else if (ml <= 60 && mr <= 60) {
       add(name, `left inset${where}`, ml, al);
