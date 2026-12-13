@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
@@ -32,6 +33,7 @@ class Keep(context: Context) {
         }
     }
 
+    // false: not kept, for whatever reason.
     @Synchronized
     fun set(key: String, value: String): Boolean {
         // A second try with a new key: what one that no longer works has locked is lost
@@ -62,6 +64,8 @@ class Keep(context: Context) {
     private inline fun <T> guarded(act: () -> T): T? = try {
         act()
     } catch (e: GeneralSecurityException) {
+        null
+    } catch (e: IOException) {
         null
     } catch (e: ProviderException) {
         null
