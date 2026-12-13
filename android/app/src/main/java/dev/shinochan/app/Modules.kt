@@ -1,0 +1,103 @@
+package dev.shinochan.app
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import com.lynx.jsbridge.LynxMethod
+import com.lynx.jsbridge.LynxModule
+import com.lynx.react.bridge.Callback
+
+// What JS calls (NativeModules.<name>, wrapped by src/native/*.ts). Lynx makes these itself,
+// from the class and the object given in MainActivity, and calls them on the JS thread: they
+// only pass on.
+
+class HostModule(context: Context, param: Any?) : LynxModule(context, param) {
+    class Calls(val back: Back, val setBars: (dark: Boolean) -> Unit)
+
+    private val calls = param as Calls
+
+    @LynxMethod
+    fun listenBack(on: Boolean) = calls.back.listen(on)
+
+    @LynxMethod
+    fun answerBack(id: Double, handled: Boolean) = calls.back.answer(id.toInt(), handled)
+
+    @LynxMethod
+    fun setBars(theme: String) = calls.setBars(theme == "dark")
+
+    // The page went away (a reload): nobody answers until it listens again.
+    override fun destroy() = calls.back.listen(false)
+}
+
+class KeepModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val keep = param as Keep
+
+    @LynxMethod
+    fun get(key: String): String? = keep.get(key)
+
+    @LynxMethod
+    fun set(key: String, value: String): Boolean = keep.set(key, value)
+
+    @LynxMethod
+    fun remove(key: String) = keep.remove(key)
+}
+
+class ClipModule(context: Context) : LynxModule(context) {
+    @LynxMethod
+    fun copy(text: String): Boolean {
+        val board = mContext.getSystemService(ClipboardManager::class.java) ?: return false
+        return try {
+            board.setPrimaryClip(ClipData.newPlainText(null, text))
+            true
+        } catch (e: RuntimeException) {
+            // Over what can be handed to another process (about 1 MB).
+            false
+        }
+    }
+}
+
+class EarModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val ear = param as Ear
+
+    @LynxMethod
+    fun state(done: Callback) = ear.state { done.invoke(it) }
+
+    @LynxMethod
+    fun askPermission(done: Callback) = ear.askPermission { done.invoke(it) }
+
+    @LynxMethod
+    fun download(done: Callback) = ear.download { done.invoke(it) }
+
+    @LynxMethod
+    fun start(locale: String) = ear.start(locale)
+
+    @LynxMethod
+    fun stop() = ear.stop()
+
+    @LynxMethod
+    fun cancel() = ear.cancel()
+
+    override fun destroy() = ear.cancel()
+}
+
+class MouthModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val mouth = param as Mouth
+
+    @LynxMethod
+    fun state(done: Callback) = mouth.state { done.invoke(it) }
+
+    @LynxMethod
+    fun speak(id: String, text: String) = mouth.speak(id, text)
+
+    @LynxMethod
+    fun stop() = mouth.stop()
+
+    override fun destroy() = mouth.stop()
+}
+
+class PickModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val picker = param as TextPicker
+
+    @LynxMethod
+    fun pickText(done: Callback) = picker.pick { done.invoke(it.name, it.text, it.refusal) }
+}

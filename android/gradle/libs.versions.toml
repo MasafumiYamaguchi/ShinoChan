@@ -1,0 +1,41 @@
+[versions]
+agp = "8.10.1"
+kotlin = "2.1.21"
+# The engine. Its parts go together: see "Integrate with Existing Apps" in Lynx's docs for
+# the versions of primjs, serval* and fresco that belong to a release.
+lynx = "4.2.0"
+primjs = "4.2.1"
+servalsvg = "0.0.2"
+servalmarkdown = "0.2.9"
+lynxtextra = "0.2.0"
+fresco = "2.3.0"
+okhttp = "4.12.0"
+activity = "1.10.1"
+appcompat = "1.7.1"
+core = "1.16.0"
+junit = "4.13.2"
+
+[libraries]
+lynx = { module = "org.lynxsdk.lynx:lynx", version.ref = "lynx" }
+lynx-jssdk = { module = "org.lynxsdk.lynx:lynx-jssdk", version.ref = "lynx" }
+lynx-trace = { module = "org.lynxsdk.lynx:lynx-trace", version.ref = "lynx" }
+lynx-primjs = { module = "org.lynxsdk.lynx:primjs", version.ref = "primjs" }
+lynx-service-image = { module = "org.lynxsdk.lynx:lynx-service-image", version.ref = "lynx" }
+lynx-service-log = { module = "org.lynxsdk.lynx:lynx-service-log", version.ref = "lynx" }
+lynx-xelement = { module = "org.lynxsdk.lynx:xelement", version.ref = "lynx" }
+lynx-servalsvg = { module = "org.lynxsdk.lynx:servalsvg", version.ref = "servalsvg" }
+lynx-serval-markdown = { module = "org.lynxsdk.lynx:serval_markdown", version.ref = "servalmarkdown" }
+lynx-textra = { module = "org.lynxsdk.lynx:lynxtextra", version.ref = "lynxtextra" }
+lynx-devtool = { module = "org.lynxsdk.lynx:lynx-devtool", version.ref = "lynx" }
+lynx-service-devtool = { module = "org.lynxsdk.lynx:lynx-service-devtool", version.ref = "lynx" }
+fresco = { module = "com.facebook.fresco:fresco", version.ref = "fresco" }
+fresco-animated-base = { module = "com.facebook.fresco:animated-base", version.ref = "fresco" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+androidx-activity = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
