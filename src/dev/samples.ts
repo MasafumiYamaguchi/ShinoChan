@@ -161,6 +161,7 @@ export const SAMPLES: Record<string, () => void> = {
   // A picture that was shown, and another that waits by the message box.
   'chat+photo': () => {
     const photo = { data: cup.base64, width: cup.width, height: cup.height };
+    useLink.setState({ pictures: true });
     useChat.setState({
       messages: [
         me(0, 'これ、買っちゃった', { photo }),

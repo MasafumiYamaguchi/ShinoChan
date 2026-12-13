@@ -75,6 +75,9 @@ export function pause(ms: number): Promise<void> {
   });
 }
 
+// The same for what can wait while nobody looks.
+export const restFor = (ms: number) => pause(shown ? ms : HIDDEN_MS);
+
 // Whatever is waiting to try again does so now.
 export function checkNow() {
   for (const wake of [...wakers]) wake();

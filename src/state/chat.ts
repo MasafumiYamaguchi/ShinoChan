@@ -3,11 +3,13 @@ import { create } from 'zustand';
 import type { Door, Line, TurnEvent } from '../door/client.js';
 import type { PickedImage } from '../native/pick.js';
 import {
+  AWAY_MS,
   currentDoor,
   forgetLink,
   missed,
   pause,
   reached,
+  restFor,
   setOwnTurn,
   useLink,
 } from './link.js';
@@ -149,22 +151,30 @@ const LATELY_LINES = 60;
 
 // What is on the screen may be gone on the PC: read again once nothing is going on.
 let stale = false;
+// The reading in charge: one at a time.
+let reading = 0;
 
 // Puts what was said lately on the screen: when the app opens, and again (anew) after
-// something was forgotten.
+// something was forgotten. Asks until the PC has answered, or something else goes on.
 export async function resume(anew = false) {
   if (anew) stale = true;
   const can = () => {
     const { phase, messages } = useChat.getState();
     return phase === 'idle' && (stale || messages.length === 0);
   };
-  if (!can()) return;
   const mine = exchange;
+  const me = ++reading;
   const door = currentDoor();
-  const answer = await door?.history({ limit: LATELY_LINES });
-  if (answer === 'removed') return forgetLink(door);
-  if (!answer || typeof answer === 'string' || !can() || mine !== exchange)
-    return;
+  const off = () => !can() || mine !== exchange || me !== reading;
+  let answer: Lately | undefined;
+  while (typeof answer !== 'object') {
+    if (off()) return;
+    answer = await door?.history({ limit: LATELY_LINES });
+    if (answer === 'removed') return forgetLink(door);
+    if (answer === undefined || answer === 'none' || off()) return;
+    if (answer === 'lost') await restFor(missed());
+    else if (answer === 'starting') await restFor(AWAY_MS);
+  }
   stale = false;
   const since = Date.now() - LATELY_MS;
   useChat.setState({
@@ -174,6 +184,8 @@ export async function resume(anew = false) {
       .map(fromLine),
   });
 }
+
+type Lately = Awaited<ReturnType<Door['history']>>;
 
 // A line the PC kept, as a message.
 export function fromLine(l: Line): Mine | Hers {
@@ -197,15 +209,18 @@ export function fromLine(l: Line): Mine | Hers {
 const PHOTO_MARK = '（写真を1枚見せた）';
 
 type Talk = Pick<ChatState, 'phase'>;
-type Link = Pick<ReturnType<typeof useLink.getState>, 'status' | 'presence'>;
-export const canTalk = (chat: Talk, link: Link) =>
+type LinkNow = ReturnType<typeof useLink.getState>;
+export const canTalk = (
+  chat: Talk,
+  link: Pick<LinkNow, 'status' | 'presence'>,
+) =>
   chat.phase === 'idle' &&
   link.status === 'linked' &&
   link.presence.state === 'ready';
 export const canSend = (
   chat: Talk & Pick<ChatState, 'draft' | 'photo'>,
-  link: Link,
-) => canTalk(chat, link) && (chat.photo !== null || !!chat.draft.trim());
+  link: Pick<LinkNow, 'status' | 'presence' | 'pictures'>,
+) => canTalk(chat, link) && (chat.photo ? link.pictures : !!chat.draft.trim());
 
 // Puts a picture by the message box, in place of the one before. Nothing is sent yet.
 export const showPhoto = (image: PickedImage | null) =>
@@ -270,6 +285,19 @@ async function run(
 ) {
   const clientTurnId = newClientTurnId();
   const saidAt = Date.now();
+  // The same words said just before are in the history too: this one is one more.
+  const same = useChat
+    .getState()
+    .messages.filter(
+      (m) =>
+        m.role === 'me' &&
+        m.id !== id &&
+        m.read &&
+        m.note !== 'failed' &&
+        m.at > saidAt - CLOCKS_MS &&
+        !m.photo === !photo &&
+        plain(m.text) === plain(text),
+    ).length;
   let turnId = '';
   while (!turnId) {
     const answer = await door?.post(
@@ -293,6 +321,7 @@ async function run(
     } else if (answer === 'no-pictures') {
       reached();
       takeBack(id);
+      useLink.setState({ pictures: false });
       tellMe('いまのしのは、写真を見られません');
       return setOwnTurn(false);
     } else if (typeof answer === 'string') {
@@ -306,31 +335,50 @@ async function run(
   patchMine(id, { read: true, turnId });
   await listenTo(mine, door, turnId, async () => {
     // The PC lost the turn, but she may have answered and kept it: then both are there.
-    const book = await door?.history({ limit: 10 });
-    return (
-      typeof book === 'object' &&
-      book.lines.some(
-        (l) =>
-          l.from === 'me' &&
-          l.at > saidAt - CLOCKS_MS &&
-          l.text.endsWith(text) &&
-          (!photo || l.text.startsWith(PHOTO_MARK)),
-      )
-    );
+    // Until it can say, nobody knows.
+    for (;;) {
+      const book = await door?.history({ limit: LATELY_LINES });
+      if (mine !== exchange) return false;
+      if (book === 'lost') await pause(missed());
+      else if (book === 'starting') {
+        reached({ state: 'starting' });
+        await pause(AWAY_MS);
+      } else if (typeof book !== 'object') return false;
+      else {
+        const kept = book.lines
+          .filter((l) => l.at > saidAt - CLOCKS_MS)
+          .map(fromLine)
+          .filter(
+            (m) =>
+              m.role === 'me' &&
+              !m.photo === !photo &&
+              plain(m.text) === plain(text),
+          );
+        return kept.length > same;
+      }
+      if (mine !== exchange) return false;
+    }
   });
 }
+// The PC keeps the words without tabs and the like.
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 // The phone's clock and the PC's may differ by this much.
 const CLOCKS_MS = 60_000;
 
 // A turn of a phone's that this app did not begin, or began before it was closed: her
 // answer is shown as it comes; what was asked comes from the history at its end.
 export function follow(turnId: string) {
-  if (useChat.getState().phase !== 'idle') return;
+  if (useChat.getState().phase !== 'idle' || turnId === heard) return;
   setOwnTurn(true);
+  // She is busy with this phone, not with the PC.
+  reached({ state: 'ready' });
   stale = true;
   const mine = ++exchange;
   void listenTo(mine, currentDoor(), turnId, async () => true);
 }
+
+// The last turn heard to its end: the PC may name it once more.
+let heard = '';
 
 // Her answer to a turn, from its start to its end. kept: whether the history has it, asked
 // when the PC does not know the turn any more.
@@ -390,10 +438,13 @@ function takeBack(id: string) {
   const { draft, photo, messages } = useChat.getState();
   const back = messages.find((m) => m.id === id);
   if (back?.role !== 'me') return;
+  // Its own picture goes with it; there is room for one.
+  if (back.photo && photo)
+    tellMe('送れなかった写真を戻しました。あとから選んだ写真は外れています');
   useChat.setState({
     messages: messages.filter((m) => m !== back),
     phase: 'idle',
-    photo: photo ?? back.photo,
+    photo: back.photo ?? photo,
   });
   write([back.text, draft].filter((t) => t.trim()).join('\n'));
 }
@@ -444,7 +495,12 @@ const markGone = () =>
 // Takes off the screen what came from the history and is not in it any more.
 async function sweep(mine: number, door: Door | null) {
   const book = await door?.history({ limit: LATELY_LINES });
-  if (mine !== exchange || !book || typeof book === 'string') return;
+  if (mine !== exchange) return;
+  if (typeof book !== 'object') {
+    // Not known: everything is read again, now or once this turn is over.
+    stale = true;
+    return void resume(true);
+  }
   const there = new Set(book.lines.map((l) => l.id));
   const since = book.before === null ? 0 : (lastOf(book.lines)?.at ?? 0);
   const left = (m: Message) =>
@@ -493,6 +549,7 @@ function finish() {
   const { streaming, messages } = useChat.getState();
   if (streaming) {
     const { turnId, full } = streaming;
+    heard = turnId;
     const asked = messages.find(
       (m): m is Mine => m.role === 'me' && m.turnId === turnId,
     );
@@ -510,6 +567,8 @@ function finish() {
           },
         ],
       }));
+    if (reason === 'failed' && !asked)
+      tellMe('さっきの返事は、うまく届きませんでした');
     if (asked && reason === 'failed') patchMine(asked.id, { note: 'failed' });
     else if (asked && !full && !asked.note)
       patchMine(asked.id, {
@@ -546,5 +605,6 @@ export function resetChat() {
   typist = null;
   ending = null;
   stale = false;
+  heard = '';
   useChat.setState(useChat.getInitialState(), true);
 }

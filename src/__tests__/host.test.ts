@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
-import { resetChat, useChat } from '../state/chat';
+import { resetChat, useChat, write } from '../state/chat';
 import {
   endDictation,
   finishDictation,
@@ -95,6 +95,27 @@ test('typing takes over, and what is still heard is let go', async () => {
   emit('final', round, 'ただいま帰りました');
   expect(draft()).toBe('ただいま！');
   expect(useDictation.getState().on).toBe(false);
+});
+
+test('words taken away by hand are gone, also when an earlier guess was the same', async () => {
+  await startDictation();
+  emit('partial', round, '送って');
+  emit('partial', round, '送ってね');
+  typed('送って');
+  expect(draft()).toBe('送ってね');
+  typed('送ってね');
+  typed('送って');
+  expect(draft()).toBe('送って');
+  expect(useDictation.getState().on).toBe(false);
+});
+
+test('words given back while she listens stay', async () => {
+  await startDictation();
+  emit('partial', round, 'えっと');
+  write('大事な長い文\nえっと');
+  emit('partial', round, 'えっとね');
+  expect(draft()).toBe('大事な長い文\nえっと');
+  expect(calls).toEqual(['start', 'cancel']);
 });
 
 test('why the microphone does not come on', async () => {
