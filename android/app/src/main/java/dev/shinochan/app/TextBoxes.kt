@@ -18,13 +18,13 @@ object TextBoxes {
     val behaviors: List<Behavior> = listOf(
         object : Behavior("input") {
             override fun createUI(context: LynxContext): LynxUI<*> =
-                object : LynxUIInputAutoRegistry(context) {}.also(::guard)
+                LynxUIInputAutoRegistry(context).also(::guard)
 
             override fun createShadowNode() = LynxUIInputShadowNodeAutoRegistry()
         },
         object : Behavior("textarea") {
             override fun createUI(context: LynxContext): LynxUI<*> =
-                object : LynxUITextAreaAutoRegistry(context) {}.also(::guard)
+                LynxUITextAreaAutoRegistry(context).also(::guard)
 
             override fun createShadowNode() = LynxUITextAreaShadowNodeAutoRegistry()
         },
