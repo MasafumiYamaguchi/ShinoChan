@@ -4,17 +4,11 @@ import styles from './Portrait.module.css';
 
 // Her picture, or her initial where the art is missing (see art.ts). Live2D replaces it
 // later.
-export function Portrait({
-  tall = false,
-  probeName,
-}: {
-  tall?: boolean;
-  probeName?: string;
-}) {
+export function Portrait({ probeName }: { probeName?: string }) {
   return (
     <view
       {...probe(probeName)}
-      className={`${styles.portrait} ${tall ? styles.tall : ''}`}
+      className={styles.portrait}
       accessibility-element
       accessibility-label="しの"
     >

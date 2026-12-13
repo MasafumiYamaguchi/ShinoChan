@@ -23,6 +23,14 @@ type LinkState = {
   status: 'opening' | 'none' | 'linked' | 'removed';
   // The PC's address as typed (asked again as it was).
   place: string;
+  // Counts the links of this run: a new one means another PC, or another her.
+  nth: number;
+  // The phone could not keep it: gone when the app closes.
+  unkept: boolean;
+  // She can be shown a picture.
+  pictures: boolean;
+  // A turn of a phone's that this app is not following.
+  strayTurn: string | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -38,6 +46,7 @@ export const READY_MS = 15_000;
 export const BUSY_MS = 3_000;
 export const AWAY_MS = 5_000;
 const MISSED_MS = 1_000;
+const HIDDEN_MS = 60 * 60_000;
 // One lost request can be a change of antenna: she is "unreachable" from the second.
 const MISSES = 2;
 
@@ -76,6 +85,10 @@ export const currentDoor = () => door;
 export const useLink = create<LinkState>((set) => ({
   status: keep.available ? 'opening' : 'none',
   place: '',
+  nth: 0,
+  unkept: false,
+  pictures: false,
+  strayTurn: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -86,7 +99,9 @@ export const useLink = create<LinkState>((set) => ({
     if (typeof answer === 'string') return answer;
     const kept: Kept = { place: place.trim(), token: answer.token };
     open(base, kept, true);
-    await keep.set(KEPT, JSON.stringify(kept));
+    // Without our own host app nothing is ever kept, and nobody expects it.
+    const ok = !keep.available || (await keep.set(KEPT, JSON.stringify(kept)));
+    set({ unkept: !ok });
     return null;
   },
 
@@ -99,12 +114,17 @@ type Kept = { place: string; token: string };
 function open(base: string, { place, token }: Kept, welcome: boolean) {
   door = openDoor(fetchLynx, base, token);
   misses = 0;
-  useLink.setState({
+  ownTurn = false;
+  useLink.setState((s) => ({
     status: 'linked',
     place,
+    nth: s.nth + 1,
+    unkept: false,
+    pictures: false,
+    strayTurn: null,
     welcome,
     presence: { state: 'ready' },
-  });
+  }));
   void keepWatch(++watch);
 }
 
@@ -144,12 +164,19 @@ export function missed(): number {
   return AWAY_MS;
 }
 
-// The PC does not know this phone any more.
-export function forgetLink() {
+// The PC does not know this phone any more. of: the door that said so; an older one's word
+// is nothing to the link there is now.
+export function forgetLink(of: Door | null) {
+  if (of !== door) return;
   watch++;
   door = null;
   ownTurn = false;
-  useLink.setState({ status: 'removed', welcome: false });
+  useLink.setState({
+    status: 'removed',
+    welcome: false,
+    pictures: false,
+    strayTurn: null,
+  });
   void keep.remove(KEPT);
   checkNow();
 }
@@ -160,22 +187,37 @@ export function setOwnTurn(on: boolean) {
   if (!on) checkNow();
 }
 
+// The app is on the screen, or not: nobody is asked how she is while nobody looks.
+let shown = true;
+export function setShown(on: boolean) {
+  shown = on;
+  if (on) checkNow();
+}
+
 async function keepWatch(mine: number) {
   while (mine === watch) {
+    if (!shown) {
+      await pause(HIDDEN_MS);
+      continue;
+    }
     let wait = READY_MS;
     if (!ownTurn && door) {
       const answer = await door.state();
       if (mine !== watch) return;
       // A turn that began meanwhile knows better.
       if (!ownTurn) {
-        if (answer === 'removed') return forgetLink();
+        if (answer === 'removed') return forgetLink(door);
         if (answer === 'lost') wait = missed();
         else {
-          reached(answer);
+          const { presence, pictures, activeTurnId } = answer;
+          reached(presence);
+          const now = useLink.getState();
+          if (now.pictures !== pictures || now.strayTurn !== activeTurnId)
+            useLink.setState({ pictures, strayTurn: activeTurnId });
           wait =
-            answer.state === 'ready'
+            presence.state === 'ready'
               ? READY_MS
-              : answer.state === 'busy'
+              : presence.state === 'busy'
                 ? BUSY_MS
                 : AWAY_MS;
         }
@@ -191,6 +233,7 @@ export function resetLink() {
   door = null;
   misses = 0;
   ownTurn = false;
+  shown = true;
   checkNow();
   useLink.setState(useLink.getInitialState(), true);
 }

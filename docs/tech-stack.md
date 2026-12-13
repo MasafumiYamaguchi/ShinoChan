@@ -24,9 +24,9 @@
 
 ## まだ決めていないこと
 
-- **ホストアプリ**：UI を作る間は Lynx Explorer。マイク・音声・Live2D にはネイティブのモジュールが要るので、自前の薄いホストアプリ（Android / Kotlin から）を作る案。Sparkling は音声の API が無いので見送る案。
-- **声のモード**：公式のマイク・再生モジュールも WebSocket も無い。取得・再生・停止・送受信をまとめてネイティブモジュール（autolink の npm パッケージ）にし、JS は操作と状態だけ持つ案。
-- **会話の頭脳につなぐ方法**：文字は決めた（`fetch` の long polling と端末ごとのトークン。`docs/connection.md`）。トークンを端末に残す所は、ホストアプリと一緒に作る。
+- **ホストアプリ**：自前の薄い Android アプリ（`android/`、Kotlin、arm64 だけ）。UI を作る間は Lynx Explorer でもよい。モジュールは `src/native/` に型があり、無い所（Lynx Explorer、Web 版）ではその機能のボタンを出さない。Live2D と iOS はまだ。Sparkling は音声の API が無いので見送る案。
+- **声**：アプリでは声を出さない（2026-12-14）。マイクは入力欄に文字を入れるためだけで、Android の端末内の聞き取りを使う。
+- **会話の頭脳につなぐ方法**：文字は決めた（`fetch` の long polling と端末ごとのトークン。`docs/connection.md`）。トークンは自前の Android アプリだけが端末に残す（`src/state/link.ts`）。Lynx Explorer では残らない。
 - **Live2D**：Lynx に canvas / WebGL がまだ無い。Cubism SDK for Native を包むネイティブ要素が要る。それまでは静止画と CSS の動き。
 - **しのの絵**：このリポジトリは public なので、絵は git に入れない（`src/assets/art/`、`scripts/art.mjs`）。`shino-icon.jpg`（352px）と `shino-icon-small.jpg`（132px）を置くと、ビルドのときに data URI でバンドルに入る。無ければ頭文字。立ち絵（`Portrait`）はまだ仮。
-- **safe area**：`env()` は Lynx で非推奨。ホストアプリから globalProps で受け取るまでは仮の余白。
+- **safe area**：`env()` は Lynx で非推奨。自前の Android アプリが globalProps で渡す（`src/state/insets.ts`）。無い所では仮の余白。

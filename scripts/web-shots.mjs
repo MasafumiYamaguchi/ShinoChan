@@ -49,13 +49,13 @@ const SCENES = [
   'chat+silent',
   'chat+failed',
   'chat+forgotten',
+  'chat+photo',
   'chat+busy',
   'chat+lost',
   'home+drawer',
   'history',
   'search',
   'companion',
-  'voice',
   'settings',
   'settings+picker-theme',
 ];
@@ -85,6 +85,9 @@ const FONTS = Object.entries({
       `@font-face{font-family:"ShinoRounded-${weight}";src:url("/fonts/MPLUSRounded1c-${name}.subset.ttf")}`,
   )
   .join('');
+const CUP = JSON.parse(
+  readFileSync(join(ROOT, 'src', 'dev', 'cup.json'), 'utf8'),
+);
 const PAGE = `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/static/css/client.css">
 <body><style>${FONTS}body{margin:0}lynx-view{display:block;width:100vw;height:100vh}</style>
@@ -102,6 +105,15 @@ const PAGE = `<!doctype html><meta charset="utf-8">
   };
   // As on the phone: a text area as tall as its text, not two lines.
   view.injectStyleRules = ['x-textarea::part(textarea){field-sizing:content}'];
+  // The parts of our own host app the conversation below needs: one picture to choose.
+  if (q.host) {
+    view.globalProps = { ...q, host: 'shinochan', safeAreaTop: 24, safeAreaBottom: 0, theme: 'light' };
+    view.nativeModulesMap = {
+      ...view.nativeModulesMap,
+      ShinoPick: 'data:text/javascript,' + encodeURIComponent(
+        'export default () => ({ pickImage(done) { done(${JSON.stringify({ name: 'cup.jpg', ...CUP })}, null) } })'),
+    };
+  }
   view.setAttribute('url', location.origin + '/app/main.web.bundle');
   document.body.append(view);
 </script>`;
@@ -260,7 +272,7 @@ try {
 
 // Pairs with the fake door and talks, through the app's own screens.
 async function conversation() {
-  const page = await open({ door: origin });
+  const page = await open({ door: origin, host: '1' });
   const says = (text) =>
     page.getByText(text, { exact: false }).first().waitFor({ timeout: 15_000 });
   const tap = (label) =>
@@ -321,6 +333,17 @@ async function conversation() {
     await says('うまく返せませんでした');
     await page.waitForTimeout(800);
     await shot(page, 'talk-4-others');
+    // A picture, with a word about it.
+    await tap('写真やファイルを足す');
+    await says('写真を見せる');
+    await page.waitForTimeout(800);
+    await shot(page, 'talk-11-add');
+    await tap('写真を見せる');
+    await page.waitForTimeout(800);
+    await send('これ何？');
+    await says('白いマグカップですね。');
+    await page.waitForTimeout(1500);
+    await shot(page, 'talk-12-photo');
     await send('pc 4');
     await says('PC で話している途中です');
     await page.waitForTimeout(800);
@@ -329,6 +352,20 @@ async function conversation() {
       .getByText('PC で話している途中です')
       .first()
       .waitFor({ state: 'detached', timeout: 15_000 });
+    // One of the things she keeps goes alone.
+    await tap('メニュー');
+    await tap('覚えていること');
+    await tap('寒いのが苦手');
+    await says('この 1 件を忘れさせますか？');
+    await page.waitForTimeout(800);
+    await shot(page, 'talk-13-forget-one');
+    await tap('忘れる');
+    await page
+      .getByText('寒いのが苦手')
+      .first()
+      .waitFor({ state: 'detached', timeout: 15_000 });
+    await says('金曜はカレーの日');
+    await tap('戻る');
     // What was said is in the menu, by its day, and can be found and forgotten.
     await tap('メニュー');
     await says('これまでの会話');

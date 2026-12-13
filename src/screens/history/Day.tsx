@@ -2,7 +2,7 @@ import { List } from '@lynx-js/lynx-ui';
 import { useEffect, useState } from '@lynx-js/react';
 import { useParams } from 'react-router';
 
-import { ForgetSheet, type ToForget } from '../../overlays/ForgetSheet.js';
+import { ForgetSheet, type Pressed } from '../../overlays/ForgetSheet.js';
 import { openDay, useBook } from '../../state/book.js';
 import { fromLine } from '../../state/chat.js';
 import { useUi } from '../../state/ui.js';
@@ -27,7 +27,7 @@ export function DayScreen() {
   const load = useBook((s) => s.dayLoad);
   const sheet = useUi((s) => s.sheet);
   const setSheet = useUi((s) => s.setSheet);
-  const [asked, setAsked] = useState<ToForget | null>(null);
+  const [asked, setAsked] = useState<Pressed | null>(null);
 
   useEffect(() => {
     void openDay(day);
@@ -36,8 +36,8 @@ export function DayScreen() {
 
   const shown = open ? lines : [];
   const ask = (id: string, text: string) => {
-    setAsked({ id, text });
-    setSheet('line');
+    setAsked({ kind: 'line', id, text });
+    setSheet('forget');
   };
 
   return (
@@ -96,7 +96,7 @@ export function DayScreen() {
         )}
       </Screen>
       <ForgetSheet
-        open={sheet === 'line'}
+        open={sheet === 'forget'}
         asked={asked}
         onClose={() => setSheet(null)}
       />

@@ -158,24 +158,6 @@
         "bottom": ["sheet"]
       }
     },
-    "voice": {
-      "preview": "VoiceScreen",
-      "include": ["topBar"],
-      "elements": {
-        "voice.standee": ".oy-standee",
-        "voice.portrait": ".oy-standee .oy-portrait",
-        "voice.orb": ".oy-orb",
-        "voice.caption": ".oy-caption",
-        "voice.controls": ".oy-controls",
-        "voice.ctl0": ".oy-ctl@0",
-        "voice.ctl0.btn": ".oy-controls .oy-icbtn@0"
-      },
-      "anchor": {
-        "bottom": ["voice.controls", "voice.ctl0"],
-        "centerX": ["voice.ctl0", "voice.caption"],
-        "fluid": ["voice.caption"]
-      }
-    },
     "companion": {
       "preview": "CompanionScreen",
       "include": ["topBar"],

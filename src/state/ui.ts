@@ -4,7 +4,7 @@ import { create } from 'zustand';
 type UiState = {
   drawer: boolean;
   // A choice sheet or a question of the screen that is up, if any.
-  sheet: 'theme' | 'line' | null;
+  sheet: 'theme' | 'forget' | 'add' | null;
   // A word about what was just done, above the message box; it goes by itself.
   said: string | null;
   setDrawer: (open: boolean) => void;

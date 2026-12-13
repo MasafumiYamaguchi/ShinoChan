@@ -1,0 +1,20 @@
+.photo {
+  border-radius: 16px;
+  background-color: var(--surface-sunk);
+}
+
+.kept {
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 14px 8px 12px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-pill);
+}
+
+.keptText {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  margin-left: 6px;
+}

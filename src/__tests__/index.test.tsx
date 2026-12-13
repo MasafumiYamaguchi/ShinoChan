@@ -69,7 +69,6 @@ test('picking an option selects it and closes the sheet', async () => {
 
 test('every screen renders', async () => {
   for (const [path, words] of [
-    ['/voice', '文字で'],
     ['/companion', '覚えていること'],
     ['/search', '会話をさがす'],
     ['/history/2026-12-01', '12月1日(火)'],
@@ -100,6 +99,7 @@ test('each state of the conversation says what it is', () => {
     'chat+silent': ['オンライン'],
     'chat+failed': ['オンライン'],
     'chat+forgotten': ['オンライン'],
+    'chat+photo': ['オンライン'],
     'chat+busy': ['PC で話している途中です', 'PC で話しています'],
     'chat+lost': ['電波を待っています', '届きません'],
   };
@@ -363,7 +363,7 @@ test('a line is forgotten after asking, and is then off every screen', async () 
     const { findByText } = render(
       <ForgetSheet
         open={true}
-        asked={{ id: 'b', text: 'おいしそうです。' }}
+        asked={{ kind: 'line', id: 'b', text: 'おいしそうです。' }}
         onClose={onClose}
       />,
     );

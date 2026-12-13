@@ -1,6 +1,7 @@
 import { useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
+import { AddSheet } from '../overlays/AddSheet.js';
 import { useChat } from '../state/chat.js';
 import { checkNow, type LinkPresence, useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
@@ -32,18 +33,22 @@ export function Talk() {
 
   if (status !== 'linked') return <Removed />;
   return (
-    <Screen bottom={DOCK_BOTTOM + dock + (empty ? 0 : GAP + lift)}>
-      <StatusHeader />
-      {empty ? <Hero presence={presence} lift={lift} /> : <Thread />}
-      <Dock lift={lift} onHeight={setDock}>
-        {said ? (
-          <Notice icon="chat" title={said} />
-        ) : (
-          <Why presence={presence} empty={empty} />
-        )}
-        <Composer />
-      </Dock>
-    </Screen>
+    // The sheet covers the whole screen: not inside its padding.
+    <>
+      <Screen bottom={DOCK_BOTTOM + dock + (empty ? 0 : GAP + lift)}>
+        <StatusHeader />
+        {empty ? <Hero presence={presence} lift={lift} /> : <Thread />}
+        <Dock lift={lift} onHeight={setDock}>
+          {said ? (
+            <Notice icon="chat" title={said} />
+          ) : (
+            <Why presence={presence} empty={empty} />
+          )}
+          <Composer />
+        </Dock>
+      </Screen>
+      <AddSheet />
+    </>
   );
 }
 

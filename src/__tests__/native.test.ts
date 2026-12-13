@@ -4,7 +4,6 @@ import { clip } from '../native/clip';
 import { type EarEvent, ear } from '../native/ear';
 import { hostProps, onBack, onHostProps, onShown } from '../native/host';
 import { keep } from '../native/keep';
-import { type MouthEvent, mouth } from '../native/mouth';
 import { pick } from '../native/pick';
 
 const PROPS = {
@@ -30,8 +29,7 @@ afterEach(() => {
 
 test('outside our host nothing is available, and nothing throws', async () => {
   expect(hostProps()).toBeNull();
-  for (const m of [keep, clip, ear, mouth, pick])
-    expect(m.available).toBe(false);
+  for (const m of [keep, clip, ear, pick]) expect(m.available).toBe(false);
   expect(await keep.get('token')).toBeNull();
   expect(await keep.set('token', 'x')).toBe(false);
   await keep.remove('token');
@@ -42,9 +40,6 @@ test('outside our host nothing is available, and nothing throws', async () => {
   ear.start();
   ear.stop();
   ear.cancel();
-  expect(await mouth.state()).toBe('unsupported');
-  mouth.speak('1', 'x');
-  mouth.stop();
   expect(await pick.pickText()).toBeNull();
   expect(await pick.pickImage()).toBeNull();
   onBack(() => true)();
@@ -115,16 +110,6 @@ test('the page hears when the app leaves the screen and comes back', () => {
   off();
   emit('shinoShown', false);
   expect(seen).toEqual([false, true]);
-});
-
-test('mouth gives typed events until it is turned off', () => {
-  inHost({});
-  const said: MouthEvent[] = [];
-  const off = mouth.on((e) => said.push(e));
-  emit('shinoMouth', 'start', 'm1');
-  off();
-  emit('shinoMouth', 'done', 'm1');
-  expect(said).toEqual([{ type: 'start', id: 'm1' }]);
 });
 
 test('ear gives typed events, each with the number of its round', () => {

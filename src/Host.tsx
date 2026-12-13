@@ -1,10 +1,10 @@
 import { useEffect, useRef } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { onBack, onHostProps } from './native/host.js';
-import { resume } from './state/chat.js';
+import { onBack, onHostProps, onShown } from './native/host.js';
+import { follow, resume } from './state/chat.js';
 import { readInsets } from './state/insets.js';
-import { restoreLink, useLink } from './state/link.js';
+import { restoreLink, setShown, useLink } from './state/link.js';
 import { useUi } from './state/ui.js';
 import { followPhone, restoreTheme } from './theme/store.js';
 
@@ -15,12 +15,16 @@ export function Host() {
   const { pathname, key } = useLocation();
   const here = useRef({ nav, pathname, key });
   here.current = { nav, pathname, key };
+  const nth = useLink((s) => s.nth);
   const status = useLink((s) => s.status);
+  const state = useLink((s) => s.presence.state);
+  const stray = useLink((s) => s.strayTurn);
 
   useEffect(() => {
     void restoreTheme();
     void restoreLink();
     const stops = [
+      onShown(setShown),
       onHostProps(() => {
         readInsets();
         followPhone();
@@ -41,9 +45,12 @@ export function Host() {
     };
   }, []);
 
-  // Connected: what was said lately is on the screen again.
+  // Connected, or she is back: what was said lately is on the screen again. An answer that
+  // was still coming when the app was closed is followed to its end.
   useEffect(() => {
-    if (status === 'linked') void resume();
-  }, [status]);
+    if (status !== 'linked') return;
+    if (stray) follow(stray);
+    else if (state !== 'unreachable' && state !== 'starting') void resume();
+  }, [status, nth, state, stray]);
   return null;
 }

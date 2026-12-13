@@ -14,7 +14,6 @@ import { SAMPLE_DAY, SAMPLES, showSample } from './samples.js';
 // The scenes of the conversation are in samples.ts; the others are below.
 
 const ROUTES = new Map<string, string>([
-  ['voice', '/voice'],
   ['companion', '/companion'],
   ['settings', '/settings'],
   ['search', '/search'],

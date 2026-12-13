@@ -40,10 +40,6 @@
   width: 100%;
 }
 
-.actGap {
-  width: var(--space-2);
-}
-
 .head2 {
   flex-direction: row;
   align-items: baseline;
