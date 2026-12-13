@@ -120,6 +120,29 @@ try {
   await new Promise((r) => setTimeout(r, 1100));
   assert.equal((await call('GET', '/v1/state')).body.state, 'ready');
 
+  // The book: what was said above is in it, newest first, page by page.
+  const page1 = (await call('GET', '/v1/history?limit=2')).body;
+  assert.equal(page1.lines.length, 2);
+  const page2 = (
+    await call('GET', `/v1/history?limit=2&before=${page1.before}`)
+  ).body;
+  assert.ok(page1.lines.every((a) => page2.lines.every((b) => a.id !== b.id)));
+  assert.equal((await call('GET', '/v1/history?limit=0')).status, 400);
+  const days = (await call('GET', '/v1/days')).body.days;
+  assert.equal(days.length, 3);
+  const old = (await call('GET', `/v1/history?day=${days[1].day}`)).body;
+  assert.equal(old.lines.length, days[1].lines);
+  const found = await call('POST', '/v1/search', { text: 'カレー' });
+  assert.equal(found.body.lines.length, 3);
+  const gone = await call('POST', '/v1/forget', {
+    line: found.body.lines[0].id,
+  });
+  assert.equal(gone.body.lines.length, 2);
+  const again2 = { line: found.body.lines[0].id };
+  assert.equal((await call('POST', '/v1/forget', again2)).status, 404);
+  assert.equal((await call('GET', '/v1/memories')).body.memories.length, 0);
+  assert.equal((await call('GET', '/v1/usage')).body.app.limit, 1000);
+
   const tooLong = { clientTurnId: 'check-0004', text: 'あ'.repeat(2001) };
   assert.equal((await call('POST', '/v1/turns', tooLong)).status, 413);
   const short = { clientTurnId: 'a', text: 'x' };

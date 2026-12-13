@@ -6,19 +6,20 @@ import { Route, Routes } from 'react-router';
 import { ProbeScene } from './dev/ProbeScene.js';
 import { PROBE_ON, probe } from './dev/probe.js';
 import { StartScene } from './dev/startScene.js';
-import { AttachSheet } from './overlays/AttachSheet.js';
+import { Host } from './Host.js';
 import { Drawer } from './overlays/Drawer.js';
 import { Companion } from './screens/Companion.js';
 import { Connect, Welcome } from './screens/Connect.js';
+import { DayScreen } from './screens/history/Day.js';
+import { Search } from './screens/history/Search.js';
 import { Settings } from './screens/Settings.js';
 import { Talk } from './screens/Talk.js';
 import { Voice } from './screens/Voice.js';
 import { useLink } from './state/link.js';
 import { useTheme } from './theme/store.js';
+import { Screen } from './ui/Screen.js';
 
 // Rendered inside a MemoryRouter (index.tsx; tests give their own).
-// Voice, Companion, Drawer and AttachSheet are built but nothing leads to them yet:
-// what they show is not real until the PC can give it.
 export function App() {
   const theme = useTheme((s) => s.theme);
   return (
@@ -29,9 +30,11 @@ export function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/voice" element={<Voice />} />
         <Route path="/companion" element={<Companion />} />
+        <Route path="/search" element={<Search />} />
+        <Route path="/history/:day" element={<DayScreen />} />
       </Routes>
       <Drawer />
-      <AttachSheet />
+      <Host />
       <ProbeScene />
       {PROBE_ON ? <StartScene /> : null}
     </view>
@@ -42,6 +45,8 @@ export function App() {
 function First() {
   const status = useLink((s) => s.status);
   const welcome = useLink((s) => s.welcome);
+  // A moment, while the phone's key store is read.
+  if (status === 'opening') return <Screen>{null}</Screen>;
   if (status === 'none') return <Connect />;
   return welcome ? <Welcome /> : <Talk />;
 }

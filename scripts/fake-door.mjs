@@ -12,6 +12,9 @@
 //   POST /v1/turns               {clientTurnId, text}    -> 202 {turnId} (200: seen before)
 //   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
+//   GET  /v1/history?limit&before&day, GET /v1/days, POST /v1/search {text},
+//   GET  /v1/memories, POST /v1/forget {line}, GET /v1/usage: what was said here, after
+//   a small made-up past
 //
 // Words that make something else happen than the usual reply (start the text with one):
 //   wait N    she thinks for N seconds
@@ -148,6 +151,81 @@ async function play(turn, text, before) {
   turn.push({ type: 'done', reason: turn.cancelled ? 'cancelled' : 'stop' });
 }
 
+const DAY = 86_400_000;
+const PAST = [
+  [9, '年末どこ行く？', '温泉などいかがでしょう。お仕事が落ち着いてからで。'],
+  [
+    1,
+    'カレーの隠し味って何がいい？',
+    'インスタントコーヒーを少しだけ、はいかがでしょう。',
+  ],
+  [
+    1,
+    '金曜はカレーの日にしよう',
+    'かしこまりました。金曜はカレーの日、ですね。',
+  ],
+];
+const tokyoDay = (at) =>
+  new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+
+// What was said, oldest first, as the backend's memory keeps it.
+class Book {
+  lines = [];
+  facts = ['寒いのが苦手', '金曜はカレーの日'];
+
+  constructor() {
+    const now = Date.now();
+    PAST.forEach(([ago, mine, hers], i) => {
+      this.add(`p${i}`, mine, hers, now - ago * DAY + i * 60_000);
+    });
+  }
+  add(turn, mine, hers, at = Date.now()) {
+    const line = (from, text) =>
+      text &&
+      this.lines.push({
+        id: randomUUID(),
+        turn,
+        from,
+        text,
+        at: new Date(at).toISOString(),
+      });
+    line('me', mine);
+    line('shino', hers);
+  }
+  page(limit, before, day) {
+    const all = this.lines
+      .map((l, i) => ({ ...l, i }))
+      .filter((l) => !day || tokyoDay(Date.parse(l.at)) === day)
+      .filter((l) => before === undefined || l.i < before)
+      .reverse();
+    const lines = all.slice(0, limit);
+    return {
+      lines: lines.map(({ i: _, ...l }) => l),
+      before: all.length > limit ? `0.${lines.at(-1).i}` : null,
+    };
+  }
+  days() {
+    const days = new Map();
+    for (const l of this.lines) {
+      const day = tokyoDay(Date.parse(l.at));
+      const d = days.get(day) ?? { day, lines: 0, first: '' };
+      d.lines++;
+      if (!d.first && l.from === 'me') d.first = l.text.slice(0, 40);
+      days.set(day, d);
+    }
+    return [...days.values()].reverse();
+  }
+  forget(id) {
+    const turn = this.lines.find((l) => l.id === id)?.turn;
+    if (!turn) return null;
+    const gone = this.lines.filter((l) => l.turn === turn).map((l) => l.id);
+    this.lines = this.lines.filter((l) => l.turn !== turn);
+    const memories = this.facts.length;
+    this.facts = [];
+    return { done: true, lines: gone, memories };
+  }
+}
+
 const MOOD = { sleep: 'sleeping', start: 'starting', pc: 'busy' };
 const REFUSED = { sleeping: 423, starting: 503, busy: 409 };
 
@@ -163,6 +241,7 @@ export function createDoor({
   let codeUsed = false;
   const devices = new Map(); // deviceId -> digest of its token
   const turns = new Map();
+  const book = new Book();
   const seen = new Map(); // clientTurnId -> turnId
   let active = null;
   let last = null;
@@ -256,10 +335,73 @@ export function createDoor({
       active = turn;
       void play(turn, text, last).finally(() => {
         if (active === turn) active = null;
+        const hers = turn
+          .after(0)
+          .map((e) => e.text ?? '')
+          .join('');
+        if (!/^forget/.test(text)) book.add(turn.id, text, hers);
         afterwards(text);
       });
       last = turn;
       return [202, { turnId: turn.id }];
+    }
+
+    const q = url.searchParams;
+    if (key === 'GET /v1/history') {
+      const limit = Number(q.get('limit') ?? 50);
+      const before = q.get('before') ?? undefined;
+      const day = q.get('day') ?? undefined;
+      if (
+        !(limit >= 1 && limit <= 100) ||
+        (before !== undefined && !/^\d{1,15}\.\d{1,15}$/.test(before)) ||
+        (day !== undefined && !/^\d{4}-\d\d-\d\d$/.test(day))
+      )
+        throw new HttpError(400, 'bad_request');
+      return [
+        200,
+        book.page(limit, before && Number(before.split('.')[1]), day),
+      ];
+    }
+    if (key === 'GET /v1/days') return [200, { days: book.days() }];
+    if (key === 'GET /v1/memories')
+      return [
+        200,
+        {
+          memories: book.facts.map((text, i) => ({
+            id: `f${i}`,
+            text,
+            at: new Date(Date.now() - DAY).toISOString(),
+          })),
+        },
+      ];
+    if (key === 'GET /v1/usage')
+      return [
+        200,
+        {
+          month: tokyoDay(Date.now()).slice(0, 7),
+          app: { used: 312.4, limit: 1000 },
+          credit: { used: 18.8, limit: 95 },
+        },
+      ];
+    if (key === 'POST /v1/search') {
+      const text = (await readJson(req))?.text;
+      if (typeof text !== 'string' || !text.trim() || text.length > 100)
+        throw new HttpError(400, 'bad_request');
+      const fold = (s) => s.normalize('NFKC').toLowerCase();
+      const lines = book
+        .page(Number.POSITIVE_INFINITY)
+        .lines.filter((l) => fold(l.text).includes(fold(text.trim())));
+      return [200, { lines: lines.slice(0, 50) }];
+    }
+    if (key === 'POST /v1/forget') {
+      const line = (await readJson(req))?.line;
+      if (typeof line !== 'string' || !line)
+        throw new HttpError(400, 'bad_request');
+      if (active) throw new HttpError(409, 'busy');
+      if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
+      const gone = book.forget(line);
+      if (!gone) throw new HttpError(404, 'unknown');
+      return [200, gone];
     }
 
     const events = /^\/v1\/turns\/([^/]+)\/events$/.exec(url.pathname);

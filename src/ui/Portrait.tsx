@@ -1,8 +1,9 @@
 import { probe } from '../dev/probe.js';
+import { SHINO_ICON } from './art.js';
 import styles from './Portrait.module.css';
 
-// Her standing picture. Placeholder (initial on primary-soft) until we decide how the
-// art is kept outside this public repository; Live2D replaces it later.
+// Her picture, or her initial where the art is missing (see art.ts). Live2D replaces it
+// later.
 export function Portrait({
   tall = false,
   probeName,
@@ -17,7 +18,11 @@ export function Portrait({
       accessibility-element
       accessibility-label="しの"
     >
-      <text className={styles.initial}>し</text>
+      {SHINO_ICON ? (
+        <image src={SHINO_ICON} mode="aspectFill" className={styles.face} />
+      ) : (
+        <text className={styles.initial}>し</text>
+      )}
     </view>
   );
 }

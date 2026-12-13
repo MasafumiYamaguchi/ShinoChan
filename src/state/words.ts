@@ -13,6 +13,35 @@ export function wakeTime(until: string | undefined): string | null {
   return hour >= 4 && hour < 11 ? `朝 ${clock}` : clock;
 }
 
+// "今日", "昨日", "12月11日(金)"; with the year when it is another one.
+export function dayLabel(day: string, now = Date.now()): string {
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  const today = new Date(now);
+  const ago = Math.round(
+    (new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate(),
+    ).getTime() -
+      new Date(y, m - 1, d).getTime()) /
+      86_400_000,
+  );
+  if (ago === 0) return '今日';
+  if (ago === 1) return '昨日';
+  const week = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+  const year = y === today.getFullYear() ? '' : `${y}年`;
+  return `${year}${m}月${d}日(${week})`;
+}
+
+// The PC's days are Tokyo's, whatever this phone's clock says.
+export const dayOf = (at: number) =>
+  new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+
+// "¥1,234" and "$18.80". PrimJS has no Intl.
+export const yen = (n: number) =>
+  `¥${String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',')}`;
+export const dollars = (n: number) => `$${n.toFixed(2)}`;
+
 // The line under her name.
 export function presenceLine(
   link: { status: string; presence: LinkPresence },
@@ -45,10 +74,15 @@ export const PAIR_FAILURE: Record<PairFailure, string> = {
   rejected: 'PC がこのアプリを受け付けませんでした。',
 };
 
+export function clockOf(at: number): string {
+  const d = new Date(at);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 // "今日 21:04", or "12月13日 21:04" on another day.
 export function dateLabel(at: number, now = Date.now()): string {
   const d = new Date(at);
-  const clock = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const clock = clockOf(at);
   const today = new Date(now).toDateString() === d.toDateString();
   return `${today ? '今日' : `${d.getMonth() + 1}月${d.getDate()}日`} ${clock}`;
 }

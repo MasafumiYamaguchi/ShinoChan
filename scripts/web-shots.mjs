@@ -51,6 +51,11 @@ const SCENES = [
   'chat+forgotten',
   'chat+busy',
   'chat+lost',
+  'home+drawer',
+  'history',
+  'search',
+  'companion',
+  'voice',
   'settings',
   'settings+picker-theme',
 ];
@@ -324,6 +329,32 @@ async function conversation() {
       .getByText('PC で話している途中です')
       .first()
       .waitFor({ state: 'detached', timeout: 15_000 });
+    // What was said is in the menu, by its day, and can be found and forgotten.
+    await tap('メニュー');
+    await says('これまでの会話');
+    await page.waitForTimeout(800);
+    await shot(page, 'talk-7-menu');
+    await tap('昨日の会話');
+    await says('カレーの隠し味');
+    await page.waitForTimeout(500);
+    await shot(page, 'talk-8-day');
+    await page.getByText('カレーの隠し味').first().click();
+    await says('これを忘れさせますか？');
+    await page.waitForTimeout(800);
+    await shot(page, 'talk-9-forget');
+    await tap('忘れる');
+    await page
+      .getByText('カレーの隠し味')
+      .first()
+      .waitFor({ state: 'detached', timeout: 15_000 });
+    await tap('戻る');
+    await tap('メニュー');
+    await tap('会話をさがす');
+    await fill('話した言葉', 'ただいま');
+    await tap('さがす');
+    await says('あなた・今日');
+    await shot(page, 'talk-10-found');
+    await tap('戻る');
     await send('unpair');
     await says('接続が外れました');
     await shot(page, 'talk-6-removed');

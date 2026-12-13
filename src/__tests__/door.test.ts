@@ -153,3 +153,48 @@ test('a request that throws is a lost one', async () => {
   expect(await opened.events('t', 0)).toBe('lost');
   expect(await opened.cancel('t')).toBe(false);
 });
+
+test("the book's routes", async () => {
+  const { book } = fixture;
+  const history = answering(200, book.history);
+  const open = openDoor(history.fetch, BASE, 'token');
+  expect(await open.history({ day: '2026-12-13', before: '1.2' })).toEqual({
+    lines: book.history.lines.map((l) => ({ ...l, at: Date.parse(l.at) })),
+    before: book.history.before,
+  });
+  expect(history.asked[0]?.url).toBe(
+    `${BASE}/v1/history?day=2026-12-13&before=1.2`,
+  );
+  expect(await door(200, book.days).days()).toEqual(book.days.days);
+  const search = answering(200, book.history);
+  const words = book.search.request.text;
+  await openDoor(search.fetch, BASE, 'token').search(words);
+  // Not in the URL.
+  expect(search.asked[0]).toMatchObject({
+    url: `${BASE}/v1/search`,
+    body: book.search.request,
+  });
+  expect(await door(200, book.memories).memories()).toEqual(
+    book.memories.memories.map((m) => ({ ...m, at: Date.parse(m.at) })),
+  );
+  const forget = answering(200, book.forget.response);
+  expect(
+    await openDoor(forget.fetch, BASE, 'token').forget(
+      book.forget.request.line,
+    ),
+  ).toEqual({
+    lines: book.forget.response.lines,
+    memories: book.forget.response.memories,
+  });
+  expect(forget.asked[0]?.body).toEqual(book.forget.request);
+  expect(await door(200, book.usage).usage()).toEqual(book.usage);
+
+  expect(await door(404, { error: 'no_memory' }).days()).toBe('none');
+  expect(await door(404, { error: 'no_route' }).days()).toBe('none');
+  expect(await door(404, 'tunnel').days()).toBe('lost');
+  expect(await door(503, { error: 'starting' }).days()).toBe('starting');
+  expect(await door(401, {}).usage()).toBe('removed');
+  expect(await door(404, { error: 'unknown' }).forget('x')).toBe('unknown');
+  expect(await door(409, { error: 'busy' }).forget('x')).toBe('busy');
+  expect(await door(423, { error: 'sleeping' }).forget('x')).toBe('sleeping');
+});

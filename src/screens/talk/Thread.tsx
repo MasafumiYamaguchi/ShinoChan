@@ -117,6 +117,7 @@ export function Thread() {
                 text={m.text}
                 stopped={m.stopped}
                 probeName={probeNames[i]}
+                acts={m === messages[messages.length - 1]}
               />
             )}
           </list-item>

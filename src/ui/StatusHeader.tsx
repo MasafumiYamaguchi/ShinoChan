@@ -1,17 +1,16 @@
-import { useNavigate } from 'react-router';
-
 import { probe } from '../dev/probe.js';
 import { useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
+import { useUi } from '../state/ui.js';
 import { isHere, presenceLine } from '../state/words.js';
 import { Avatar } from './Avatar.js';
 import { IconButton } from './IconButton.js';
 import styles from './StatusHeader.module.css';
 import { TopBar } from './TopBar.js';
 
-// The top bar of the conversation: settings, and how she is, always in the same place.
+// The top bar of the conversation: the menu, and how she is, always in the same place.
 export function StatusHeader() {
-  const nav = useNavigate();
+  const setDrawer = useUi((s) => s.setDrawer);
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
   const thinking = useChat((s) => s.streaming?.thinking ?? false);
@@ -20,9 +19,9 @@ export function StatusHeader() {
     <TopBar
       left={
         <IconButton
-          icon="sliders"
-          label="設定"
-          onTap={() => nav('/settings')}
+          icon="menu"
+          label="メニュー"
+          onTap={() => setDrawer(true)}
         />
       }
     >

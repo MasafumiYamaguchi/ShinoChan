@@ -15,6 +15,8 @@ type Props = {
   chevron?: boolean;
   trailing?: ReactNode;
   warn?: boolean;
+  // At most this many lines of label.
+  lines?: number;
   divider?: boolean;
   dividerInset?: number;
   // Tighter side padding (4px), for rows inside a sheet.
@@ -42,6 +44,7 @@ export function Row({
   chevron = false,
   trailing,
   warn = false,
+  lines,
   divider = false,
   dividerInset = 64,
   compact = false,
@@ -69,6 +72,7 @@ export function Row({
       {icon ? <Tile icon={icon} tone={warn ? 'warn' : tone} /> : null}
       <view className={`${styles.text} ${icon ? styles.afterTile : ''}`}>
         <text
+          text-maxline={lines ? String(lines) : undefined}
           className={`${styles.label} ${warn ? styles.warn : ''} ${strong ? styles.strong : ''}`}
         >
           {label}

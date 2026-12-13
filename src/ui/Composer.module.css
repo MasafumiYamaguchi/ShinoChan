@@ -11,6 +11,10 @@
   box-shadow: var(--shadow-soft);
 }
 
+.withPlus {
+  padding-left: 7px;
+}
+
 /* Grows with what is typed, up to five lines; then it scrolls. */
 .field {
   flex: 1;

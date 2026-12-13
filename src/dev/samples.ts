@@ -1,5 +1,8 @@
+import type { Line } from '../door/client.js';
+import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
+import { dayOf } from '../state/words.js';
 
 // The states of the conversation as still pictures, with no PC behind them: for the
 // layout comparison, the screenshots and the tests. Names are the part after "chat+" or
@@ -51,6 +54,61 @@ const wake = () => {
   d.setHours(8, 0, 0, 0);
   return d.toISOString();
 };
+
+// What the PC would have given.
+export const SAMPLE_DAY = dayOf(AT - 86_400_000);
+const line = (n: number, from: Line['from'], text: string): Line => ({
+  id: `l${n}`,
+  turn: `s${n >> 1}`,
+  from,
+  text,
+  at: AT - 86_400_000 + (n >> 1) * 60_000,
+});
+const book = () =>
+  useBook.setState({
+    days: [
+      {
+        day: dayOf(AT),
+        lines: 4,
+        first: 'ただいま〜。今日めちゃくちゃ寒かった',
+      },
+      { day: SAMPLE_DAY, lines: 6, first: 'カレーの隠し味って何がいい？' },
+      { day: '2025-12-05', lines: 2, first: '年末どこ行く？' },
+    ],
+    daysLoad: 'ready',
+    day: SAMPLE_DAY,
+    lines: [
+      line(0, 'me', 'カレーの隠し味って何がいい？'),
+      line(1, 'shino', 'インスタントコーヒーを少しだけ、はいかがでしょう。'),
+      line(2, 'me', 'やってみる'),
+      line(3, 'shino', 'ふふ、入れすぎには気をつけてくださいね。'),
+      line(4, 'me', '金曜はカレーの日にしよう'),
+      line(5, 'shino', 'かしこまりました。金曜はカレーの日、ですね。'),
+    ],
+    dayLoad: 'ready',
+    sought: 'カレー',
+    found: [
+      line(5, 'shino', 'かしこまりました。金曜はカレーの日、ですね。'),
+      line(0, 'me', 'カレーの隠し味って何がいい？'),
+    ],
+    foundLoad: 'ready',
+    memories: [
+      { id: 'k1', text: '寒いのが苦手', at: AT },
+      { id: 'k2', text: '金曜はカレーの日', at: AT - 86_400_000 },
+      {
+        id: 'k3',
+        text: '来週プレゼンがある',
+        at: AT - 5 * 86_400_000,
+      },
+    ],
+    memoriesLoad: 'ready',
+    usage: {
+      month: '2026-12',
+      app: { used: 312.4, limit: 1000 },
+      credit: { used: 18.8, limit: 95 },
+    },
+    usageLoad: 'ready',
+  });
 
 export const SAMPLES: Record<string, () => void> = {
   connect: () => useLink.setState({ status: 'none' }),
@@ -116,5 +174,6 @@ export const SAMPLES: Record<string, () => void> = {
 // A connected phone, then the sample on top of it.
 export function showSample(name: string) {
   useLink.setState({ status: 'linked', place: 'my-pc.example.ts.net' });
+  book();
   SAMPLES[name]?.();
 }

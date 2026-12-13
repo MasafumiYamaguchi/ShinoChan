@@ -2,6 +2,19 @@ import { useEffect, useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
+import {
+  closeVoice,
+  fetchModel,
+  openVoice,
+  rest,
+  setAloud,
+  tapOrb,
+  useVoice,
+  type VoicePhase,
+  type VoiceTrouble,
+  wake,
+} from '../state/voice.js';
+import { Button } from '../ui/Button.js';
 import { IconButton } from '../ui/IconButton.js';
 import { Orb, type OrbState } from '../ui/Orb.js';
 import { Portrait } from '../ui/Portrait.js';
@@ -10,39 +23,56 @@ import { TopBar } from '../ui/TopBar.js';
 import { useBack } from '../ui/useBack.js';
 import styles from './Voice.module.css';
 
-const STATUS: Record<OrbState, string> = {
+const STATUS: Record<VoicePhase, string> = {
+  opening: '支度しています…',
   listening: '聞いています…',
   thinking: '考えています…',
   speaking: '話しています',
+  resting: 'マイクを休めています',
+  blocked: '話せません',
+};
+const WHY: Record<Exclude<VoiceTrouble, null>, string> = {
+  pc: 'いまは PC のしのと話せません。\nつながると、自動で続けます。',
+  denied:
+    'マイクを使う許可がありません。\nスマホの設定で、このアプリのマイクを許可してください。',
+  'no-model':
+    '日本語を聞き取る部品が、まだ入っていません。\n声をスマホの外へ出さないために使います。',
+  unsupported:
+    'このスマホは、声をスマホの中だけで\n文字にできません。文字で話してください。',
+  busy: 'ほかのアプリがマイクを使っています。',
+  failed: 'うまく聞き取れませんでした。',
+  'nothing-heard': '何も聞こえませんでした。',
 };
 
-// MOCK: no audio yet. The state walks listening -> thinking -> speaking so the motion
-// can be seen; the captions are fixed.
-const NEXT: Record<OrbState, OrbState> = {
-  listening: 'thinking',
-  thinking: 'speaking',
-  speaking: 'listening',
-};
-const HOLD_MS: Record<OrbState, number> = {
-  listening: 3200,
-  thinking: 1600,
-  speaking: 3600,
-};
-
+// The same conversation by voice (src/state/voice.ts): her picture, what is being said,
+// and the microphone.
 export function Voice() {
   const nav = useNavigate();
-  const back = useBack('/chat');
-  const [state, setState] = useState<OrbState>('listening');
-  const [muted, setMuted] = useState(false);
+  const back = useBack('/');
+  const phase = useVoice((s) => s.phase);
+  const why = useVoice((s) => s.why);
+  const caption = useVoice((s) => s.caption);
+  const aloud = useVoice((s) => s.aloud);
+  const canRead = useVoice((s) => s.canRead);
+  const fetching = useVoice((s) => s.fetching);
   const [captions, setCaptions] = useState(true);
 
   useEffect(() => {
-    if (muted) return;
-    const t = setTimeout(() => setState(NEXT[state]), HOLD_MS[state]);
-    return () => clearTimeout(t);
-  }, [state, muted]);
+    void openVoice();
+    return closeVoice;
+  }, []);
 
-  const speakerIsShino = state === 'speaking';
+  const resting = phase === 'resting' || phase === 'blocked';
+  const orb: OrbState =
+    phase === 'listening' || phase === 'speaking' ? phase : 'thinking';
+  const told =
+    phase === 'blocked' && why
+      ? fetching
+        ? '取り寄せています。届くと始めます。'
+        : WHY[why]
+      : phase === 'resting'
+        ? 'マイクを押すと、また聞きます。'
+        : null;
 
   return (
     <Screen bottom={0}>
@@ -50,36 +80,54 @@ export function Voice() {
         left={
           <IconButton
             icon="captions"
-            label="字幕"
+            label={captions ? '字幕を消す' : '字幕を出す'}
             variant={captions ? 'plain' : 'muted'}
             onTap={() => setCaptions(!captions)}
           />
         }
-        right={<IconButton icon="more" label="その他" />}
         title="しの"
-        subtitle={muted ? 'ミュート中' : STATUS[state]}
+        subtitle={STATUS[phase]}
       />
 
       <view className={styles.voice}>
         <view {...probe('voice.standee')} className={styles.standee}>
           <Portrait tall probeName="voice.portrait" />
-          <view className={styles.orbWrap}>
-            <Orb
-              size={64}
-              state={muted ? 'thinking' : state}
-              probeName="voice.orb"
-            />
+          <view
+            className={styles.orbWrap}
+            accessibility-element
+            accessibility-label={
+              phase === 'listening'
+                ? '言い終わり'
+                : phase === 'speaking'
+                  ? '返事を止める'
+                  : STATUS[phase]
+            }
+            accessibility-traits="button"
+            bindtap={tapOrb}
+          >
+            <Orb size={64} state={orb} probeName="voice.orb" />
           </view>
         </view>
-        {captions ? (
+        {told ? (
+          <view className={styles.caption}>
+            <text className={styles.told}>{told}</text>
+            {why === 'no-model' && !fetching ? (
+              <view className={styles.fetch}>
+                <Button
+                  small
+                  label="取り寄せる"
+                  onTap={() => void fetchModel()}
+                />
+              </view>
+            ) : null}
+          </view>
+        ) : caption && captions ? (
           <view {...probe('voice.caption')} className={styles.caption}>
             <text className={styles.who}>
-              {speakerIsShino ? 'しの' : 'あなた'}
+              {caption.from === 'me' ? 'あなた' : 'しの'}
             </text>
-            <text className={styles.line}>
-              {speakerIsShino
-                ? '肉まん、いいですね。温かいうちにどうぞ。'
-                : '…それで、帰りに肉まん買ったんだ'}
+            <text className={styles.line} text-maxline="5">
+              {caption.text}
             </text>
           </view>
         ) : null}
@@ -88,17 +136,23 @@ export function Voice() {
       <view {...probe('voice.controls')} className={styles.controls}>
         <Control
           probeName="voice.ctl0"
-          icon={muted ? 'mic-off' : 'mic'}
-          label="ミュート"
-          onTap={() => setMuted(!muted)}
+          icon={resting ? 'mic-off' : 'mic'}
+          label={resting ? '聞く' : 'ミュート'}
+          look={resting || phase === 'listening' ? 'soft' : 'off'}
+          onTap={resting ? wake : rest}
         />
         <Control
           icon="keyboard"
           label="文字で"
           onTap={() => nav('/', { replace: true })}
         />
-        <Control icon="speaker" label="スピーカー" />
-        <Control icon="close" label="終了" danger onTap={back} />
+        <Control
+          icon="speaker"
+          label={aloud && canRead ? '読み上げ中' : '読み上げ'}
+          look={!canRead ? 'off' : aloud ? 'soft' : 'muted'}
+          onTap={() => setAloud(!aloud)}
+        />
+        <Control icon="close" label="終了" look="danger" onTap={back} />
       </view>
     </Screen>
   );
@@ -107,13 +161,13 @@ export function Voice() {
 function Control({
   icon,
   label,
-  danger = false,
+  look = 'soft',
   onTap,
   probeName,
 }: {
   icon: 'mic' | 'mic-off' | 'keyboard' | 'speaker' | 'close';
   label: string;
-  danger?: boolean;
+  look?: 'soft' | 'muted' | 'off' | 'danger';
   onTap?: () => void;
   probeName?: string;
 }) {
@@ -123,7 +177,7 @@ function Control({
         probeName={probeName ? `${probeName}.btn` : undefined}
         icon={icon}
         label={label}
-        variant={danger ? 'danger' : 'soft'}
+        variant={look}
         size="lg"
         onTap={onTap}
       />

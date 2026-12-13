@@ -1,5 +1,6 @@
 import type { ReactNode } from '@lynx-js/react';
 
+import { useInsets } from '../state/insets.js';
 import styles from './Dock.module.css';
 import { useKeyboardHeight } from './useKeyboardHeight.js';
 
@@ -14,7 +15,8 @@ export const KEYBOARD_TRANSITION = 'transform 285ms cubic-bezier(0.2, 0, 0, 1)';
 // How far the dock is lifted: 8px above the keyboard instead of 26px above the bottom.
 export function useDockLift(): number {
   const keyboard = useKeyboardHeight();
-  return keyboard > 0 ? keyboard + 8 - DOCK_BOTTOM : 0;
+  const { bottom } = useInsets();
+  return keyboard > 0 ? keyboard + 8 - DOCK_BOTTOM - bottom : 0;
 }
 
 // Absolute at the bottom of the screen, so the keyboard moves only the dock and the
@@ -30,11 +32,13 @@ export function Dock({
   onHeight?: (height: number) => void;
   children: ReactNode;
 }) {
+  const { bottom } = useInsets();
   return (
     <view
       className={styles.dock}
       bindlayoutchange={(e) => onHeight?.(e.detail.height)}
       style={{
+        bottom: `${DOCK_BOTTOM + bottom}px`,
         transform: `translateY(${-lift}px)`,
         transition: KEYBOARD_TRANSITION,
       }}

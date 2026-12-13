@@ -1,0 +1,17 @@
+.blank {
+  flex-direction: column;
+  align-items: center;
+  padding: 40px var(--space-5);
+}
+
+.text {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.gap {
+  height: 14px;
+}
