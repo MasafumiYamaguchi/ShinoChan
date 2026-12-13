@@ -393,6 +393,18 @@ test('words that did not get through stay when the rest is read again', async ()
   answer('history', history(line('a', 'me', 'ただいま')));
   await resume(true);
   expect(texts().sort()).toEqual(['ただいま', '大事な長い文'].sort());
+  // The PC has them after all: once, and still marked.
+  answer('history', history(line('b', 'me', '大事な長い文')));
+  await resume(true);
+  expect(texts()).toEqual(['大事な長い文']);
+  expect(useChat.getState().messages[0]).toMatchObject({
+    id: 'b',
+    note: 'failed',
+  });
+  // Forgotten there: gone here too.
+  answer('history', history());
+  await resume(true);
+  expect(texts()).toEqual([]);
 });
 
 test('a history that only fails does not make her unreachable', async () => {
