@@ -172,16 +172,22 @@ export async function resume(anew = false) {
     answer = await door?.history({ limit: LATELY_LINES });
     if (answer === 'removed') return forgetLink(door);
     if (answer === undefined || answer === 'none' || off()) return;
-    if (answer === 'lost') await restFor(missed());
-    else if (answer === 'starting') await restFor(AWAY_MS);
+    // Whether the PC is there at all is the watch's to say: it may be only this it cannot
+    // answer.
+    if (typeof answer === 'string') await restFor(AWAY_MS);
   }
   stale = false;
   const since = Date.now() - LATELY_MS;
+  const lines = answer.lines.filter((l) => l.at >= since).map(fromLine);
+  // What the PC does not have and only this screen knows: words that did not get through,
+  // and the places of what was forgotten.
+  const ours = useChat
+    .getState()
+    .messages.filter(
+      (m) => m.role === 'gone' || (m.role === 'me' && m.note === 'failed'),
+    );
   useChat.setState({
-    messages: answer.lines
-      .filter((l) => l.at >= since)
-      .reverse()
-      .map(fromLine),
+    messages: [...lines.reverse(), ...ours].sort((a, b) => a.at - b.at),
   });
 }
 
@@ -286,18 +292,21 @@ async function run(
   const clientTurnId = newClientTurnId();
   const saidAt = Date.now();
   // The same words said just before are in the history too: this one is one more.
-  const same = useChat
-    .getState()
-    .messages.filter(
-      (m) =>
-        m.role === 'me' &&
-        m.id !== id &&
-        m.read &&
-        m.note !== 'failed' &&
-        m.at > saidAt - CLOCKS_MS &&
-        !m.photo === !photo &&
-        plain(m.text) === plain(text),
-    ).length;
+  // (The PC dates both by the end of her answer.)
+  const { messages } = useChat.getState();
+  const endOf = (m: Mine) =>
+    messages.find((h) => h.role === 'shino' && h.turnId === m.turnId)?.at ??
+    m.at;
+  const same = messages.filter(
+    (m) =>
+      m.role === 'me' &&
+      m.id !== id &&
+      m.read &&
+      m.note !== 'failed' &&
+      endOf(m) > saidAt - CLOCKS_MS &&
+      !m.photo === !photo &&
+      plain(m.text) === plain(text),
+  ).length;
   let turnId = '';
   while (!turnId) {
     const answer = await door?.post(
@@ -323,12 +332,12 @@ async function run(
       takeBack(id);
       useLink.setState({ pictures: false });
       tellMe('いまのしのは、写真を見られません');
-      return setOwnTurn(false);
+      return free();
     } else if (typeof answer === 'string') {
       // She cannot talk now: the words go back to the message box.
       takeBack(id);
       reached({ state: answer });
-      return setOwnTurn(false);
+      return free();
     } else turnId = answer.turnId;
   }
   reached();
@@ -336,11 +345,16 @@ async function run(
   await listenTo(mine, door, turnId, async () => {
     // The PC lost the turn, but she may have answered and kept it: then both are there.
     // Until it can say, nobody knows.
-    for (;;) {
+    for (let broken = 0; broken < BROKEN; ) {
       const book = await door?.history({ limit: LATELY_LINES });
       if (mine !== exchange) return false;
-      if (book === 'lost') await pause(missed());
-      else if (book === 'starting') {
+      if (book === 'lost') {
+        // No signal, or a PC that is there and cannot read its history.
+        const there = await door?.state();
+        if (mine !== exchange) return false;
+        if (typeof there === 'object') broken++;
+        await pause(typeof there === 'object' ? AWAY_MS : missed());
+      } else if (book === 'starting') {
         reached({ state: 'starting' });
         await pause(AWAY_MS);
       } else if (typeof book !== 'object') return false;
@@ -358,8 +372,11 @@ async function run(
       }
       if (mine !== exchange) return false;
     }
+    return false;
   });
 }
+// So many times the PC may be there and not read its history, before that is the answer.
+const BROKEN = 3;
 // The PC keeps the words without tabs and the like.
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
 // The phone's clock and the PC's may differ by this much.
@@ -576,6 +593,12 @@ function finish() {
       });
   }
   rest();
+}
+
+// Nothing is going on any more, and nothing came of it: a reading it had stopped goes on.
+function free() {
+  setOwnTurn(false);
+  void resume();
 }
 
 function rest() {
