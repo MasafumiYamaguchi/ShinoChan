@@ -71,7 +71,7 @@ class EarModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun download(done: Callback) = ear.download { done.invoke(it) }
 
     @LynxMethod
-    fun start(locale: String) = ear.start(locale)
+    fun start(round: Double, locale: String) = ear.start(round.toInt(), locale)
 
     @LynxMethod
     fun stop() = ear.stop()

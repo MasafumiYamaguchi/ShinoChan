@@ -18,12 +18,13 @@ import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.RequiresApi
+import androidx.lifecycle.Lifecycle
 
 // Dictation with Android's on-device recognizer, and with nothing else: raw voice must not
 // leave the phone. So there is no fallback to SpeechRecognizer.createSpeechRecognizer, which
 // may send it to a server: a phone without the on-device one is 'unsupported'.
 // The words are never logged. All of it runs on the main thread, as the recognizer wants.
-class Ear(private val activity: ComponentActivity, private val emit: (type: String, value: Any?) -> Unit) {
+class Ear(private val activity: ComponentActivity, private val emit: (type: String, round: Int, value: Any?) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val prefs = activity.getSharedPreferences("ear", Context.MODE_PRIVATE)
     private var recognizer: SpeechRecognizer? = null
@@ -64,10 +65,13 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
         if (Build.VERSION.SDK_INT < 33 || !onDevice()) done(false) else fetchModel(once(done))
     }
 
-    fun start(locale: String) = onMain {
+    fun start(round: Int, locale: String) = onMain {
         // One at a time: the one before ends first.
         finish { end() }
-        val mine = Dictation(SystemClock::elapsedRealtime, emit)
+        val mine = Dictation(SystemClock::elapsedRealtime) { type, value -> emit(type, round, value) }
+        // Asked for too late (an answer that came after the app was left): the microphone never
+        // opens out of sight.
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@onMain mine.error("failed")
         if (!onDevice()) return@onMain mine.error("unsupported")
         if (!allowed()) return@onMain mine.error("denied")
         dictation = mine
@@ -150,12 +154,12 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
                     ),
                 )
 
-                // It cannot tell: start() will.
+                // One that can never tell: start() will. Anything else may pass.
                 override fun onError(error: Int) =
-                    say(if (error == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) "ready" else "unsupported")
+                    say(if (error == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) "ready" else "unknown")
             },
         )
-        main.postDelayed({ say("unsupported") }, PATIENCE_MS)
+        main.postDelayed({ say("unknown") }, PATIENCE_MS)
     }
 
     @RequiresApi(33)

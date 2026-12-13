@@ -32,7 +32,9 @@ class MainActivity : ComponentActivity() {
         val back = Back(ask = { id -> send("shinoBack", id) }, leave = { moveTaskToBack(true) })
         onBackPressedDispatcher.addCallback(this) { back.pressed() }
         // These get answers from another screen, and must say so before onStart.
-        ear = Ear(this) { type, value -> if (value == null) send("shinoEar", type) else send("shinoEar", type, value) }
+        ear = Ear(this) { type, round, value ->
+            if (value == null) send("shinoEar", type, round) else send("shinoEar", type, round, value)
+        }
         val pickers = PickModule.Pickers(TextPicker(this), ImagePicker(this))
 
         val devUrl = Dev.url(intent)
