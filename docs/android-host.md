@@ -1,0 +1,93 @@
+# 自前の Android アプリ（`android/`）
+
+Lynx Explorer の代わりに、アプリの bundle を全画面で開く薄いアプリ。画面は全部 Lynx の側にあり、こちらは Lynx に無いもの（覚えておく・写す・聞き取る・選ぶ・戻る）だけを足す。Kotlin、Lynx 4.2.0、Android 10 以上（minSdk 29、target 35）。
+
+## 作る
+
+JDK 17 以上と Android SDK（platform 35、build-tools 35.0.0）が要る。SDK の場所は `ANDROID_HOME` か、`android/local.properties`（git に入らない）の `sdk.dir` で教える。先に、いちばん上で `npm install`。
+
+```sh
+cd android
+./gradlew :app:assembleRelease   # app/build/outputs/apk/release/app-release.apk
+./gradlew :app:testDebugUnitTest # 端末の要らないテスト
+```
+
+- bundle とフォントは、組み立てのたびに `rsbuild build` で作って APK に入れる。dev サーバーは要らない。型の誤りがあるとここで止まる。
+- アイコンは `src/assets/art/shino-icon-full.jpg` から作る。絵は git に入っていないので、無ければ無地の仮のものになる。
+- APK は arm64 だけ。Lynx の svg と markdown の部品に x86_64 版が無い。エミュレーターは Android 11 以上の像なら arm64 を訳して動かせる。
+- **署名**: release も、その PC の debug 用の鍵（`~/.android/debug.keystore`、Android のツールが自分で作る）で署名する。手で入れるためのもので、ストア用ではない。鍵はリポジトリの外にあり、`.gitignore` でも `*.jks` と `*.keystore` を除く。別の PC で作った APK は鍵が違うので、上書きできず、入れ直し（つなぎ直し）になる。
+
+### dev サーバーから開く
+
+debug 版だけが、bundle を URL から読める。
+
+```sh
+./gradlew :app:installDebug
+adb shell am start -n dev.shinochan.app.debug/dev.shinochan.app.MainActivity \
+  --es devUrl http://my-pc.example.ts.net:3100/main.lynx.bundle
+```
+
+毎回渡す代わりに、`-Pshinochan.devUrl=...` で APK に入れておける。どちらも無ければ、入っている bundle を開く。
+
+debug 版は `dev.shinochan.app.debug` という別のアプリで、release と並べて入る。どんなページでも開けてしまうので、release が覚えている合い鍵には届かないようにしてある。暗号化していない HTTP は、release では `127.0.0.1` と `localhost` だけ、debug ではどこへでも通る。
+
+## 権限
+
+`INTERNET` と `RECORD_AUDIO` の 2 つだけ。ファイルと写真は、システムの選ぶ画面で選ばれたものだけが渡されるので、権限が要らない。
+
+## JS から見えるもの（`src/native/`）
+
+どれも `available` を持ち、Lynx Explorer・web の描画・テストでは `false`。そのとき呼んでも、何も起きないか「無い」が返る（例外は出ない）。
+
+| | できること | 決まり |
+|---|---|---|
+| `host.ts` | `hostProps()`（版、バーの下に隠れる上下の px、明暗）、`onHostProps`、`onBack`、`onShown`、`setBars` | Explorer では `hostProps()` が `null` |
+| `keep.ts` | `get`・`set`・`remove` | AndroidKeyStore の鍵（AES-GCM）で暗号化し、アプリの中に置く。バックアップと機種変更の写しからは外す。読めなくなった値は `null`。`set` が `false` なら残っていない |
+| `clip.ts` | `copy` | |
+| `ear.ts` | 聞き取り。`state`・`askPermission`・`download`・`start`・`stop`・`cancel`・`on` | 下を見る |
+| `pick.ts` | `pickText`・`pickImage` | 文は 64 KB まで、UTF-8 だけ。写真は長い辺 1280 px・600 KB までの JPEG に描き直す（向きは直す。場所や機種の情報は残らない） |
+
+### 戻る
+
+戻る操作は、まずページに聞く（`onBack`。後から足したものが先）。誰も受けなければ、アプリは後ろへ回る（終わらない）。ページが 0.5 秒答えないときも同じ。
+
+### 聞き取り
+
+**端末の中だけ**で聞き取る。使うのは `SpeechRecognizer.createOnDeviceSpeechRecognizer`（Android 12 以上）だけで、外へ送るかもしれない普通の認識器には切り替えない。無い端末は `unsupported`。言葉はログに書かない。
+
+- `start()` は回の番号を返し、事象には全部その番号（`round`）が付く。前の回の遅れた事象を見分けるため。
+- 回は必ず `end` で終わる。`final` の無い終わり方もある（失敗、`cancel()`、アプリを離れた）。そのとき入力欄には最後の `partial` を残す。
+- アプリが画面に出ていないときは、マイクを開かない。離れたら止める。
+- `unknown` は「日本語のモデルがあるか、まだ分からない」。無いという意味ではないので、また聞く。
+- Android 12 では、モデルがあるかを先に聞けない。`ready` と答え、無ければ `start()` の後に `no-model` か `failed` が来る。`download()` は Android 13 から。
+
+## Lynx の標準と変えた所
+
+- `lynx.fetch` の受け手を自前にした（`HttpService.kt`）。Lynx のものは 10 秒黙ると切る。こちらは 30 秒。つながらないときの `status` は、Lynx と同じ 499。
+- 入力欄は、上に重なったものへのタップを受けない（`TextBoxes.kt`）。Lynx のままだと、メニューの「設定」を押したとき、下にある入力欄にも届いてキーボードが出た。
+- キーボードをしまうと、入力欄から外れる（`MainActivity.kt`）。
+
+`keyboardstatuschanged` の高さは、画面の下の端から測ったもの（ナビゲーションバーの分を含む）。
+
+## 確かめたこと（2026-12-14、エミュレーター）
+
+| | どこで |
+|---|---|
+| 入っている bundle で起動、フォント、上下のバーの下まで描く | Android 15・12 |
+| `scripts/fake-door.mjs` とつなぎ、会話を 1 往復、12 秒の待ち | Android 12 |
+| 強制終了・上書きの後も、つないだまま | Android 15・12 |
+| キーボードの上 8 px に入力欄が来る | Android 15・12 |
+| 写す、戻る（メニュー・設定・後ろへ回る）、明暗が端末に付いてくる | Android 12 |
+| 文のファイル：良いもの、Shift_JIS、70 KB、選ばない | Android 12 |
+| 写真：1200 万画素で横倒し・GPS 付き、雑音だけ、透ける PNG、壊れたもの。`<image>` に `data:` で出る | Android 12（写真を選ぶ画面の代わりに、ファイルを選ぶ画面が出る） |
+| 20 秒黙った返事、2 MB の JSON の往復 | Android 12 |
+| マイクの許可：聞く、断る、もう聞けない | Android 12 |
+| release のログに、合い鍵・8 桁の数字・会話の文が出ない（つなぐところから 1 往復、`logcat -b all` を文字列で探した） | Android 12 |
+
+## まだ確かめていないこと
+
+- **本物のスマホでは一度も動かしていない。**
+- 聞き取りそのもの。エミュレーターには日本語のモデルも声も無く、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。
+- Android 13 以上の、写真を選ぶ画面。
+- HTTPS（Tailscale Serve 越し）。エミュレーターからは `127.0.0.1` の HTTP だけ。
+- Android 15 では、会話の画面でエミュレーターが落ちる（アプリではなく、エミュレーターの絵を描く部分）。会話より先は Android 12 で見た。
