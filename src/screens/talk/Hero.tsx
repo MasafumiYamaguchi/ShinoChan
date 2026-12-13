@@ -2,6 +2,7 @@ import { probe } from '../../dev/probe.js';
 import type { LinkPresence } from '../../state/link.js';
 import { wakeTime } from '../../state/words.js';
 import { Avatar } from '../../ui/Avatar.js';
+import { KEYBOARD_TRANSITION } from '../../ui/Dock.js';
 import styles from './Hero.module.css';
 
 type Words = {
@@ -48,11 +49,25 @@ function wordsFor(presence: LinkPresence | null): Words {
   }
 }
 
-// Her face and one thing to say, in the middle of an empty screen.
-export function Hero({ presence }: { presence: LinkPresence | null }) {
+// Her face and one thing to say, in the middle of an empty screen: of what is left of it
+// when the keyboard is up (lift: how far the message box went up).
+export function Hero({
+  presence,
+  lift = 0,
+}: {
+  presence: LinkPresence | null;
+  lift?: number;
+}) {
   const { mark, title, lead } = wordsFor(presence);
   return (
-    <view {...probe('hero')} className={styles.hero}>
+    <view
+      {...probe('hero')}
+      className={styles.hero}
+      style={{
+        transform: `translateY(${-lift / 2}px)`,
+        transition: KEYBOARD_TRANSITION,
+      }}
+    >
       <Avatar size={88} mark={mark} probeName="hero.avatar" />
       <text {...probe('hero.title')} className={`t-display ${styles.title}`}>
         {title}

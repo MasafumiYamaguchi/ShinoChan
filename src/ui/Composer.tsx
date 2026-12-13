@@ -31,7 +31,8 @@ export function Composer() {
   }, [rev]);
 
   return (
-    <view {...probe('composer')} className={styles.composer}>
+    // ignore-focus: a tap on the button keeps the keyboard, for the next message.
+    <view {...probe('composer')} className={styles.composer} ignore-focus>
       <textarea
         ref={input}
         className={styles.field}

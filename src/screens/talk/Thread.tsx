@@ -33,8 +33,7 @@ function itemsOf(messages: Message[], streamingId: string | null): Item[] {
   return items;
 }
 
-// lift: how much of the screen the keyboard and the message box take.
-export function Thread({ lift }: { lift: number }) {
+export function Thread() {
   const messages = useChat((s) => s.messages);
   // Her cell appears with the dots or the first words, not when the turn is taken.
   const streamingId = useChat((s) =>
@@ -55,10 +54,9 @@ export function Thread({ lift }: { lift: number }) {
         : undefined,
   );
 
-  // Keep the newest line in view: on a new item, when a message changes (the reply is
-  // committed and the count stays the same, a note appears under it), and when the
-  // keyboard or the message box takes more room. While text arrives, FollowStream does
-  // it, so this screen does not re-render per chunk.
+  // Keep the newest line in view: on a new item, and when a message changes (the reply is
+  // committed and the count stays the same, a note appears under it). While text arrives,
+  // FollowStream does it, so this screen does not re-render per chunk.
   // The first render opens at the bottom (initialScrollIndex) without scrolling.
   const mounted = useRef(false);
   useEffect(() => {
@@ -67,10 +65,30 @@ export function Thread({ lift }: { lift: number }) {
       return;
     }
     list.current?.scrollTo(true, 'bottom', count - 1, 0);
-  }, [count, messages, lift]);
+  }, [count, messages]);
+
+  // And when the keyboard, a notice or a longer draft takes room. A moment after the new
+  // height is known: the native list does not have it yet when the event comes, and at its
+  // old height it is at its end already and does not move.
+  const height = useRef(0);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onHeight = (next: number) => {
+    const before = height.current;
+    height.current = next;
+    if (next >= before) return;
+    clearTimeout(settle.current);
+    settle.current = setTimeout(
+      () => list.current?.scrollTo(true, 'bottom', count - 1, 0),
+      100,
+    );
+  };
+  useEffect(() => () => clearTimeout(settle.current), []);
 
   return (
-    <>
+    <view
+      className={styles.box}
+      bindlayoutchange={(e) => onHeight(e.detail.height)}
+    >
       <List
         ref={list}
         className={styles.thread}
@@ -105,7 +123,7 @@ export function Thread({ lift }: { lift: number }) {
         ))}
       </List>
       <FollowStream list={list} last={count - 1} />
-    </>
+    </view>
   );
 }
 

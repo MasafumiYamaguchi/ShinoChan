@@ -32,7 +32,8 @@ export function Connect({ again = false }: { again?: boolean }) {
   const keyboard = useKeyboardHeight();
 
   const [place, setPlace] = useState(
-    () => useLink.getState().place || startPlace(),
+    // As one would type it: the box is narrow, and https is what a bare name means.
+    () => (useLink.getState().place || startPlace()).replace(/^https:\/\//, ''),
   );
   const [name, setName] = useState(DEVICE_NAME);
   const [digits, setDigits] = useState('');
@@ -43,7 +44,6 @@ export function Connect({ again = false }: { again?: boolean }) {
   const placeInput = useRef<NodesRef>(null);
   const nameInput = useRef<NodesRef>(null);
   const codeInput = useRef<NodesRef>(null);
-  const scroll = useRef<NodesRef>(null);
 
   useEffect(() => {
     const stop = [
@@ -54,17 +54,6 @@ export function Connect({ again = false }: { again?: boolean }) {
       for (const s of stop) s();
     };
   }, []);
-
-  // The keyboard leaves about half the screen: bring the boxes into it.
-  useEffect(() => {
-    if (keyboard > 0)
-      scroll.current
-        ?.invoke({
-          method: 'scrollTo',
-          params: { offset: 400, smooth: true },
-        })
-        .exec();
-  }, [keyboard]);
 
   const ready =
     !asking &&
@@ -102,13 +91,12 @@ export function Connect({ again = false }: { again?: boolean }) {
           left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
         />
       ) : null}
-      <scroll-view
-        ref={scroll}
-        scroll-orientation="vertical"
-        className={styles.scroll}
-      >
+      <scroll-view scroll-orientation="vertical" className={styles.scroll}>
         <view className={styles.head}>
-          <Avatar size={88} probeName="connect.avatar" />
+          {/* The keyboard leaves about half the screen: the boxes need her place. */}
+          {keyboard > 0 ? null : (
+            <Avatar size={88} probeName="connect.avatar" />
+          )}
           <text
             {...probe('connect.title')}
             className={`t-title ${styles.title}`}
@@ -116,7 +104,9 @@ export function Connect({ again = false }: { again?: boolean }) {
             しのにつなぐ
           </text>
           <text {...probe('connect.lead')} className={styles.lead}>
-            PC のしのの画面で「スマホをつなぐ」を押すと、8 桁の数字が出ます。
+            {
+              'PC のしのの画面で「スマホをつなぐ」を\n押すと、8 桁の数字が出ます。'
+            }
           </text>
         </view>
 

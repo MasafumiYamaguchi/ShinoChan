@@ -124,3 +124,11 @@
   align-items: center;
   padding: 0 var(--space-5);
 }
+
+.input::placeholder {
+  color: var(--ink-muted);
+}
+
+.codeInput::placeholder {
+  color: var(--line-strong);
+}

@@ -32,7 +32,7 @@ export function Talk() {
   return (
     <Screen bottom={DOCK_BOTTOM + dock + (empty ? 0 : GAP + lift)}>
       <StatusHeader />
-      {empty ? <Hero presence={presence} /> : <Thread lift={lift + dock} />}
+      {empty ? <Hero presence={presence} lift={lift} /> : <Thread />}
       <Dock lift={lift} onHeight={setDock}>
         <Why presence={presence} empty={empty} />
         <Composer />

@@ -22,3 +22,8 @@
   line-height: 24px;
   color: var(--ink);
 }
+
+/* Without this it keeps the light theme's grey in the dark one. */
+.field::placeholder {
+  color: var(--ink-muted);
+}

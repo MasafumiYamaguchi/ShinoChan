@@ -9,7 +9,7 @@ export const DOCK_BOTTOM = 26;
 // progress), so the dock runs the same curve: Android's IME animation is 285ms on
 // PathInterpolator(0.2, 0, 0, 1) (AOSP InsetsController, SYNC_IME). Frame-exact sync needs
 // a native WindowInsetsAnimation callback in our own host app.
-const KEYBOARD_TRANSITION = 'transform 285ms cubic-bezier(0.2, 0, 0, 1)';
+export const KEYBOARD_TRANSITION = 'transform 285ms cubic-bezier(0.2, 0, 0, 1)';
 
 // How far the dock is lifted: 8px above the keyboard instead of 26px above the bottom.
 export function useDockLift(): number {
