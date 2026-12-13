@@ -179,17 +179,31 @@ export async function resume(anew = false) {
   stale = false;
   const since = Date.now() - LATELY_MS;
   const lines = answer.lines.filter((l) => l.at >= since).map(fromLine);
-  // What the PC does not have and only this screen knows: words that did not get through,
-  // and the places of what was forgotten.
-  const ours = useChat
-    .getState()
-    .messages.filter(
-      (m) => m.role === 'gone' || (m.role === 'me' && m.note === 'failed'),
+  // What only this screen knows: the places of what was forgotten, and which words did not
+  // get through. The PC may have those words all the same: then they are its line.
+  const ours = useChat.getState().messages.filter((m) => {
+    if (m.role !== 'me' || m.note !== 'failed') return m.role === 'gone';
+    const line = lines.find(
+      (l): l is Mine =>
+        l.role === 'me' &&
+        l.note === null &&
+        (l.id === m.id ||
+          (OURS.test(m.id) &&
+            Math.abs(l.at - m.at) < SAME_MS &&
+            !l.photo === !m.photo &&
+            plain(l.text) === plain(m.text))),
     );
+    if (line) line.note = 'failed';
+    // One that was the PC's, and is not any more, was forgotten.
+    return !line && OURS.test(m.id);
+  });
   useChat.setState({
     messages: [...lines.reverse(), ...ours].sort((a, b) => a.at - b.at),
   });
 }
+
+// The PC dates a line by the end of her answer.
+const SAME_MS = 5 * 60_000;
 
 type Lately = Awaited<ReturnType<Door['history']>>;
 
