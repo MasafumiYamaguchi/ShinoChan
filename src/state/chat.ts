@@ -57,7 +57,9 @@ export type Streaming = {
 };
 
 // Lynx's engine has no Array.at.
-const lastOf = <T>(list: T[]): T | undefined => list[list.length - 1];
+function lastOf<T>(list: T[]): T | undefined {
+  return list[list.length - 1];
+}
 
 type ChatState = {
   messages: Message[];
