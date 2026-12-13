@@ -22,6 +22,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // Phones. Lynx's svg and markdown renderers have no x86_64 build, so the emulator
+        // takes this one too (its images from Android 11 on translate arm64).
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures { buildConfig = true }
@@ -41,19 +44,12 @@ android {
         }
     }
 
-    // The engine is native code: one APK for phones, one for the emulator.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "x86_64")
-            isUniversalApk = false
-        }
-    }
-
     packaging {
         // Lynx's parts each bring the C++ runtime.
         jniLibs.pickFirsts += "**/libc++_shared.so"
+        // Unpacked at install: Fresco's old loader would copy all of them again at the first
+        // start otherwise.
+        jniLibs.useLegacyPackaging = true
     }
 
     compileOptions {
