@@ -92,6 +92,12 @@ class MainActivity : ComponentActivity() {
     private fun send(event: String, vararg args: Any) =
         view.sendGlobalEvent(event, JavaOnlyArray.of(*args))
 
+    // For the page to stop asking the PC while nobody looks. Before there is a page nobody
+    // needs to know.
+    private fun shown(on: Boolean) {
+        if (props != null) send("shinoShown", on)
+    }
+
     private fun phoneDark() =
         resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
@@ -127,11 +133,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         view.onEnterForeground()
+        shown(true)
     }
 
     override fun onStop() {
         // The microphone is never on while the app is out of sight.
         ear.cancel()
+        shown(false)
         view.onEnterBackground()
         super.onStop()
     }

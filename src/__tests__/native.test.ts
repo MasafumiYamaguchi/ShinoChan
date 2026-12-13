@@ -2,7 +2,7 @@ import { afterEach, expect, rs, test } from '@rstest/core';
 
 import { clip } from '../native/clip';
 import { type EarEvent, ear } from '../native/ear';
-import { hostProps, onBack, onHostProps } from '../native/host';
+import { hostProps, onBack, onHostProps, onShown } from '../native/host';
 import { keep } from '../native/keep';
 import { pick } from '../native/pick';
 
@@ -101,6 +101,17 @@ test('back: the last handler is asked first, and the host gets one answer', () =
   expect(host.answerBack).toHaveBeenCalledTimes(2);
 });
 
+test('the page hears when the app leaves the screen and comes back', () => {
+  inHost({});
+  const seen: boolean[] = [];
+  const off = onShown((shown) => seen.push(shown));
+  emit('shinoShown', false);
+  emit('shinoShown', true);
+  off();
+  emit('shinoShown', false);
+  expect(seen).toEqual([false, true]);
+});
+
 test('ear gives typed events, each with the number of its round', () => {
   const start = rs.fn();
   inHost({ ShinoEar: { start } });
@@ -129,6 +140,11 @@ test('ear gives typed events, each with the number of its round', () => {
     { type: 'error', round: second, code: 'nothing-heard' },
     { type: 'end', round: second },
   ]);
+});
+
+test("keep takes the host's '' for nothing", async () => {
+  inHost({ ShinoKeep: { get: () => '' } });
+  expect(await keep.get('token')).toBeNull();
 });
 
 test('keep says when the host could not keep a value', async () => {

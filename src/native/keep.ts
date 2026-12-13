@@ -15,7 +15,8 @@ export const keep = {
   },
   // null: never set, or it can no longer be read.
   async get(key: string): Promise<string | null> {
-    return keepModule()?.get(key) ?? null;
+    // Lynx hands a null string of the host's over as ''.
+    return keepModule()?.get(key) || null;
   },
   // false: it was not kept, and will be gone when the app closes. Say so where it matters.
   async set(key: string, value: string): Promise<boolean> {
