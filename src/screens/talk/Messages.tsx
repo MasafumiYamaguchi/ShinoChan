@@ -1,15 +1,20 @@
 import { memo } from '@lynx-js/react';
 
 import { probe } from '../../dev/probe.js';
+import { clip } from '../../native/clip.js';
+import { mouth } from '../../native/mouth.js';
 import { canTalk, type Mine, useChat } from '../../state/chat.js';
 import { useLink } from '../../state/link.js';
+import { tellMe } from '../../state/ui.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { Icon } from '../../ui/Icon.js';
+import { IconButton } from '../../ui/IconButton.js';
 import { Typing } from '../../ui/Typing.js';
 import styles from './Messages.module.css';
 
 // A messenger thread: her bubbles on the left by her avatar, mine on the right.
-// Lynx has no clipboard for pages: the words are copied by holding them (text-selection).
+// The words are copied by holding them (text-selection), or with the button under her last
+// reply where our own host app gives the page a clipboard.
 
 const NOTE: Record<NonNullable<Mine['note']>, string> = {
   silent: 'しのは何も言いませんでした',
@@ -20,16 +25,21 @@ const NOTE: Record<NonNullable<Mine['note']>, string> = {
 export const MyMessage = memo(function MyMessage({
   message,
   probeName,
+  plain = false,
+  onTap,
 }: {
   message: Mine;
   probeName?: string;
+  // In the history: no mark of having been read.
+  plain?: boolean;
+  onTap?: () => void;
 }) {
   const { id, text, read, note } = message;
   return (
     <view className={styles.meRow}>
       <view className={styles.meLine}>
         {/* No mark until the PC has it. */}
-        {read ? (
+        {read && !plain ? (
           <view
             {...probe(probeName && `${probeName}.read`)}
             className={styles.read}
@@ -38,7 +48,7 @@ export const MyMessage = memo(function MyMessage({
             <text className={styles.readText}>既読</text>
           </view>
         ) : null}
-        <view {...probe(probeName)} className={styles.me}>
+        <view {...probe(probeName)} className={styles.me} bindtap={onTap}>
           <text className={styles.meText} text-selection={true} flatten={false}>
             {text}
           </text>
@@ -76,10 +86,15 @@ export const ShinoMessage = memo(function ShinoMessage({
   text,
   stopped,
   probeName,
+  acts = false,
+  onTap,
 }: {
   text: string;
   stopped: boolean;
   probeName?: string;
+  // Copy and read aloud, where the phone can.
+  acts?: boolean;
+  onTap?: () => void;
 }) {
   return (
     <view className={styles.aiRow}>
@@ -89,6 +104,7 @@ export const ShinoMessage = memo(function ShinoMessage({
           <view
             {...probe(probeName && `${probeName}.bubble`)}
             className={styles.aiBubble}
+            bindtap={onTap}
           >
             <text
               className={styles.aiText}
@@ -101,11 +117,45 @@ export const ShinoMessage = memo(function ShinoMessage({
           {stopped ? (
             <text className={styles.aiNote}>{NOTE.stopped}</text>
           ) : null}
+          {acts ? <Acts text={text} /> : null}
         </view>
       </view>
     </view>
   );
 });
+
+function Acts({ text }: { text: string }) {
+  if (!clip.available && !mouth.available) return null;
+  return (
+    <view className={styles.acts}>
+      {clip.available ? (
+        <IconButton
+          icon="copy"
+          label="写す"
+          variant="muted"
+          iconSize="sm"
+          onTap={() => void clip.copy(text)}
+        />
+      ) : null}
+      {mouth.available ? (
+        <IconButton
+          icon="speaker"
+          label="読み上げる"
+          variant="muted"
+          iconSize="sm"
+          onTap={() => void readAloud(text)}
+        />
+      ) : null}
+    </view>
+  );
+}
+
+// The phone's own voice, not hers. Again while it reads: the same from the start.
+async function readAloud(text: string) {
+  mouth.stop();
+  if ((await mouth.state()) === 'ready') mouth.speak('reply', text);
+  else tellMe('このスマホに、日本語の声が入っていません');
+}
 
 // The one message that is still arriving. It subscribes to the streaming slice
 // alone, so each new chunk re-renders only this item, never the committed ones.

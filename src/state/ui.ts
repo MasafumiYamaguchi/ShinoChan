@@ -3,19 +3,26 @@ import { create } from 'zustand';
 // Overlays drawn above every screen.
 type UiState = {
   drawer: boolean;
-  sheet: boolean;
-  // Settings' choice sheet that is up, if any.
-  picker: 'theme' | null;
+  // A choice sheet or a question of the screen that is up, if any.
+  sheet: 'theme' | 'line' | null;
+  // A word about what was just done, above the message box; it goes by itself.
+  said: string | null;
   setDrawer: (open: boolean) => void;
-  setSheet: (open: boolean) => void;
-  setPicker: (picker: 'theme' | null) => void;
+  setSheet: (sheet: UiState['sheet']) => void;
 };
 
 export const useUi = create<UiState>((set) => ({
   drawer: false,
-  sheet: false,
-  picker: null,
+  sheet: null,
+  said: null,
   setDrawer: (drawer) => set({ drawer }),
   setSheet: (sheet) => set({ sheet }),
-  setPicker: (picker) => set({ picker }),
 }));
+
+const SAID_MS = 4_000;
+let quiet: ReturnType<typeof setTimeout> | undefined;
+export function tellMe(said: string) {
+  clearTimeout(quiet);
+  useUi.setState({ said });
+  quiet = setTimeout(() => useUi.setState({ said: null }), SAID_MS);
+}

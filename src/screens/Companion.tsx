@@ -1,7 +1,11 @@
+import { useEffect } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
-import { useMemories } from '../state/memories.js';
+import { ear } from '../native/ear.js';
+import { loadMemories, useBook } from '../state/book.js';
+import { dayLabel, dayOf } from '../state/words.js';
+import { Blank } from '../ui/Blank.js';
 import { Button } from '../ui/Button.js';
 import { Chip } from '../ui/Chip.js';
 import { IconButton } from '../ui/IconButton.js';
@@ -12,18 +16,22 @@ import { TopBar } from '../ui/TopBar.js';
 import { useBack } from '../ui/useBack.js';
 import styles from './Companion.module.css';
 
-// Her profile and what she remembers.
+// Her profile and what she remembers: what the PC makes of the conversations at night. To
+// have her forget something, forget where it was said (the history).
 export function Companion() {
   const nav = useNavigate();
   const back = useBack('/');
-  const memories = useMemories((s) => s.memories);
-  const remove = useMemories((s) => s.remove);
+  const memories = useBook((s) => s.memories);
+  const load = useBook((s) => s.memoriesLoad);
+
+  useEffect(() => {
+    void loadMemories();
+  }, []);
 
   return (
-    <Screen>
+    <Screen bottom={0}>
       <TopBar
         left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
-        right={<IconButton icon="more" label="その他" />}
       />
       <scroll-view scroll-orientation="vertical" className={styles.scroll}>
         <view {...probe('profile')} className={styles.profile}>
@@ -31,7 +39,7 @@ export function Companion() {
           <text {...probe('profile.name')} className={`t-title ${styles.name}`}>
             しの
           </text>
-          <text className={styles.role}>あなた付きのメイド・3か月目</text>
+          <text className={styles.role}>あなた付きのメイド</text>
           <view {...probe('profile.tags')} className={styles.tags}>
             <Chip label="物静か" />
             <view className={styles.tagGap} />
@@ -41,48 +49,56 @@ export function Companion() {
           </view>
           <view {...probe('profile.acts')} className={styles.acts}>
             <Button label="話す" icon="chat" grow onTap={() => nav('/')} />
-            <view className={styles.actGap} />
-            <Button
-              label="声で"
-              icon="wave"
-              variant="soft"
-              grow
-              onTap={() => nav('/voice')}
-            />
+            {ear.available ? (
+              <>
+                <view className={styles.actGap} />
+                <Button
+                  label="声で"
+                  icon="wave"
+                  variant="soft"
+                  grow
+                  onTap={() => nav('/voice')}
+                />
+              </>
+            ) : null}
           </view>
         </view>
 
         <view {...probe('head2')} className={styles.head2}>
           <text className="t-headline">覚えていること</text>
-          <text className={styles.link}>すべて見る</text>
+          {memories.length ? (
+            <text className={styles.count}>{`${memories.length} 件`}</text>
+          ) : null}
         </view>
         <view className={styles.mem}>
-          <Group probeName="mem">
-            {memories.length === 0 ? (
-              <Row label="まだ何も覚えていません" />
-            ) : (
-              memories.map((m, i) => (
+          {memories.length === 0 ? (
+            <Blank
+              load={load}
+              empty={
+                'まだ何も覚えていません。\n話したことは、夜のあいだに整理します。'
+              }
+              onRetry={() => void loadMemories()}
+            />
+          ) : (
+            <Group probeName="mem">
+              {memories.map((m, i) => (
                 <Row
                   key={m.id}
                   probeName={i === 0 ? 'mem.row0' : undefined}
                   label={m.text}
-                  sub={m.from}
+                  sub={
+                    m.at === null
+                      ? undefined
+                      : `${dayLabel(dayOf(m.at))}の会話から`
+                  }
                   divider={i > 0}
                   dividerInset={16}
-                  trailing={
-                    <IconButton
-                      icon="trash"
-                      label={`「${m.text}」を忘れる`}
-                      variant="muted"
-                      size="sm"
-                      onTap={() => remove(m.id)}
-                    />
-                  }
                 />
-              ))
-            )}
-          </Group>
+              ))}
+            </Group>
+          )}
         </view>
+        <view className={styles.end} />
       </scroll-view>
     </Screen>
   );

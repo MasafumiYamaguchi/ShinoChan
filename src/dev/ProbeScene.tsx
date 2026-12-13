@@ -10,11 +10,11 @@ import { requestedScene, sceneRoute } from './startScene.js';
 export function ProbeScene() {
   const { pathname } = useLocation();
   const overlay = useUi((s) =>
-    s.drawer ? 'drawer' : s.sheet ? 'sheet' : s.picker ? 'picker-theme' : '',
+    s.drawer ? 'drawer' : s.sheet === 'theme' ? 'picker-theme' : '',
   );
   const wanted = requestedScene();
   const [screen = '', part = ''] = wanted.split('+');
-  const isOverlay = /^(drawer|sheet|picker-theme)$/.test(part);
+  const isOverlay = /^(drawer|picker-theme)$/.test(part);
   const route = pathname.replace(/\W+/g, '_');
   const base =
     wanted && sceneRoute(wanted) === pathname

@@ -1,43 +1,94 @@
 {
   "pair": {
-    "request": { "code": "01234567", "deviceName": "わたしのスマホ" },
+    "request": {
+      "code": "01234567",
+      "deviceName": "わたしのスマホ"
+    },
     "response": {
       "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       "deviceId": "0b0c0d0e-0000-4000-8000-000000000001"
     }
   },
   "states": [
-    { "state": "ready" },
-    { "state": "busy" },
-    { "state": "busy", "activeTurnId": "0b0c0d0e-0000-4000-8000-000000000002" },
-    { "state": "starting" },
-    { "state": "sleeping", "until": "2026-12-13T23:00:00.000Z" }
+    {
+      "state": "ready"
+    },
+    {
+      "state": "busy"
+    },
+    {
+      "state": "busy",
+      "activeTurnId": "0b0c0d0e-0000-4000-8000-000000000002"
+    },
+    {
+      "state": "starting"
+    },
+    {
+      "state": "sleeping",
+      "until": "2026-12-13T23:00:00.000Z"
+    }
   ],
   "turn": {
-    "request": { "clientTurnId": "c-20261213-0001", "text": "ただいま" },
-    "response": { "turnId": "0b0c0d0e-0000-4000-8000-000000000002" }
+    "request": {
+      "clientTurnId": "c-20261213-0001",
+      "text": "ただいま"
+    },
+    "response": {
+      "turnId": "0b0c0d0e-0000-4000-8000-000000000002"
+    }
   },
-  "refusals": { "busy": 409, "sleeping": 423, "starting": 503 },
+  "refusals": {
+    "busy": 409,
+    "sleeping": 423,
+    "starting": 503
+  },
   "events": [
     {
       "events": [
-        { "n": 1, "type": "thinking" },
-        { "n": 2, "type": "text", "text": "おかえりなさい。" }
+        {
+          "n": 1,
+          "type": "thinking"
+        },
+        {
+          "n": 2,
+          "type": "text",
+          "text": "おかえりなさい。"
+        }
       ],
       "next": 2,
       "done": false
     },
-    { "events": [], "next": 2, "done": false },
     {
-      "events": [{ "n": 3, "type": "done", "reason": "stop" }],
+      "events": [],
+      "next": 2,
+      "done": false
+    },
+    {
+      "events": [
+        {
+          "n": 3,
+          "type": "done",
+          "reason": "stop"
+        }
+      ],
       "next": 3,
       "done": true
     },
     {
       "events": [
-        { "n": 1, "type": "thinking" },
-        { "n": 2, "type": "silent" },
-        { "n": 3, "type": "done", "reason": "stop" }
+        {
+          "n": 1,
+          "type": "thinking"
+        },
+        {
+          "n": 2,
+          "type": "silent"
+        },
+        {
+          "n": 3,
+          "type": "done",
+          "reason": "stop"
+        }
       ],
       "next": 3,
       "done": true
@@ -49,11 +100,87 @@
           "type": "forgotten",
           "turnId": "0b0c0d0e-0000-4000-8000-000000000002"
         },
-        { "n": 2, "type": "text", "text": "忘れました。" },
-        { "n": 3, "type": "done", "reason": "stop" }
+        {
+          "n": 2,
+          "type": "text",
+          "text": "忘れました。"
+        },
+        {
+          "n": 3,
+          "type": "done",
+          "reason": "stop"
+        }
       ],
       "next": 3,
       "done": true
     }
-  ]
+  ],
+  "book": {
+    "history": {
+      "lines": [
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000000b",
+          "turn": "s1_1797202860000",
+          "from": "shino",
+          "text": "おかえりなさい。",
+          "at": "2026-12-13T12:21:00.000Z"
+        },
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000000a",
+          "turn": "s1_1797202860000",
+          "from": "me",
+          "text": "ただいま",
+          "at": "2026-12-13T12:21:00.000Z"
+        }
+      ],
+      "before": "1797202860000.12"
+    },
+    "days": {
+      "days": [
+        {
+          "day": "2026-12-13",
+          "lines": 2,
+          "first": "ただいま"
+        }
+      ]
+    },
+    "search": {
+      "request": {
+        "text": "ただいま"
+      }
+    },
+    "memories": {
+      "memories": [
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000000c",
+          "text": "寒いのが苦手",
+          "at": "2026-12-12T14:59:00.000Z"
+        }
+      ]
+    },
+    "forget": {
+      "request": {
+        "line": "0b0c0d0e-0000-4000-8000-00000000000a"
+      },
+      "response": {
+        "done": true,
+        "lines": [
+          "0b0c0d0e-0000-4000-8000-00000000000a",
+          "0b0c0d0e-0000-4000-8000-00000000000b"
+        ],
+        "memories": 1
+      }
+    },
+    "usage": {
+      "month": "2026-12",
+      "app": {
+        "used": 12.5,
+        "limit": 1000
+      },
+      "credit": {
+        "used": 18.8,
+        "limit": 95
+      }
+    }
+  }
 }

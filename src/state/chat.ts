@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { TurnEvent } from '../door/client.js';
+import type { Line, TurnEvent } from '../door/client.js';
 import {
   currentDoor,
   forgetLink,
@@ -12,7 +12,8 @@ import {
 } from './link.js';
 
 // The conversation on this phone's screen. Her replies come from the PC, sentence by
-// sentence; what is shown here lives until the app closes (her memory of it is the PC's).
+// sentence. When the app opens, what was said lately (here or at the PC) is asked for;
+// the rest is in the history (src/state/book.ts).
 
 export type Mine = {
   id: string;
@@ -124,6 +125,40 @@ export const useChat = create<ChatState>((set, get) => ({
   },
 }));
 
+// How far back the conversation's screen goes by itself.
+const LATELY_MS = 12 * 60 * 60_000;
+const LATELY_LINES = 60;
+
+// Puts what was said lately on the screen: when the app opens, and again (anew) after
+// something was forgotten.
+export async function resume(anew = false) {
+  const can = () => {
+    const { phase, messages } = useChat.getState();
+    return phase === 'idle' && (anew || messages.length === 0);
+  };
+  if (!can()) return;
+  const mine = exchange;
+  const answer = await currentDoor()?.history({ limit: LATELY_LINES });
+  if (answer === 'removed') return forgetLink();
+  if (!answer || typeof answer === 'string' || !can() || mine !== exchange)
+    return;
+  const since = Date.now() - LATELY_MS;
+  useChat.setState({
+    messages: answer.lines
+      .filter((l) => l.at >= since)
+      .reverse()
+      .map(fromLine),
+  });
+}
+
+// A line the PC kept, as a message.
+export function fromLine(l: Line): Mine | Hers {
+  const { id, text, at, turn: turnId } = l;
+  return l.from === 'me'
+    ? { id, role: 'me', text, at, turnId, read: true, note: null }
+    : { id, role: 'shino', text, at, turnId, stopped: false };
+}
+
 type Talk = Pick<ChatState, 'phase'>;
 type Link = Pick<ReturnType<typeof useLink.getState>, 'status' | 'presence'>;
 export const canTalk = (chat: Talk, link: Link) =>
@@ -132,6 +167,23 @@ export const canTalk = (chat: Talk, link: Link) =>
   link.presence.state === 'ready';
 export const canSend = (chat: Talk & Pick<ChatState, 'draft'>, link: Link) =>
   canTalk(chat, link) && chat.draft.trim().length > 0;
+
+// Says it without the message box (by voice). false: it cannot be said now.
+export function sayAloud(text: string): boolean {
+  if (!text.trim() || !canTalk(useChat.getState(), useLink.getState()))
+    return false;
+  say([...text.trim()].slice(0, MAX_TEXT).join(''));
+  return true;
+}
+
+// Puts a text file's words into the message box, under its name. false: too long.
+export function attach(name: string, text: string): boolean {
+  const { draft } = useChat.getState();
+  const words = `${draft.trim() ? `${draft.trimEnd()}\n\n` : ''}「${name}」\n${text.trim()}\n`;
+  if ([...words].length > MAX_TEXT) return false;
+  write(words);
+  return true;
+}
 
 // Writes the message box from here (not from the keyboard).
 function write(draft: string) {

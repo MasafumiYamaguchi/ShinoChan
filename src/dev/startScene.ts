@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { useUi } from '../state/ui.js';
 import { useTheme } from '../theme/store.js';
 import { PROBE_ON } from './probe.js';
-import { SAMPLES, showSample } from './samples.js';
+import { SAMPLE_DAY, SAMPLES, showSample } from './samples.js';
 
 // Dev builds only: open the app straight at a scene given in the bundle URL
 // (…main.lynx.bundle?scene=chat%2Bthinking). Lynx Explorer passes URL query items in
@@ -17,6 +17,8 @@ const ROUTES = new Map<string, string>([
   ['voice', '/voice'],
   ['companion', '/companion'],
   ['settings', '/settings'],
+  ['search', '/search'],
+  ['history', `/history/${SAMPLE_DAY}`],
 ]);
 
 function query(name: string): string {
@@ -47,8 +49,7 @@ function openStartOverlay() {
   const overlay = requestedScene().split('+')[1];
   const ui = useUi.getState();
   if (overlay === 'drawer') ui.setDrawer(true);
-  else if (overlay === 'sheet') ui.setSheet(true);
-  else if (overlay === 'picker-theme') ui.setPicker('theme');
+  else if (overlay === 'picker-theme') ui.setSheet('theme');
 }
 
 // Goes to the requested scene once, after the first render (in an effect, so the first

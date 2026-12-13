@@ -5,13 +5,13 @@ import { MemoryRouter } from 'react-router';
 
 import { App } from '../App';
 import { SAMPLES, showSample } from '../dev/samples';
+import { ForgetSheet } from '../overlays/ForgetSheet';
 import { OptionSheet } from '../overlays/OptionSheet';
-import { resetChat, useChat } from '../state/chat';
+import { openDay, resetBook, useBook } from '../state/book';
+import { resetChat, resume, useChat } from '../state/chat';
 import { resetLink, useLink } from '../state/link';
-import { useMemories } from '../state/memories';
-import { REPLY_LENGTHS, useSettings } from '../state/settings';
 import { useUi } from '../state/ui';
-import { useTheme } from '../theme/store';
+import { THEME_MODES, useTheme } from '../theme/store';
 
 // The test environment has no native side to call on: keep what would be written.
 const written: string[] = [];
@@ -27,8 +27,7 @@ rs.mock('../ui/writeInput', () => ({
 beforeEach(() => {
   resetChat();
   resetLink();
-  useMemories.setState(useMemories.getInitialState(), true);
-  useSettings.setState(useSettings.getInitialState(), true);
+  resetBook();
   useTheme.setState(useTheme.getInitialState(), true);
   useUi.setState(useUi.getInitialState(), true);
 });
@@ -48,18 +47,6 @@ const tapLabel = async (label: string) => {
   });
 };
 
-test('forgetting a memory removes its row', async () => {
-  const { findByText, queryByText } = renderAt('/companion');
-  const label = '寒いのが苦手';
-  expect(await findByText(label)).toBeInTheDocument();
-  const trash = document.querySelector(
-    `[accessibility-label="「${label}」を忘れる"]`,
-  );
-  expect(trash).not.toBeNull();
-  fireEvent.tap(trash as Element);
-  expect(queryByText(label)).toBeNull();
-});
-
 // The sheet unmounts after its main-thread leave animation, which does not run
 // here: check that picking asks it to close.
 test('picking an option selects it and closes the sheet', async () => {
@@ -68,22 +55,24 @@ test('picking an option selects it and closes the sheet', async () => {
   render(
     <OptionSheet
       open={true}
-      title="返事の長さ"
-      options={REPLY_LENGTHS}
-      value="ふつう"
+      title="テーマ"
+      options={THEME_MODES}
+      value="auto"
       onSelect={onSelect}
       onClose={onClose}
     />,
   );
-  await tapLabel('みじかめ');
-  expect(onSelect).toHaveBeenCalledWith('みじかめ');
+  await tapLabel('ダーク');
+  expect(onSelect).toHaveBeenCalledWith('dark');
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 test('every screen renders', async () => {
   for (const [path, words] of [
-    ['/voice', 'スピーカー'],
-    ['/companion', '金曜はカレーの日'],
+    ['/voice', '文字で'],
+    ['/companion', '覚えていること'],
+    ['/search', '会話をさがす'],
+    ['/history/2026-12-01', '12月1日(火)'],
     ['/settings', 'しののいる PC'],
     ['/connect', 'しのにつなぐ'],
   ] as const) {
@@ -251,9 +240,172 @@ test('connecting: what went wrong is said under the code', async () => {
     await tapLabel('つなぐ');
     expect(await findByText('つながりました')).toBeInTheDocument();
     await tapLabel('話しはじめる');
-    expect(label('設定')).not.toBeNull();
+    expect(label('メニュー')).not.toBeNull();
   } finally {
     resetLink();
     lynx.fetch = realFetch;
+  }
+});
+
+// A PC that answers the book's routes; what it was asked is in `asked`.
+function bookPc() {
+  const at = new Date().toISOString();
+  let lines = [
+    { id: 'b', turn: 't', from: 'shino', text: 'おいしそうです。', at },
+    { id: 'a', turn: 't', from: 'me', text: 'カレーを食べた', at },
+  ];
+  const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+  const asked: string[] = [];
+  let forget: [number, object] | null = null;
+  const real = lynx.fetch;
+  lynx.fetch = (async (url: string, init: { body?: string }) => {
+    const path = url.replace(/^https?:\/\/[^/]+/, '');
+    asked.push(`${path} ${init.body ?? ''}`.trim());
+    const answer = (): [number, object] => {
+      if (path === '/v1/pair') return [200, { token: 'x', deviceId: 'd' }];
+      if (path === '/v1/state') return [200, { state: 'ready' }];
+      if (path === '/v1/days')
+        return [
+          200,
+          {
+            days: lines.length
+              ? [{ day, lines: lines.length, first: 'カレーを食べた' }]
+              : [],
+          },
+        ];
+      if (path.startsWith('/v1/history')) return [200, { lines, before: null }];
+      if (path === '/v1/search') return [200, { lines: lines.slice(1) }];
+      if (path === '/v1/memories')
+        return [200, { memories: [{ id: 'm', text: 'カレーが好き', at }] }];
+      if (path === '/v1/usage')
+        return [
+          200,
+          {
+            month: '2026-12',
+            app: { used: 1234.5, limit: 10_000 },
+            credit: { used: 1.5, limit: 95 },
+          },
+        ];
+      if (forget) return forget;
+      lines = [];
+      return [200, { done: true, lines: ['a', 'b'], memories: 1 }];
+    };
+    const [status, body] = answer();
+    return { status, text: async () => JSON.stringify(body) };
+  }) as unknown as typeof lynx.fetch;
+  return {
+    asked,
+    day,
+    refuse: (status: number, error: string) => {
+      forget = [status, { error }];
+    },
+    allow: () => {
+      forget = null;
+    },
+    stop: () => {
+      resetLink();
+      lynx.fetch = real;
+    },
+  };
+}
+// The answers pass through a few promises.
+const answers = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+const linkTo = () =>
+  act(async () => {
+    await useLink.getState().connect('my-pc.example.ts.net', '1', 'x');
+    useLink.getState().closeWelcome();
+  });
+
+test('what was said lately is on the screen when the app is linked', async () => {
+  const pc = bookPc();
+  try {
+    renderAt('/');
+    await linkTo();
+    await answers();
+    expect(useChat.getState().messages.map((m) => m.id)).toEqual(['a', 'b']);
+  } finally {
+    pc.stop();
+  }
+});
+
+test('the menu leads to the days, and a day to its words', async () => {
+  const pc = bookPc();
+  try {
+    await linkTo();
+    const { findByText, container } = renderAt('/settings');
+    expect(await findByText('¥1,235 / ¥10,000')).toBeInTheDocument();
+    expect(await findByText('$1.50 / $95.00')).toBeInTheDocument();
+    await act(async () => useUi.getState().setDrawer(true));
+    expect(await findByText('これまでの会話')).toBeInTheDocument();
+    await answers();
+    await tapLabel('今日の会話');
+    await answers();
+    expect(pc.asked).toContain(`/v1/history?day=${pc.day}&limit=100`);
+    // The cells of a native list are not drawn here: its items are.
+    const list = container.querySelector('list#day');
+    expect(list?.getAttribute('update-list-info')).toContain('"item-key":"b"');
+  } finally {
+    pc.stop();
+  }
+});
+
+test('a line is forgotten after asking, and is then off every screen', async () => {
+  const pc = bookPc();
+  const onClose = rs.fn();
+  try {
+    await linkTo();
+    await resume();
+    await openDay(pc.day);
+    expect(useBook.getState().lines.map((l) => l.id)).toEqual(['a', 'b']);
+    const { findByText } = render(
+      <ForgetSheet
+        open={true}
+        asked={{ id: 'b', text: 'おいしそうです。' }}
+        onClose={onClose}
+      />,
+    );
+    expect(await findByText('「おいしそうです。」')).toBeInTheDocument();
+    pc.refuse(409, 'busy');
+    await tapLabel('忘れる');
+    expect(
+      await findByText(
+        '返事の途中です。終わってから、もう一度押してください。',
+      ),
+    ).toBeInTheDocument();
+    expect(useBook.getState().lines).toHaveLength(2);
+    pc.allow();
+    await tapLabel('忘れる');
+    await answers();
+    expect(pc.asked).toContain('/v1/forget {"line":"b"}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useBook.getState()).toMatchObject({ lines: [], days: [] });
+    expect(useChat.getState().messages).toEqual([]);
+  } finally {
+    pc.stop();
+  }
+});
+
+test('a search shows who said it, and what she keeps is listed', async () => {
+  const pc = bookPc();
+  try {
+    await linkTo();
+    const found = renderAt('/search');
+    await act(async () => {
+      label('さがす言葉')?.dispatchEvent(
+        new CustomEvent('bindEvent:input', { detail: { value: ' カレー ' } }),
+      );
+    });
+    await tapLabel('さがす');
+    expect(await found.findByText('カレーを食べた')).toBeInTheDocument();
+    expect(pc.asked).toContain('/v1/search {"text":"カレー"}');
+    found.unmount();
+    const her = renderAt('/companion');
+    expect(await her.findByText('カレーが好き')).toBeInTheDocument();
+    expect(await her.findByText('今日の会話から')).toBeInTheDocument();
+  } finally {
+    pc.stop();
   }
 });

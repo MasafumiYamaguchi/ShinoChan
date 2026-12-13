@@ -2,9 +2,12 @@ import { useEffect } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
+import type { Cost } from '../door/client.js';
 import { OptionSheet } from '../overlays/OptionSheet.js';
+import { type Load, loadUsage, useBook } from '../state/book.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
+import { dollars, yen } from '../state/words.js';
 import { THEME_LABEL, THEME_MODES, useTheme } from '../theme/store.js';
 import { IconButton } from '../ui/IconButton.js';
 import { Group, GroupLabel, Row } from '../ui/Row.js';
@@ -21,66 +24,104 @@ export function Settings() {
   const away = useLink((s) => s.presence.state === 'unreachable');
   const mode = useTheme((t) => t.mode);
   const setMode = useTheme((t) => t.setMode);
-  const picker = useUi((u) => u.picker);
-  const setPicker = useUi((u) => u.setPicker);
+  const sheet = useUi((u) => u.sheet);
+  const setSheet = useUi((u) => u.setSheet);
+  const usage = useBook((b) => b.usage);
+  const usageLoad = useBook((b) => b.usageLoad);
   // The choice sheet belongs to this screen: leaving closes it.
-  useEffect(() => () => useUi.getState().setPicker(null), []);
+  useEffect(() => () => useUi.getState().setSheet(null), []);
+  useEffect(() => {
+    if (status === 'linked') void loadUsage();
+  }, [status]);
 
   return (
-    <Screen>
-      <TopBar
-        left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
-        title="設定"
-      />
-      <scroll-view scroll-orientation="vertical" className={styles.scroll}>
-        <GroupLabel label="接続" probeName="glabel0" />
-        <Group probeName="group0">
-          <Row
-            icon="chat"
-            tone="slate"
-            label="しののいる PC"
-            sub={place}
-            value={
-              status !== 'linked'
-                ? '未接続'
-                : away
-                  ? '届きません'
-                  : 'つながっています'
-            }
-            probeName="row0"
-          />
-          <Row
-            icon="refresh"
-            label="再接続"
-            chevron
-            divider
-            onTap={() => nav('/connect')}
-          />
-        </Group>
-        <text {...probe('note')} className={styles.note}>
-          このスマホを外すときは、PC のしのの画面で「外す」を押してください。
-        </text>
+    // The sheet covers the whole screen: not inside its padding.
+    <>
+      <Screen>
+        <TopBar
+          left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
+          title="設定"
+        />
+        <scroll-view scroll-orientation="vertical" className={styles.scroll}>
+          <GroupLabel label="接続" probeName="glabel0" />
+          <Group probeName="group0">
+            <Row
+              icon="chat"
+              tone="slate"
+              label="しののいる PC"
+              sub={place}
+              value={
+                status !== 'linked'
+                  ? '未接続'
+                  : away
+                    ? '届きません'
+                    : 'つながっています'
+              }
+              probeName="row0"
+            />
+            <Row
+              icon="refresh"
+              label="再接続"
+              chevron
+              divider
+              onTap={() => nav('/connect')}
+            />
+          </Group>
+          <text {...probe('note')} className={styles.note}>
+            このスマホを外すときは、PC のしのの画面で「外す」を押してください。
+          </text>
 
-        <GroupLabel label="表示" probeName="glabel1" />
-        <Group probeName="group1">
-          <Row
-            icon="moon"
-            label="テーマ"
-            value={THEME_LABEL[mode]}
-            chevron
-            onTap={() => setPicker('theme')}
-          />
-        </Group>
-      </scroll-view>
+          {status === 'linked' ? (
+            <>
+              <GroupLabel label="今月の利用額" />
+              <Group>
+                <Row
+                  icon="chat"
+                  tone="blush"
+                  label="会話と声"
+                  value={cost(usageLoad, usage?.app, yen)}
+                />
+                <Row
+                  icon="sparkle"
+                  tone="ink"
+                  label="考えごとなど"
+                  sub="Claude の枠"
+                  value={cost(usageLoad, usage?.credit, dollars)}
+                  divider
+                />
+              </Group>
+            </>
+          ) : null}
 
+          <GroupLabel label="表示" probeName="glabel1" />
+          <Group probeName="group1">
+            <Row
+              icon="moon"
+              label="テーマ"
+              value={THEME_LABEL[mode]}
+              chevron
+              onTap={() => setSheet('theme')}
+            />
+          </Group>
+        </scroll-view>
+      </Screen>
       <OptionSheet
-        open={picker === 'theme'}
+        open={sheet === 'theme'}
         title="テーマ"
         options={THEME_MODES}
         value={mode}
         onSelect={setMode}
-        onClose={() => setPicker(null)}
+        onClose={() => setSheet(null)}
       />
-    </Screen>
+    </>
   );
+}
+
+function cost(
+  load: Load,
+  c: Cost | null | undefined,
+  money: (n: number) => string,
+): string {
+  if (c) return `${money(c.used)} / ${money(c.limit)}`;
+  return load === 'loading' || load === 'idle' ? '…' : '分かりません';
 }

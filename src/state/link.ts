@@ -9,16 +9,18 @@ import {
   type Presence,
   pair,
 } from '../door/client.js';
+import { keep } from '../native/keep.js';
 
 // The link to the PC she lives on: whether there is one, and how she is right now.
-// The token stays in memory only: it is gone when the app closes, until our own host app
-// can keep it in the phone's key store.
+// In our own host app the token is kept in the phone's key store (src/native/keep); in
+// Lynx Explorer it is gone when the app closes.
 
 export type LinkPresence = Presence | { state: 'unreachable' };
 
 type LinkState = {
-  // 'removed': there was a link, and the PC no longer knows this phone.
-  status: 'none' | 'linked' | 'removed';
+  // 'opening': what was kept is being read. 'removed': there was a link, and the PC no
+  // longer knows this phone.
+  status: 'opening' | 'none' | 'linked' | 'removed';
   // The PC's address as typed (asked again as it was).
   place: string;
   // Just paired: the "connected" screen is up.
@@ -72,7 +74,7 @@ export function checkNow() {
 export const currentDoor = () => door;
 
 export const useLink = create<LinkState>((set) => ({
-  status: 'none',
+  status: keep.available ? 'opening' : 'none',
   place: '',
   welcome: false,
   presence: { state: 'ready' },
@@ -82,20 +84,45 @@ export const useLink = create<LinkState>((set) => ({
     if (!base) return 'unreachable';
     const answer = await pair(fetchLynx, base, code, deviceName);
     if (typeof answer === 'string') return answer;
-    door = openDoor(fetchLynx, base, answer.token);
-    misses = 0;
-    set({
-      status: 'linked',
-      place: place.trim(),
-      welcome: true,
-      presence: { state: 'ready' },
-    });
-    void keepWatch(++watch);
+    const kept: Kept = { place: place.trim(), token: answer.token };
+    open(base, kept, true);
+    await keep.set(KEPT, JSON.stringify(kept));
     return null;
   },
 
   closeWelcome: () => set({ welcome: false }),
 }));
+
+const KEPT = 'door';
+type Kept = { place: string; token: string };
+
+function open(base: string, { place, token }: Kept, welcome: boolean) {
+  door = openDoor(fetchLynx, base, token);
+  misses = 0;
+  useLink.setState({
+    status: 'linked',
+    place,
+    welcome,
+    presence: { state: 'ready' },
+  });
+  void keepWatch(++watch);
+}
+
+// At the start of the app: the link of the last time, if the phone kept one.
+export async function restoreLink() {
+  if (useLink.getState().status !== 'opening') return;
+  let kept: Partial<Kept> = {};
+  try {
+    kept = JSON.parse((await keep.get(KEPT)) ?? '{}') as Partial<Kept>;
+  } catch {
+    // Unreadable is the same as not there.
+  }
+  if (useLink.getState().status !== 'opening') return;
+  const base = kept.place ? parsePlace(kept.place) : null;
+  if (base && kept.place && kept.token)
+    open(base, { place: kept.place, token: kept.token }, false);
+  else useLink.setState({ status: 'none' });
+}
 
 // She answered: she is there.
 export function reached(presence?: Presence) {
@@ -123,6 +150,7 @@ export function forgetLink() {
   door = null;
   ownTurn = false;
   useLink.setState({ status: 'removed', welcome: false });
+  void keep.remove(KEPT);
   checkNow();
 }
 

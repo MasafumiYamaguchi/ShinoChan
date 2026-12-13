@@ -141,3 +141,9 @@
 .gap {
   height: 8px;
 }
+
+/* 44px to press, drawn close under the bubble. */
+.acts {
+  flex-direction: row;
+  margin: 0 0 -14px 2px;
+}

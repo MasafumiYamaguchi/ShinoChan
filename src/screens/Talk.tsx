@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { useChat } from '../state/chat.js';
 import { checkNow, type LinkPresence, useLink } from '../state/link.js';
+import { useUi } from '../state/ui.js';
 import { wakeTime } from '../state/words.js';
 import { Button } from '../ui/Button.js';
 import { Composer } from '../ui/Composer.js';
@@ -25,6 +26,7 @@ export function Talk() {
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
   const empty = useChat((s) => s.messages.length === 0 && !s.streaming);
+  const said = useUi((s) => s.said);
   const lift = useDockLift();
   const [dock, setDock] = useState(DOCK_HEIGHT);
 
@@ -34,7 +36,11 @@ export function Talk() {
       <StatusHeader />
       {empty ? <Hero presence={presence} lift={lift} /> : <Thread />}
       <Dock lift={lift} onHeight={setDock}>
-        <Why presence={presence} empty={empty} />
+        {said ? (
+          <Notice icon="chat" title={said} />
+        ) : (
+          <Why presence={presence} empty={empty} />
+        )}
         <Composer />
       </Dock>
     </Screen>

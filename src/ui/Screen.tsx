@@ -1,10 +1,10 @@
 import type { ReactNode } from '@lynx-js/react';
 
 import { probe } from '../dev/probe.js';
+import { useInsets } from '../state/insets.js';
 import styles from './Screen.module.css';
 
-// A full screen with the top inset. The inset is a placeholder until the host app
-// passes the real safe area (env() is deprecated in Lynx).
+// A full screen. bottom: from the edge of the screen, or of the phone's own bar there.
 export function Screen({
   children,
   bottom = 26,
@@ -12,11 +12,15 @@ export function Screen({
   children: ReactNode;
   bottom?: number;
 }) {
+  const insets = useInsets();
   return (
     <view
       {...probe('screen')}
       className={styles.screen}
-      style={{ paddingBottom: `${bottom}px` }}
+      style={{
+        paddingTop: `${insets.top}px`,
+        paddingBottom: `${insets.bottom + bottom}px`,
+      }}
     >
       {children}
     </view>
