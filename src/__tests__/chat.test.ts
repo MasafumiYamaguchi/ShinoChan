@@ -301,6 +301,8 @@ test('an answer that was coming when the app was closed is followed', async () =
   await settle(15_000);
   expect(useLink.getState().strayTurn).toBe('t9');
   follow('t9');
+  // She talks with this phone, not at the PC: the reply can be stopped.
+  expect(useLink.getState().presence.state).toBe('ready');
   answer('events', events([text(1, 'はい。')], 1));
   await settle(TICK_MS * 4);
   expect(useChat.getState().streaming).toMatchObject({ text: 'はい。' });
@@ -321,6 +323,7 @@ test('a picture goes with the words, and comes back when it is not taken', async
     height: 3,
     base64: '/9j/AAAA',
   };
+  useLink.setState({ pictures: true });
   showPhoto(photo);
   answer('turns', [415, { error: 'no_pictures' }]);
   useChat.getState().send();
@@ -331,6 +334,10 @@ test('a picture goes with the words, and comes back when it is not taken', async
     messages: [],
     phase: 'idle',
   });
+  // She cannot see it: the same picture is not sent over and over.
+  says('これ何？');
+  expect(posts()).toHaveLength(1);
+  useLink.setState({ pictures: true });
   says('これ何？');
   expect(posts()[1]).toMatchObject({ text: 'これ何？', picture: '/9j/AAAA' });
   // As the PC keeps it.
@@ -343,6 +350,48 @@ test('a picture goes with the words, and comes back when it is not taken', async
       text: '（写真を1枚見せた）\nこれ何？',
     }),
   ).toMatchObject({ text: 'これ何？', photo: { data: null } });
+});
+
+test('the PC started anew and cannot say yet: asked until it can', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer('events', [404, { error: 'unknown_turn' }]);
+  answer('history', [503, { error: 'starting' }], [502, '']);
+  says('ただいま');
+  await settle();
+  expect(useChat.getState().messages[0]).toMatchObject({ note: null });
+  const book = history(
+    line('b', 'shino', 'はい。'),
+    line('a', 'me', 'ただいま'),
+  );
+  answer('history', book, book);
+  await settle(5_000);
+  await settle(5_000);
+  expect(texts()).toEqual(['ただいま', 'はい。']);
+  expect(useChat.getState().phase).toBe('idle');
+});
+
+test('the same words twice: one kept is not two', async () => {
+  answer('turns', [202, { turnId: 't1' }], [202, { turnId: 't2' }]);
+  answer('events', events([text(1, 'はい。'), done(2)], 2, true));
+  says('うん');
+  await settle(TICK_MS * 6);
+  answer('events', [404, { error: 'unknown_turn' }]);
+  answer('history', history(line('a', 'me', 'うん')));
+  says('うん');
+  await settle();
+  expect(useChat.getState().messages[2]).toMatchObject({
+    text: 'うん',
+    note: 'failed',
+  });
+});
+
+test('the history did not answer: it is asked again', async () => {
+  answer('history', [502, '']);
+  void resume();
+  await settle();
+  answer('history', history(line('a', 'me', 'ただいま')));
+  await settle(1_000);
+  expect(texts()).toEqual(['ただいま']);
 });
 
 test('another link: the old one is not asked or believed any more', async () => {

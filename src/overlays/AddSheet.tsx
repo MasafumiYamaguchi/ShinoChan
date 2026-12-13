@@ -6,6 +6,8 @@ import {
   SheetView,
 } from '@lynx-js/lynx-ui';
 
+import { useEffect } from '@lynx-js/react';
+
 import { type PickRefusal, pick } from '../native/pick.js';
 import { attach, showPhoto } from '../state/chat.js';
 import { tellMe, useUi } from '../state/ui.js';
@@ -37,6 +39,13 @@ export function AddSheet() {
   const setSheet = useUi((s) => s.setSheet);
   const surface = useFloatingSurface();
   const close = () => setSheet(null);
+  // It goes with the screen it belongs to.
+  useEffect(
+    () => () => {
+      if (useUi.getState().sheet === 'add') useUi.getState().setSheet(null);
+    },
+    [],
+  );
   return (
     <SheetRoot
       snapPoints={FIT}

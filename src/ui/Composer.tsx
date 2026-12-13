@@ -37,7 +37,8 @@ export function Composer() {
   const presence = useLink((s) => s.presence);
   const pictures = useLink((s) => s.pictures);
   const setSheet = useUi((s) => s.setSheet);
-  const hearing = useDictation((s) => s.on);
+  const dictating = useDictation((s) => s.on);
+  const hearing = useDictation((s) => s.hearing);
 
   // The box holds its own text: it is written only when the app changed the draft (sent,
   // given back), or when it comes up with a draft kept from before.
@@ -79,16 +80,24 @@ export function Composer() {
         <textarea
           ref={input}
           className={styles.field}
-          placeholder={hearing ? '聞いています…' : 'しのにメッセージ'}
+          placeholder={
+            hearing
+              ? '聞いています…'
+              : dictating
+                ? 'マイクの支度をしています…'
+                : 'しのにメッセージ'
+          }
           maxlength={MAX_TEXT}
           bindinput={(e) => typed(e.detail.value)}
         />
         {ear.available ? (
           <IconButton
             icon="mic"
-            label={hearing ? '聞き取りを終える' : '声で入力する'}
-            variant={hearing ? 'danger' : 'muted'}
-            onTap={() => (hearing ? finishDictation() : void startDictation())}
+            label={dictating ? '聞き取りを終える' : '声で入力する'}
+            variant={dictating ? 'danger' : 'muted'}
+            onTap={() =>
+              dictating ? finishDictation() : void startDictation()
+            }
           />
         ) : null}
         {phase === 'answering' ? (
@@ -105,7 +114,7 @@ export function Composer() {
             label="送る"
             iconSize="sm"
             variant={
-              canSend({ phase, draft, photo }, { status, presence })
+              canSend({ phase, draft, photo }, { status, presence, pictures })
                 ? 'ink'
                 : 'off'
             }

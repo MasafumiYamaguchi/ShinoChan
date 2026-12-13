@@ -13,7 +13,12 @@ import { tellMe } from './ui.js';
 // behind what was there. Nothing is sent until the send button is pressed, and no sound
 // leaves the phone.
 
-export const useDictation = create<{ on: boolean }>(() => ({ on: false }));
+// on: from the press to the end. hearing: the phone listens (before that it is asked
+// whether it can).
+export const useDictation = create<{ on: boolean; hearing: boolean }>(() => ({
+  on: false,
+  hearing: false,
+}));
 
 const WHY: Record<EarError | Exclude<EarState, 'ready' | 'ask'>, string> = {
   'nothing-heard': '聞き取れませんでした',
@@ -25,10 +30,12 @@ const WHY: Record<EarError | Exclude<EarState, 'ready' | 'ask'>, string> = {
   unknown: 'スマホの聞き取りが支度中です。もう一度押してください',
 };
 
-// The round that writes now (0: none), what was in the box before it, and what it wrote.
+// The round that writes now (0: none), what was in the box before it, and what it wrote
+// that the box has not said back yet.
 let round = 0;
 let before = '';
 const written = new Set<string>();
+let writing = false;
 let stopListening: (() => void) | null = null;
 // A press while the phone is still being asked whether it can.
 let asking = 0;
@@ -52,6 +59,7 @@ export async function startDictation() {
   written.clear();
   stopListening = ear.on(hear);
   round = ear.start();
+  useDictation.setState({ hearing: true });
 }
 
 // Enough said: the last words still come.
@@ -64,14 +72,28 @@ export function endDictation() {
   stopListening = null;
   if (round) ear.cancel();
   round = 0;
-  useDictation.setState({ on: false });
+  useDictation.setState({ on: false, hearing: false });
 }
+
+// Somebody else wrote the box (a message that was not taken, a file's words): what was
+// there before is not any more.
+useChat.subscribe((now, was) => {
+  if (now.draftRev !== was.draftRev && round && !writing) endDictation();
+});
 
 // The box says what is in it. Ours coming back is not typing; anything else is, and the
 // hands have it from there.
 export function typed(text: string) {
   if (round) {
-    if (written.has(text)) return;
+    if (written.has(text)) {
+      // The newest is in the box: from here an older one is typing (words taken away).
+      if (text === useChat.getState().draft) {
+        written.clear();
+        written.add(text);
+      }
+      return;
+    }
+    if (text === useChat.getState().draft) return;
     endDictation();
   }
   useChat.getState().type(text);
@@ -84,7 +106,10 @@ function hear(event: EarEvent) {
     case 'final': {
       const text = [...(before + event.text)].slice(0, MAX_TEXT).join('');
       written.add(text);
-      return write(text);
+      writing = true;
+      write(text);
+      writing = false;
+      return;
     }
     case 'error':
       return tellMe(WHY[event.code]);
