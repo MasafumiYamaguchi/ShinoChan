@@ -75,10 +75,13 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
         if (!onDevice()) return@onMain mine.error("unsupported")
         if (!allowed()) return@onMain mine.error("denied")
         dictation = mine
+        val listener = Listener(mine)
         recognizer = onDeviceRecognizer().apply {
-            setRecognitionListener(Listener(mine))
+            setRecognitionListener(listener)
             startListening(request(locale))
         }
+        // Android 12 says nothing to us when the recognizer it names cannot be reached.
+        main.postDelayed({ if (dictation === mine && !listener.answered) finish { error("failed") } }, PATIENCE_MS)
     }
 
     fun stop() = onMain {
@@ -101,8 +104,12 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
     }
 
     private inner class Listener(private val mine: Dictation) : RecognitionListener {
+        var answered = false
+            private set
+
         // A call that was on its way when this dictation ended must not end the next one.
         private fun live(act: () -> Unit) {
+            answered = true
             if (dictation === mine) act()
         }
 
@@ -110,8 +117,8 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
         override fun onRmsChanged(rmsdB: Float) = live { mine.level(rmsdB) }
         override fun onResults(results: Bundle?) = live { finish { result(words(results)) } }
         override fun onError(error: Int) = live { finish { error(errorCode(error)) } }
-        override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
+        override fun onReadyForSpeech(params: Bundle?) = live {}
+        override fun onBeginningOfSpeech() = live {}
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
