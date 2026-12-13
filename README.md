@@ -4,7 +4,11 @@
 
 ## いまの状態
 
-文字の会話ができる。PC の側のしのにつなぎ（8 桁の数字）、送り、返事を文ごとに受け、止め、電波が切れても続きから受ける。つなぎ方は [docs/connection.md](docs/connection.md)。履歴はまだ無く、アプリを閉じると画面は空になり、つなぎ直しも要る。音声・ドロワー・「＋」シート・プロフィールの画面はあるが、中身が仮なので、どこからも開かないようにしてある。技術の選び方は [docs/tech-stack.md](docs/tech-stack.md)。表示の確かめ方（lint・モックとの配置の比較・Maestro）は [docs/visual-testing.md](docs/visual-testing.md)。
+文字の会話ができる。PC の側のしのにつなぎ（8 桁の数字）、送り、返事を文ごとに受け、止め、電波が切れても続きから受ける。メニューから、これまでの会話（日ごと）、言葉でさがす、しのが覚えていること、今月の利用額が見られ、会話は 1 往復ずつ忘れてもらえる。つなぎ方と約束は [docs/connection.md](docs/connection.md)。
+
+次のものは Lynx Explorer には無く、自前の Android アプリ（`android/`）で開いたときだけボタンが出る：声で話す（聞き取りはスマホの中だけ、読み上げもスマホの声。音はスマホの外へ出ない）、返事を写す・読み上げる、テキストファイルの中身を入力欄に入れる、つないだ相手を覚えておく、戻る操作。iOS のアプリはまだ無い。
+
+技術の選び方は [docs/tech-stack.md](docs/tech-stack.md)。表示の確かめ方（lint・モックとの配置の比較・Maestro）は [docs/visual-testing.md](docs/visual-testing.md)。
 
 ## 技術
 
