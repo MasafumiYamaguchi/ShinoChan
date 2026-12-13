@@ -356,6 +356,7 @@ test('the PC started anew and cannot say yet: asked until it can', async () => {
   answer('turns', [202, { turnId: 't1' }]);
   answer('events', [404, { error: 'unknown_turn' }]);
   answer('history', [503, { error: 'starting' }], [502, '']);
+  answer('state', READY);
   says('ただいま');
   await settle();
   expect(useChat.getState().messages[0]).toMatchObject({ note: null });
@@ -368,6 +369,38 @@ test('the PC started anew and cannot say yet: asked until it can', async () => {
   await settle(5_000);
   expect(texts()).toEqual(['ただいま', 'はい。']);
   expect(useChat.getState().phase).toBe('idle');
+});
+
+test('the PC is there and cannot read its history: failed, not waiting for ever', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer('events', [404, { error: 'unknown_turn' }]);
+  for (let i = 0; i < 3; i++) {
+    answer('history', [500, { error: 'internal' }]);
+    answer('state', READY);
+  }
+  says('ただいま');
+  await settle(5_000);
+  await settle(5_000);
+  await settle(5_000);
+  expect(useChat.getState().messages[0]).toMatchObject({ note: 'failed' });
+  expect(useLink.getState().presence.state).toBe('ready');
+});
+
+test('words that did not get through stay when the rest is read again', async () => {
+  answer('turns', [400, { error: 'invalid' }]);
+  says('大事な長い文');
+  await settle();
+  answer('history', history(line('a', 'me', 'ただいま')));
+  await resume(true);
+  expect(texts().sort()).toEqual(['ただいま', '大事な長い文'].sort());
+});
+
+test('a history that only fails does not make her unreachable', async () => {
+  answer('history', [500, {}], [500, {}], [500, {}]);
+  void resume();
+  await settle(5_000);
+  await settle(5_000);
+  expect(useLink.getState().presence.state).toBe('ready');
 });
 
 test('the same words twice: one kept is not two', async () => {
@@ -390,7 +423,7 @@ test('the history did not answer: it is asked again', async () => {
   void resume();
   await settle();
   answer('history', history(line('a', 'me', 'ただいま')));
-  await settle(1_000);
+  await settle(5_000);
   expect(texts()).toEqual(['ただいま']);
 });
 
