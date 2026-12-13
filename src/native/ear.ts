@@ -23,22 +23,21 @@ export type EarError =
   | 'unsupported'
   | 'failed';
 
-// One round is from start() to its 'end'. `round` is what that start() gave back: an event
-// that was on its way when a new round began still has the old number.
-export type EarEvent = {
-  round: number;
-} & // The words so far: each one replaces the one before. A round can end without a 'final'
-// (an error, cancel(), the app was left): what the box shows is then the last 'partial',
-// and it is the page that keeps or drops it.
-(
+type Happening =
+  // The words so far: each one replaces the one before. A round can end without a 'final'
+  // (an error, cancel(), the app was left): what the box shows is then the last 'partial',
+  // and it is the page that keeps or drops it.
   | { type: 'partial'; text: string }
   | { type: 'final'; text: string }
   | { type: 'error'; code: EarError }
   // How loud, 0 to 1, at most 10 a second.
   | { type: 'level'; value: number }
   // The microphone is off again. Always the last one, whatever came before it.
-  | { type: 'end' }
-);
+  | { type: 'end' };
+
+// One round is from start() to its 'end'. `round` is what that start() gave back: an event
+// that was on its way when a new round began still has the old number.
+export type EarEvent = Happening & { round: number };
 
 type EarModule = {
   state(callback: (state: EarState) => void): void;

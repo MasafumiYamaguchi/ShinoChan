@@ -146,6 +146,11 @@ test('ear gives typed events, each with the number of its round', () => {
   ]);
 });
 
+test("keep takes the host's '' for nothing", async () => {
+  inHost({ ShinoKeep: { get: () => '' } });
+  expect(await keep.get('token')).toBeNull();
+});
+
 test('keep says when the host could not keep a value', async () => {
   inHost({ ShinoKeep: { set: () => false } });
   expect(await keep.set('token', 'x')).toBe(false);
