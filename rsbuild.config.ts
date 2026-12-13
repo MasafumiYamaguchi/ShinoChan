@@ -6,6 +6,7 @@ import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
 import { defineConfig } from '@rsbuild/core';
 import { pluginTypeCheck } from '@rsbuild/plugin-type-check';
 
+import { artDefine } from './scripts/art.mjs';
 import { DEV_PORT, devHost } from './scripts/dev-host.mjs';
 
 // The dev server's address (see scripts/dev-host.mjs: Tailscale first).
@@ -30,6 +31,7 @@ export default defineConfig(({ command }) => {
         main: './src/index.tsx',
       },
       define: {
+        ...artDefine(),
         __PROBE_URL__: JSON.stringify(
           probeOn ? `http://${HOST}:${PORT}${PROBE_PATH}` : '',
         ),

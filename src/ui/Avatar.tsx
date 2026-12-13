@@ -1,5 +1,6 @@
 import { probe } from '../dev/probe.js';
 import styles from './Avatar.module.css';
+import { SHINO_ICON, SHINO_ICON_SMALL } from './art.js';
 import { Icon } from './Icon.js';
 
 type Props = {
@@ -12,9 +13,9 @@ type Props = {
   probeName?: string;
 };
 
-// Placeholder: her initial on primary-soft. The icon art (shino-icon) goes here
-// once we decide how the art is kept outside this public repository.
+// Her face, or her initial on primary-soft where the art is missing (see art.ts).
 export function Avatar({ size = 40, mark, me, probeName }: Props) {
+  const face = me ? '' : size === 88 ? SHINO_ICON : SHINO_ICON_SMALL;
   return (
     <view
       {...probe(probeName)}
@@ -22,9 +23,13 @@ export function Avatar({ size = 40, mark, me, probeName }: Props) {
       accessibility-element
       accessibility-label={me ? 'あなた' : 'しの'}
     >
-      <text className={`${styles.initial} ${me ? styles.meInitial : ''}`}>
-        {me ?? 'し'}
-      </text>
+      {face ? (
+        <image src={face} mode="aspectFill" className={styles.face} />
+      ) : (
+        <text className={`${styles.initial} ${me ? styles.meInitial : ''}`}>
+          {me ?? 'し'}
+        </text>
+      )}
       {mark === 'asleep' ? (
         <view className={styles.moon}>
           <Icon name="moon" size="sm" color="accent" />

@@ -28,5 +28,5 @@
 - **声のモード**：公式のマイク・再生モジュールも WebSocket も無い。取得・再生・停止・送受信をまとめてネイティブモジュール（autolink の npm パッケージ）にし、JS は操作と状態だけ持つ案。
 - **会話の頭脳につなぐ方法**：文字は決めた（`fetch` の long polling と端末ごとのトークン。`docs/connection.md`）。トークンを端末に残す所は、ホストアプリと一緒に作る。
 - **Live2D**：Lynx に canvas / WebGL がまだ無い。Cubism SDK for Native を包むネイティブ要素が要る。それまでは静止画と CSS の動き。
-- **しのの絵**：このリポジトリは public なので、絵の扱いを決めるまでアバターは仮（頭文字）。
+- **しのの絵**：このリポジトリは public なので、絵は git に入れない（`src/assets/art/`、`scripts/art.mjs`）。`shino-icon.jpg`（352px）と `shino-icon-small.jpg`（132px）を置くと、ビルドのときに data URI でバンドルに入る。無ければ頭文字。立ち絵（`Portrait`）はまだ仮。
 - **safe area**：`env()` は Lynx で非推奨。ホストアプリから globalProps で受け取るまでは仮の余白。

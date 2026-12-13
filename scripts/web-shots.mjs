@@ -23,6 +23,7 @@ import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
 import { createRsbuild } from '@rsbuild/core';
 import { chromium } from 'playwright-core';
 
+import { artDefine } from './art.mjs';
 import { createDoor } from './fake-door.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -171,7 +172,10 @@ const rsbuild = await createRsbuild({
     source: {
       entry: { main: './src/index.tsx' },
       // Scenes are for dev builds: those have somewhere to report the layout to.
-      define: { __PROBE_URL__: JSON.stringify(`${origin}/__probe`) },
+      define: {
+        ...artDefine(),
+        __PROBE_URL__: JSON.stringify(`${origin}/__probe`),
+      },
     },
     output: { distPath: { root: DIST } },
     environments: { web: {} },

@@ -25,6 +25,12 @@
   font-size: 34px;
 }
 
+.face {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+
 .initial {
   font-family: "ShinoRounded-800", sans-serif;
   color: var(--primary);

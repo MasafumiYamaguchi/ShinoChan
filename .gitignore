@@ -29,6 +29,9 @@ coverage/
 # design system source (owner's artifact; kept local, not published)
 design/source/
 
+# her pictures (kept local, not published)
+src/assets/art/
+
 # layout probe output, screenshots and local tools
 .probe/
 .maestro-out/
