@@ -3,6 +3,7 @@ package dev.shinochan.app
 import android.content.Context
 import android.graphics.Typeface
 import com.lynx.tasm.behavior.LynxContext
+import com.lynx.tasm.behavior.shadow.text.TypefaceCache
 import com.lynx.tasm.fontface.FontFace
 import com.lynx.tasm.loader.LynxFontFaceLoader
 
@@ -10,6 +11,8 @@ import com.lynx.tasm.loader.LynxFontFaceLoader
 object Page {
     private const val ROOT = "lynx"
     const val BUNDLE = "main.lynx.bundle"
+    private const val FONTS = "static/font"
+    private val WEIGHTS = mapOf("400" to "Regular", "500" to "Medium", "700" to "Bold", "800" to "ExtraBold")
     private val FONT = Regex("""(?:webpack://)?/(static/font/[\w.-]+\.ttf)""")
 
     fun read(context: Context): ByteArray =
@@ -18,6 +21,21 @@ object Page {
     // Where a font of the page is in the assets. A build has no server to name in the fonts'
     // addresses, so they are "webpack:///static/font/x.ttf". null for anything else.
     fun fontAsset(src: String): String? = FONT.matchEntire(src)?.let { "$ROOT/${it.groupValues[1]}" }
+
+    // The file of one of the page's families (src/styles/fonts.css: "ShinoRounded-400").
+    fun fontFile(family: String, files: List<String>): String? =
+        WEIGHTS[family.removePrefix("ShinoRounded-")]?.let { weight -> files.find { "-$weight." in it } }
+
+    // Lynx loads a page's fonts in the background. Its texts are drawn again when one arrives;
+    // its text boxes are not, and kept the phone's font after most starts. With this it has
+    // the packed ones the moment it asks.
+    fun fontsAtOnce(context: Context) {
+        val assets = context.assets
+        val files = assets.list("$ROOT/$FONTS").orEmpty().toList()
+        TypefaceCache.addLazyProvider { family, _ ->
+            fontFile(family, files)?.let { Typeface.createFromAsset(assets, "$ROOT/$FONTS/$it") }
+        }
+    }
 
     class Fonts : LynxFontFaceLoader.Loader() {
         override fun onLoadFontFace(context: LynxContext, type: FontFace.TYPE, src: String): Typeface? {

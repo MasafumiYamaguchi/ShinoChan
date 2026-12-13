@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RulesTest {
+    @Test fun `a family of the page has its packed file, and no other has one`() {
+        val files = listOf("MPLUSRounded1c-Bold.subset.1a.ttf", "MPLUSRounded1c-ExtraBold.subset.2b.ttf")
+        assertEquals(files[0], Page.fontFile("ShinoRounded-700", files))
+        assertEquals(files[1], Page.fontFile("ShinoRounded-800", files))
+        assertNull(Page.fontFile("ShinoRounded-400", files))
+        assertNull(Page.fontFile("sans-serif", files))
+    }
+
     @Test
     fun `a picked file is text by its type or its ending`() {
         assertTrue(TextPicker.isText("memo", "text/plain"))

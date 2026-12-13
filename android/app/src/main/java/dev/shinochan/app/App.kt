@@ -15,6 +15,7 @@ class App : Application() {
         LynxServiceCenter.inst().registerService(HttpService)
         Dev.beforeEngine()
         LynxEnv.inst().init(this, null, null, null)
+        Page.fontsAtOnce(this)
         Dev.afterEngine()
     }
 }
