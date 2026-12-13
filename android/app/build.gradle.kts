@@ -31,6 +31,10 @@ android {
 
     buildTypes {
         debug {
+            // An app of its own beside the release: it can be pointed at any page, so it must
+            // not have the release's kept link, or the key to it.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             // Where a debug build loads the page from when the intent does not say: empty
             // is the packed bundle. -Pshinochan.devUrl=http://...:3100/main.lynx.bundle
             val devUrl = providers.gradleProperty("shinochan.devUrl").getOrElse("")
