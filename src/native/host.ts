@@ -91,6 +91,11 @@ export function onBack(handler: () => boolean): () => void {
   };
 }
 
+// Whether the app is on the screen, each time that changes. It is when the page starts.
+export function onShown(listener: (shown: boolean) => void): () => void {
+  return listen('shinoShown', (shown) => listener(shown === true));
+}
+
 // The clock and the battery are drawn over the page: 'dark' makes them light. Only needed
 // when the app's theme is not the phone's.
 export function setBars(theme: 'light' | 'dark') {

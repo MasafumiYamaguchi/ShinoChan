@@ -2,7 +2,7 @@ import { afterEach, expect, rs, test } from '@rstest/core';
 
 import { clip } from '../native/clip';
 import { type EarEvent, ear } from '../native/ear';
-import { hostProps, onBack, onHostProps } from '../native/host';
+import { hostProps, onBack, onHostProps, onShown } from '../native/host';
 import { keep } from '../native/keep';
 import { type MouthEvent, mouth } from '../native/mouth';
 import { pick } from '../native/pick';
@@ -104,6 +104,17 @@ test('back: the last handler is asked first, and the host gets one answer', () =
   expect(host.listenBack.mock.calls).toEqual([[true], [false]]);
   emit('shinoBack', 3);
   expect(host.answerBack).toHaveBeenCalledTimes(2);
+});
+
+test('the page hears when the app leaves the screen and comes back', () => {
+  inHost({});
+  const seen: boolean[] = [];
+  const off = onShown((shown) => seen.push(shown));
+  emit('shinoShown', false);
+  emit('shinoShown', true);
+  off();
+  emit('shinoShown', false);
+  expect(seen).toEqual([false, true]);
 });
 
 test('mouth gives typed events until it is turned off', () => {
