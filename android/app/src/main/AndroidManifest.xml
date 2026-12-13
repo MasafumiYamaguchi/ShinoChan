@@ -15,13 +15,6 @@
     <!-- RECORD_AUDIO would ask for a microphone in the store's eyes; the app works without. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- To see the phone's speech engine (reading aloud). -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
-
     <!-- The token must not leave the phone: no backup, and no copy to a new phone. -->
     <application
         android:name=".App"

@@ -32,12 +32,11 @@ class RulesTest {
     }
 
     @Test
-    fun `only a Japanese voice that is on the phone reads aloud`() {
-        assertTrue(Mouth.usable("ja", false, emptySet()))
-        assertTrue(Mouth.usable("jpn", false, setOf("x")))
-        assertFalse(Mouth.usable("ja", true, emptySet()))
-        assertFalse(Mouth.usable("ja", false, setOf("notInstalled")))
-        assertFalse(Mouth.usable("en", false, emptySet()))
+    fun `a picture is made small enough, never bigger, and keeps its shape`() {
+        assertEquals(1280 to 960, ImagePicker.within(4032, 3024, 1280))
+        assertEquals(960 to 1280, ImagePicker.within(3024, 4032, 1280))
+        assertEquals(640 to 480, ImagePicker.within(640, 480, 1280))
+        assertEquals(1280 to 1, ImagePicker.within(20_000, 5, 1280))
     }
 
     @Test

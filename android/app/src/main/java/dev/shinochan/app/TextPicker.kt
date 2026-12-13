@@ -1,5 +1,6 @@
 package dev.shinochan.app
 
+import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -11,6 +12,10 @@ import java.nio.charset.CharacterCodingException
 
 // What came of one choice: a text, why not, or neither (nothing was chosen).
 data class Picked(val name: String? = null, val text: String? = null, val refusal: String? = null)
+
+fun ContentResolver.nameOf(uri: Uri): String? =
+    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { if (it.moveToFirst()) it.getString(0) else null }
 
 // One text file through the system's picker: the app gets that file and can see no other,
 // so it needs no storage permission.
@@ -44,9 +49,7 @@ class TextPicker(private val activity: ComponentActivity) {
 
     private fun read(uri: Uri): Picked {
         val resolver = activity.contentResolver
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            ?: "file"
+        val name = resolver.nameOf(uri) ?: "file"
         if (!isText(name, resolver.getType(uri))) return Picked(refusal = "not-text")
         val bytes = resolver.openInputStream(uri)?.use(::readSome) ?: return Picked(refusal = "unreadable")
         return decode(name, bytes)

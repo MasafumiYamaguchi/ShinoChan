@@ -19,7 +19,6 @@ import com.lynx.xelement.XElementBehaviors
 class MainActivity : ComponentActivity() {
     private lateinit var view: LynxView
     private lateinit var ear: Ear
-    private lateinit var mouth: Mouth
     private var props: HostProps? = null
 
     // The page's own theme, once it said so (ShinoHost.setBars).
@@ -31,10 +30,9 @@ class MainActivity : ComponentActivity() {
 
         val back = Back(ask = { id -> send("shinoBack", id) }, leave = { moveTaskToBack(true) })
         onBackPressedDispatcher.addCallback(this) { back.pressed() }
-        // These two get answers from another screen, and must say so before onStart.
+        // These get answers from another screen, and must say so before onStart.
         ear = Ear(this) { type, value -> if (value == null) send("shinoEar", type) else send("shinoEar", type, value) }
-        val picker = TextPicker(this)
-        mouth = Mouth(this) { type, id -> send("shinoMouth", type, id) }
+        val pickers = PickModule.Pickers(TextPicker(this), ImagePicker(this))
 
         val devUrl = Dev.url(intent)
         view = LynxViewBuilder().apply {
@@ -44,10 +42,11 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoKeep", KeepModule::class.java, Keep(applicationContext))
             registerModule("ShinoClip", ClipModule::class.java)
             registerModule("ShinoEar", EarModule::class.java, ear)
-            registerModule("ShinoMouth", MouthModule::class.java, mouth)
-            registerModule("ShinoPick", PickModule::class.java, picker)
+            registerModule("ShinoPick", PickModule::class.java, pickers)
             if (devUrl != null) Dev.load(this)
         }.build(this)
+        // With a real keyboard attached Android would grey the whole page as "focused".
+        view.defaultFocusHighlightEnabled = false
         Dev.watch(view)
         setContentView(
             FrameLayout(this).apply {
@@ -126,7 +125,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        mouth.close()
         view.destroy()
         super.onDestroy()
     }

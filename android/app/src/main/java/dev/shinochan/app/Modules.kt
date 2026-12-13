@@ -3,9 +3,11 @@ package dev.shinochan.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Base64
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
+import com.lynx.react.bridge.JavaOnlyMap
 
 // What JS calls (NativeModules.<name>, wrapped by src/native/*.ts). Lynx makes these itself,
 // from the class and the object given in MainActivity, and calls them on the JS thread: they
@@ -80,24 +82,26 @@ class EarModule(context: Context, param: Any?) : LynxModule(context, param) {
     override fun destroy() = ear.cancel()
 }
 
-class MouthModule(context: Context, param: Any?) : LynxModule(context, param) {
-    private val mouth = param as Mouth
-
-    @LynxMethod
-    fun state(done: Callback) = mouth.state { done.invoke(it) }
-
-    @LynxMethod
-    fun speak(id: String, text: String) = mouth.speak(id, text)
-
-    @LynxMethod
-    fun stop() = mouth.stop()
-
-    override fun destroy() = mouth.stop()
-}
-
 class PickModule(context: Context, param: Any?) : LynxModule(context, param) {
-    private val picker = param as TextPicker
+    class Pickers(val text: TextPicker, val image: ImagePicker)
+
+    private val pickers = param as Pickers
 
     @LynxMethod
-    fun pickText(done: Callback) = picker.pick { done.invoke(it.name, it.text, it.refusal) }
+    fun pickText(done: Callback) = pickers.text.pick { done.invoke(it.name, it.text, it.refusal) }
+
+    @LynxMethod
+    fun pickImage(done: Callback) = pickers.image.pick { (image, refusal) ->
+        done.invoke(
+            image?.run {
+                JavaOnlyMap().apply {
+                    putString("name", name)
+                    putInt("width", width)
+                    putInt("height", height)
+                    putString("base64", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                }
+            },
+            refusal,
+        )
+    }
 }

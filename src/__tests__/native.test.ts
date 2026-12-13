@@ -46,6 +46,7 @@ test('outside our host nothing is available, and nothing throws', async () => {
   mouth.speak('1', 'x');
   mouth.stop();
   expect(await pick.pickText()).toBeNull();
+  expect(await pick.pickImage()).toBeNull();
   onBack(() => true)();
 });
 
@@ -160,4 +161,28 @@ test('a change of the host props is passed on', () => {
   off();
   emit('onGlobalPropsChanged', lynx.__globalProps);
   expect(seen).toEqual(['light']);
+});
+
+test('a picked picture, a refused one, and none', async () => {
+  const image = { name: 'cat.heic', width: 1280, height: 960, base64: '/9j/' };
+  const answers = [
+    [image, null],
+    [null, 'unreadable'],
+    [null, null],
+  ];
+  inHost({
+    ShinoPick: {
+      pickImage: (done: (...a: unknown[]) => void) =>
+        done(...(answers.shift() ?? [])),
+    },
+  });
+  const refused = rs.fn();
+  expect(await pick.pickImage(refused)).toEqual({
+    ...image,
+    mime: 'image/jpeg',
+  });
+  expect(await pick.pickImage(refused)).toBeNull();
+  expect(refused.mock.calls).toEqual([['unreadable']]);
+  expect(await pick.pickImage(refused)).toBeNull();
+  expect(refused).toHaveBeenCalledTimes(1);
 });
