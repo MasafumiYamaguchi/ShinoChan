@@ -8,7 +8,6 @@ import { useEffect } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
-import { ear } from '../native/ear.js';
 import { loadDays, useBook } from '../state/book.js';
 import { useInsets } from '../state/insets.js';
 import { useLink } from '../state/link.js';
@@ -93,13 +92,6 @@ export function Drawer() {
                 />
                 <text className={`${styles.rowText} ${styles.bold}`}>しの</text>
               </view>
-              {linked && ear.available ? (
-                <NavRow
-                  icon="wave"
-                  label="声で話す"
-                  onTap={() => go('/voice')}
-                />
-              ) : null}
               {linked ? (
                 <NavRow
                   icon="bookmark"

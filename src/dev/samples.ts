@@ -3,6 +3,7 @@ import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
 import { dayOf } from '../state/words.js';
+import cup from './cup.json';
 
 // The states of the conversation as still pictures, with no PC behind them: for the
 // layout comparison, the screenshots and the tests. Names are the part after "chat+" or
@@ -13,6 +14,7 @@ const me = (n: number, text: string, more: Partial<Mine> = {}): Message => ({
   id: `me${n}`,
   role: 'me',
   text,
+  photo: null,
   at: AT,
   turnId: `t${n}`,
   read: true,
@@ -156,6 +158,20 @@ export const SAMPLES: Record<string, () => void> = {
       { id: 'gone', role: 'gone', at: AT },
       her(1, '忘れました。'),
     ]),
+  // A picture that was shown, and another that waits by the message box.
+  'chat+photo': () => {
+    const photo = { data: cup.base64, width: cup.width, height: cup.height };
+    useChat.setState({
+      messages: [
+        me(0, 'これ、買っちゃった', { photo }),
+        her(0, '白いマグカップですね。朝のコーヒーが楽しみになります。'),
+        me(1, 'でしょ', { photo: { data: null, width: 0, height: 0 } }),
+      ],
+      draft: 'もう一つ',
+      draftRev: 1,
+      photo,
+    });
+  },
   'chat+busy': () => {
     chat(SAMPLE_CHAT, {
       draft: '手袋忘れた…。でも帰りに肉まん買った',

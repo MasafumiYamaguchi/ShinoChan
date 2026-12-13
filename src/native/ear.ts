@@ -27,10 +27,7 @@ export type EarError =
 // that was on its way when a new round began still has the old number.
 export type EarEvent = {
   round: number;
-} & // The words so far: each one replaces the one before. A round can end without a 'final'
-// (an error, cancel(), the app was left): what the box shows is then the last 'partial',
-// and it is the page that keeps or drops it.
-(
+} & ( // and it is the page that keeps or drops it. // (an error, cancel(), the app was left): what the box shows is then the last 'partial', // The words so far: each one replaces the one before. A round can end without a 'final'
   | { type: 'partial'; text: string }
   | { type: 'final'; text: string }
   | { type: 'error'; code: EarError }

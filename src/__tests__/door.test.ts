@@ -86,13 +86,20 @@ test('pairing', async () => {
 
 test('how she is', async () => {
   for (const state of fixture.states) {
-    const { activeTurnId: _, ...want } = state as {
+    const { activeTurnId, pictures, ...presence } = state as {
       state: string;
       activeTurnId?: string;
+      pictures?: boolean;
     };
-    expect(await door(200, state).state()).toEqual(want);
+    expect(await door(200, state).state()).toEqual({
+      presence,
+      pictures: pictures === true,
+      activeTurnId: activeTurnId ?? null,
+    });
   }
   expect(await door(401, { error: 'unauthorized' }).state()).toBe('removed');
+  // Something in between wants a sign-in: the link is still good.
+  expect(await door(401, '<html>').state()).toBe('lost');
   expect(await door(502, '').state()).toBe('lost');
   expect(await door(200, { state: 'dancing' }).state()).toBe('lost');
 });
@@ -113,6 +120,24 @@ test('sending a text', async () => {
     expect(await door(status, { error }).post('c-000001', 'x')).toBe(error);
   expect(await door(200, response).post('c-000001', 'x')).toEqual(response);
   expect(await door(413, {}).post('c-000001', 'x')).toBe('invalid');
+  const shown = fixture.turnWithPicture;
+  const photo = answering(202, shown.response);
+  const { clientTurnId, text, picture } = shown.request;
+  expect(
+    await openDoor(photo.fetch, BASE, 'token').post(
+      clientTurnId,
+      text,
+      picture,
+    ),
+  ).toEqual(shown.response);
+  expect(photo.asked[0]?.body).toEqual(shown.request);
+  expect(
+    await door(shown.notOffered, { error: 'no_pictures' }).post(
+      'c-000001',
+      '',
+      picture,
+    ),
+  ).toBe('no-pictures');
   expect(await door(499, '').post('c-000001', 'x')).toBe('lost');
   // 503 from something in between is not "she is getting ready".
   expect(await door(503, '<html>').post('c-000001', 'x')).toBe('lost');
@@ -179,22 +204,26 @@ test("the book's routes", async () => {
   );
   const forget = answering(200, book.forget.response);
   expect(
-    await openDoor(forget.fetch, BASE, 'token').forget(
-      book.forget.request.line,
-    ),
-  ).toEqual({
-    lines: book.forget.response.lines,
-    memories: book.forget.response.memories,
-  });
+    await openDoor(forget.fetch, BASE, 'token').forget(book.forget.request),
+  ).toEqual(book.forget.response);
   expect(forget.asked[0]?.body).toEqual(book.forget.request);
+  const one = answering(200, book.forgetMemory.response);
+  expect(
+    await openDoor(one.fetch, BASE, 'token').forget(book.forgetMemory.request),
+  ).toEqual(book.forgetMemory.response);
+  expect(one.asked[0]?.body).toEqual(book.forgetMemory.request);
   expect(await door(200, book.usage).usage()).toEqual(book.usage);
 
   expect(await door(404, { error: 'no_memory' }).days()).toBe('none');
   expect(await door(404, { error: 'no_route' }).days()).toBe('none');
   expect(await door(404, 'tunnel').days()).toBe('lost');
   expect(await door(503, { error: 'starting' }).days()).toBe('starting');
-  expect(await door(401, {}).usage()).toBe('removed');
-  expect(await door(404, { error: 'unknown' }).forget('x')).toBe('unknown');
-  expect(await door(409, { error: 'busy' }).forget('x')).toBe('busy');
-  expect(await door(423, { error: 'sleeping' }).forget('x')).toBe('sleeping');
+  expect(await door(401, { error: 'unauthorized' }).usage()).toBe('removed');
+  expect(await door(404, { error: 'unknown' }).forget({ line: 'x' })).toBe(
+    'unknown',
+  );
+  expect(await door(409, { error: 'busy' }).forget({ line: 'x' })).toBe('busy');
+  expect(await door(423, { error: 'sleeping' }).forget({ line: 'x' })).toBe(
+    'sleeping',
+  );
 });

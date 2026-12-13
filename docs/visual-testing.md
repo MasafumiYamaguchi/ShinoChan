@@ -29,7 +29,7 @@
 - `npm run dev` を起動してから:
   - `npm run e2e:tour`: 場面ごとに Lynx Explorer で開発用ビルドを開き直してスクショを撮る。スクショは `.maestro-out/shots/`。回っている間に 2. の計測も済む。
     - 開き方: `lynx://open?url=<bundle の URL>&scene=<場面>`。開発用ビルドは URL の `scene`（Explorer が `lynx.__globalProps` に渡す）を読んで、その画面とシートを開く（`src/dev/startScene.ts`。会話の各場合は `src/dev/samples.ts` の止まった見本）。`&dark=1` でダーク。Lynx のアクセシビリティのラベルは Maestro から見えないので、ボタンを押して回らない。
-    - 待ちは固定（初回 9 秒、以後 5 秒）。音声の画面は動き続けるので、スクショの比較は揺れやすい。
+    - 待ちは固定（初回 9 秒、以後 5 秒）。動いている絵（考え中の点など）がある画面は、スクショの比較が揺れやすい。
   - `npm run e2e:baseline`: そのスクショを、正しいと認めた見た目として `.maestro/baseline/` に置く（デザインに合わせ込んでから）。状態バー（通知・時刻）が写るので、git に入れない（`.gitignore`）。
   - `npm run e2e:visual`: もう一度回って、基準と比べる。崩れたら落ちて差分の画像が出る。
 

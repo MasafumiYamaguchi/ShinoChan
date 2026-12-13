@@ -1,6 +1,6 @@
 # 会話の頭脳につなぐ方法
 
-2026-12-13 に決めた。まずは文字だけ。声は別に考える。
+2026-12-13 に決めた。文字で話す。2026-12-14 に、アプリでは声を出さないと決めた。マイクは、入力欄に文字を入れるためだけに使う。
 
 - アプリは HTTP と JSON で話す。つなぐ先は PC の中だけで待つサーバーで、外からは Tailscale Serve（HTTPS、自分の tailnet の中だけ）を通す。
 - 返事は **long polling** で受ける。届く単位は文ごとなので、SSE にしても速くならない。1 文字ずつ出る見た目はアプリが作る。
@@ -14,12 +14,14 @@
 | 道 | 中身 | 返り |
 |---|---|---|
 | `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403 `wrong`（数字が違う）／429（数字が出ていない・期限切れ・5 回まちがえた）／409 `full`（8 台つないでいる） |
-| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?}` |
-| `POST /v1/turns` | `{clientTurnId, text}`（2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／423 `sleeping`／503 `starting` |
+| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?}`。`pictures: true` のときだけ写真を受ける |
+| `POST /v1/turns` | `{clientTurnId, text, picture?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
 | `GET /v1/turns/:id/events?after=n` | n より後の事象。無ければ 8 秒まで待つ | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
 
 形が違うときは 400。`clientTurnId` は英数字と `_` `-` で 8〜64 文字、`deviceName` は 1〜40 文字。
+
+`picture` は JPEG を base64 にしたもの（`data:` の頭は付けない、900,000 文字まで）で、1 つの文に 1 枚。写真だけなら `text` は空でよい。
 
 事象は `{n, type, ...}`。`type` は次のどれか。
 
@@ -41,7 +43,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 | `GET /v1/days` | — | `{days: [{day, lines, first}]}`。新しい順。`first` はその日の最初の言葉 |
 | `POST /v1/search` | `{text}`（100 文字まで） | `{lines}`。50 件まで |
 | `GET /v1/memories` | — | `{memories: [{id, text, at}]}`。夜に整理した「覚えていること」 |
-| `POST /v1/forget` | `{line: id}` | 200 `{done, lines, memories}`／404 `unknown`／409 `busy`／423 `sleeping`。やりとり（自分の言葉と返事）ごとに消え、元に戻せない |
+| `POST /v1/forget` | `{line: id}` か `{memory: id}` | 200 `{done, lines, memories}`／404 `unknown`／409 `busy`／423 `sleeping`。`line` はやりとり（自分の言葉と返事）ごと、`memory` は覚えていること 1 件だけ（会話は残る）。元に戻せない。`done: false` は、消したが確かめ終わっていない |
 | `GET /v1/usage` | — | `{month, app: {used, limit}, credit: {used, limit}}`。円と米ドル。読めないものは `null` |
 
 ### 約束
@@ -52,6 +54,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - Lynx は、つながらない・切れた・時間切れのとき、例外ではなく **`status` 499** を返す。間の Serve は、サーバーが居ないとき 502 を返す。どちらも「電波が切れた」と同じに扱う。
 - 電波が切れても、ターンは続いている。`after` に最後の番号を付けて聞き直す。
 - 送れたか分からないときは、**同じ `clientTurnId`** で送り直す。
+- アプリが裏に回った間の返事は、表に戻ったときに続きから受ける。もう無い（410）ときは、履歴を読んで確かめる。
 - 止めるのは「できれば」。`done` が来るまで受け続ける。
 
 ## アプリの作り
@@ -60,7 +63,8 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/state/link.ts`: つないでいるか、しのが今どうしているか。`/v1/state` を 15 秒おき（話し中は 3 秒、届かない・眠っている・支度中は 5 秒）に聞く。返事を受けている間は聞かない。1 回の失敗では「届きません」にせず、2 回続いたらそうする。
 - `src/state/chat.ts`: 送る・受ける・止める・送り直す。断られた文（409・423・503）は入力欄に戻す。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
-- `src/state/voice.ts`: 声で話す。スマホの中の聞き取りで文字にし、文字の会話と同じ道で送り、返事はスマホの中の声で読む。**音は外へ出ない。** 話している間はマイクを切るので、自分の声を聞き取らない。
+- `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
+- 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
 - つながったとき、12 時間以内の会話を画面に戻す。
 - トークンは、自前の Android アプリ（`android/`）では端末の鍵の保管庫に置き、次に開いたときもつながる。Lynx Explorer ではメモリーにだけ持つので、閉じたらまた数字を打つ。
 - 場所は `https` だけ。`http` は `127.0.0.1` と `localhost` だけ許す（手元の試し用）。

@@ -52,7 +52,10 @@ try {
   token = 'x'.repeat(43);
   assert.equal((await call('GET', '/v1/state')).status, 401);
   token = pair.body.token;
-  assert.deepEqual((await call('GET', '/v1/state')).body, { state: 'ready' });
+  assert.deepEqual((await call('GET', '/v1/state')).body, {
+    state: 'ready',
+    pictures: true,
+  });
 
   const sent = { clientTurnId: 'check-0001', text: 'ただいま' };
   const first = await call('POST', '/v1/turns', sent);
@@ -110,6 +113,18 @@ try {
     type: 'forgotten',
     turnId: silent.id,
   });
+  const shown = await call('POST', '/v1/turns', {
+    clientTurnId: 'check-photo',
+    text: '',
+    picture: '/9j/AAAA',
+  });
+  assert.equal(shown.status, 202);
+  await follow(shown.body.turnId);
+  const kept = (await call('GET', '/v1/history?limit=2')).body.lines[1];
+  assert.equal(kept.text, '（写真を1枚見せた）');
+  assert.notEqual(kept.turn, shown.body.turnId);
+  const notOne = { clientTurnId: 'check-photo2', text: '', picture: 'GIF8' };
+  assert.equal((await call('POST', '/v1/turns', notOne)).status, 400);
   assert.equal((await say(3, 'fail')).events.at(-1).reason, 'failed');
   await say(4, 'sleep 1');
   const asleep = await call('GET', '/v1/state');
@@ -132,6 +147,19 @@ try {
   assert.equal(days.length, 3);
   const old = (await call('GET', `/v1/history?day=${days[1].day}`)).body;
   assert.equal(old.lines.length, days[1].lines);
+  const facts = (await call('GET', '/v1/memories')).body.memories;
+  const oneFact = { memory: facts[0].id };
+  assert.deepEqual((await call('POST', '/v1/forget', oneFact)).body, {
+    done: true,
+    lines: [],
+    memories: 1,
+  });
+  assert.equal((await call('POST', '/v1/forget', oneFact)).status, 404);
+  const left = (await call('GET', '/v1/memories')).body.memories;
+  assert.deepEqual(
+    left.map((m) => m.id),
+    facts.slice(1).map((m) => m.id),
+  );
   const found = await call('POST', '/v1/search', { text: 'カレー' });
   assert.equal(found.body.lines.length, 3);
   const gone = await call('POST', '/v1/forget', {

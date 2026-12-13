@@ -13,11 +13,6 @@
   height: 100%;
 }
 
-.tall {
-  height: 372px;
-  border-radius: var(--radius-xl);
-}
-
 .initial {
   font-family: "ShinoRounded-800", sans-serif;
   font-size: 72px;

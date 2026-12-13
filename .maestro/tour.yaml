@@ -16,7 +16,6 @@ name: ShinoChan tour
 - runFlow: { file: shot.yaml, env: { NAME: removed } }
 - runFlow: { file: shot.yaml, env: { NAME: chat+drawer } }
 - runFlow: { file: shot.yaml, env: { NAME: chat+sheet } }
-- runFlow: { file: shot.yaml, env: { NAME: voice } }
 - runFlow: { file: shot.yaml, env: { NAME: companion } }
 - runFlow: { file: shot.yaml, env: { NAME: settings } }
 - runFlow: { file: shot.yaml, env: { NAME: settings+picker-theme } }

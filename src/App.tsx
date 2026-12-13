@@ -14,7 +14,6 @@ import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
 import { Settings } from './screens/Settings.js';
 import { Talk } from './screens/Talk.js';
-import { Voice } from './screens/Voice.js';
 import { useLink } from './state/link.js';
 import { useTheme } from './theme/store.js';
 import { Screen } from './ui/Screen.js';
@@ -28,7 +27,6 @@ export function App() {
         <Route path="/" element={<First />} />
         <Route path="/connect" element={<Connect again />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/voice" element={<Voice />} />
         <Route path="/companion" element={<Companion />} />
         <Route path="/search" element={<Search />} />
         <Route path="/history/:day" element={<DayScreen />} />

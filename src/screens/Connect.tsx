@@ -173,15 +173,21 @@ export function Connect({ again = false }: { again?: boolean }) {
   );
 }
 
+const UNKEPT =
+  'このスマホに接続を覚えておけませんでした。\nアプリを閉じると、もう一度数字が要ります。';
+
 // Right after it worked.
 export function Welcome() {
   const close = useLink((s) => s.closeWelcome);
+  const unkept = useLink((s) => s.unkept);
   return (
     <Screen bottom={34}>
       <view className={styles.welcome}>
         <Avatar size={88} mark="here" />
         <text className={`t-display ${styles.title}`}>つながりました</text>
-        <text className={styles.lead}>さあ、始めましょう</text>
+        <text className={styles.lead}>
+          {unkept ? UNKEPT : 'さあ、始めましょう'}
+        </text>
       </view>
       <view className={styles.foot}>
         <Button label="話しはじめる" onTap={close} />

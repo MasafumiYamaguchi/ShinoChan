@@ -5,6 +5,15 @@ export type Presence =
   | { state: 'ready' | 'busy' | 'starting' }
   | { state: 'sleeping'; until?: string };
 
+// How she is, and what comes with it.
+export type StateAnswer = {
+  presence: Presence;
+  // She can be shown a picture.
+  pictures: boolean;
+  // A phone's turn is going on: its events can be read.
+  activeTurnId: string | null;
+};
+
 export type TurnEvent =
   | { n: number; type: 'thinking' | 'silent' }
   | { n: number; type: 'text'; text: string }
@@ -28,6 +37,8 @@ export type PostAnswer =
   | 'sleeping'
   | 'starting'
   | 'invalid'
+  // She takes no pictures (the PC has no key for it).
+  | 'no-pictures'
   | Broken;
 export type EventsAnswer =
   | { events: TurnEvent[]; next: number; done: boolean }
@@ -54,7 +65,10 @@ export type Cost = { used: number; limit: number };
 export type Usage = { month: string; app: Cost | null; credit: Cost | null };
 // 'none': her memory is off, or the PC's app is older than these routes.
 export type NoBook = 'none' | 'starting' | Broken;
-export type Forgotten = { lines: string[]; memories: number };
+// What to forget: a line (and the exchange it is in), or one of the things she keeps.
+export type ToForget = { line: string } | { memory: string };
+// done false: it is gone, but the PC has not finished checking that nothing of it is left.
+export type Forgotten = { done: boolean; lines: string[]; memories: number };
 export type NoForget = 'busy' | 'sleeping' | 'unknown' | NoBook;
 
 type Init = {
@@ -73,6 +87,8 @@ const LOST: Raw = { status: 499, body: {} };
 // The server holds a request for up to 8 s, and Lynx on Android drops it at 10. This is
 // for hosts that never give up by themselves.
 const GIVE_UP_MS = 12_000;
+// A picture takes its time on a weak signal.
+const PICTURE_GIVE_UP_MS = 60_000;
 
 async function call(
   fetch: Fetch,
@@ -80,10 +96,11 @@ async function call(
   token: string | null,
   body?: unknown,
   method: 'GET' | 'POST' = 'POST',
+  giveUpMs = GIVE_UP_MS,
 ): Promise<Raw> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Raw>((resolve) => {
-    timer = setTimeout(() => resolve(LOST), GIVE_UP_MS);
+    timer = setTimeout(() => resolve(LOST), giveUpMs);
   });
   const answer = (async (): Promise<Raw> => {
     try {
@@ -212,9 +229,12 @@ const readCost = (v: unknown): Cost | null => {
     : null;
 };
 
+// The PC's own words that it does not know the token. A 401 of something in between is not.
+const removed = (r: Raw) => r.status === 401 && r.body.error === 'unauthorized';
+
 // Why a book route gave nothing.
 function noBook(r: Raw): NoBook {
-  if (r.status === 401) return 'removed';
+  if (removed(r)) return 'removed';
   if (r.status === 404 && typeof r.body.error === 'string') return 'none';
   if (r.status === 503 && r.body.error === 'starting') return 'starting';
   return 'lost';
@@ -227,34 +247,52 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
   const get = (path: string) =>
     call(fetch, `${base}${path}`, token, undefined, 'GET');
   return {
-    async state(): Promise<Presence | Broken> {
-      const r = await call(fetch, `${base}/v1/state`, token, undefined, 'GET');
-      if (r.status === 401) return 'removed';
+    async state(): Promise<StateAnswer | Broken> {
+      const r = await get('/v1/state');
+      const answer = (presence: Presence): StateAnswer => ({
+        presence,
+        pictures: r.body.pictures === true,
+        activeTurnId:
+          typeof r.body.activeTurnId === 'string' ? r.body.activeTurnId : null,
+      });
+      if (removed(r)) return 'removed';
       if (r.status === 503 && r.body.error === 'starting')
-        return { state: 'starting' };
+        return answer({ state: 'starting' });
       if (r.status !== 200 || !PRESENCE.has(String(r.body.state)))
         return 'lost';
       const state = r.body.state as Presence['state'];
-      if (state !== 'sleeping') return { state };
-      return typeof r.body.until === 'string'
-        ? { state, until: r.body.until }
-        : { state };
+      return answer(
+        state === 'sleeping' && typeof r.body.until === 'string'
+          ? { state, until: r.body.until }
+          : { state },
+      );
     },
 
-    async post(clientTurnId: string, text: string): Promise<PostAnswer> {
-      const r = await call(fetch, `${base}/v1/turns`, token, {
-        clientTurnId,
-        text,
-      });
+    // picture: a JPEG in base64. With one, there may be no text.
+    async post(
+      clientTurnId: string,
+      text: string,
+      picture?: string,
+    ): Promise<PostAnswer> {
+      const r = await call(
+        fetch,
+        `${base}/v1/turns`,
+        token,
+        { clientTurnId, text, ...(picture ? { picture } : {}) },
+        'POST',
+        picture ? PICTURE_GIVE_UP_MS : GIVE_UP_MS,
+      );
       if (
         (r.status === 200 || r.status === 202) &&
         typeof r.body.turnId === 'string'
       )
         return { turnId: r.body.turnId };
-      if (r.status === 401) return 'removed';
+      if (removed(r)) return 'removed';
       if (r.status === 409) return 'busy';
       if (r.status === 423) return 'sleeping';
       if (r.status === 503 && r.body.error === 'starting') return 'starting';
+      if (r.status === 415 && r.body.error === 'no_pictures')
+        return 'no-pictures';
       if (r.status === 400 || r.status === 413) return 'invalid';
       return 'lost';
     },
@@ -267,7 +305,7 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
         undefined,
         'GET',
       );
-      if (r.status === 401) return 'removed';
+      if (removed(r)) return 'removed';
       // A tunnel's own 404 has no error of ours: her side is not there, the turn may be.
       if (
         (r.status === 404 && typeof r.body.error === 'string') ||
@@ -329,11 +367,11 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
       return r.status === 200 ? listOf(r.body.memories, readMemory) : noBook(r);
     },
 
-    // Takes the whole exchange the line belongs to.
-    async forget(line: string): Promise<Forgotten | NoForget> {
-      const r = await call(fetch, `${base}/v1/forget`, token, { line });
-      if (r.status === 200 && r.body.done === true)
+    async forget(what: ToForget): Promise<Forgotten | NoForget> {
+      const r = await call(fetch, `${base}/v1/forget`, token, what);
+      if (r.status === 200 && typeof r.body.done === 'boolean')
         return {
+          done: r.body.done,
           lines: (Array.isArray(r.body.lines) ? r.body.lines : []).filter(
             (id): id is string => typeof id === 'string',
           ),

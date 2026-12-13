@@ -8,12 +8,12 @@
 // 5 minutes; with --trial it stays good until the server stops.
 //
 //   POST /v1/pair                {code, deviceName}      -> {token, deviceId}
-//   GET  /v1/state                                       -> {state, activeTurnId?}
-//   POST /v1/turns               {clientTurnId, text}    -> 202 {turnId} (200: seen before)
+//   GET  /v1/state                                       -> {state, activeTurnId?, pictures}
+//   POST /v1/turns               {clientTurnId, text, picture?} -> 202 {turnId} (200: seen before)
 //   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
 //   GET  /v1/history?limit&before&day, GET /v1/days, POST /v1/search {text},
-//   GET  /v1/memories, POST /v1/forget {line}, GET /v1/usage: what was said here, after
+//   GET  /v1/memories, POST /v1/forget {line} or {memory}, GET /v1/usage: what was said here, after
 //   a small made-up past
 //
 // Words that make something else happen than the usual reply (start the text with one):
@@ -44,6 +44,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MAX_BODY = 32 * 1024;
+const MAX_PICTURE = 900_000;
+const SHOWN = '（写真を1枚見せた）';
 const MAX_TEXT = 2000;
 const MAX_CODE_TRIES = 5;
 const CODE_MS = 5 * 60_000;
@@ -60,14 +62,14 @@ class HttpError extends Error {
   }
 }
 
-async function readJson(req) {
+async function readJson(req, max = MAX_BODY) {
   if (!(req.headers['content-type'] ?? '').startsWith('application/json'))
     throw new HttpError(415, 'json_only');
   const parts = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, 'too_large');
+    if (size > max) throw new HttpError(413, 'too_large');
     parts.push(chunk);
   }
   try {
@@ -118,7 +120,7 @@ const LONG = [
 ];
 
 // What she "says". before: the turn before this one.
-async function play(turn, text, before) {
+async function play(turn, text, before, picture) {
   const [, word = '', n] = /^([a-z]+)(?: (\d{1,3}))?/.exec(text) ?? [];
   const say = async (lines) => {
     for (const line of lines) {
@@ -146,7 +148,7 @@ async function play(turn, text, before) {
       if (!turn.cancelled) turn.push({ type: 'thinking' });
       await think(2500);
       await say(LONG);
-    } else await say(REPLY);
+    } else await say(picture ? ['白いマグカップですね。'] : REPLY);
   }
   turn.push({ type: 'done', reason: turn.cancelled ? 'cancelled' : 'stop' });
 }
@@ -171,15 +173,20 @@ const tokyoDay = (at) =>
 // What was said, oldest first, as the backend's memory keeps it.
 class Book {
   lines = [];
-  facts = ['寒いのが苦手', '金曜はカレーの日'];
+  facts = ['寒いのが苦手', '金曜はカレーの日'].map((text, i) => ({
+    id: `nf:night-1:1:${i}`,
+    text,
+  }));
 
   constructor() {
     const now = Date.now();
     PAST.forEach(([ago, mine, hers], i) => {
-      this.add(`p${i}`, mine, hers, now - ago * DAY + i * 60_000);
+      this.add(mine, hers, now - ago * DAY + i * 60_000);
     });
   }
-  add(turn, mine, hers, at = Date.now()) {
+  // Gives back the exchange's own name: not the turn's id of /v1/turns.
+  add(mine, hers, at = Date.now()) {
+    const turn = `s1_${at}`;
     const line = (from, text) =>
       text &&
       this.lines.push({
@@ -191,6 +198,7 @@ class Book {
       });
     line('me', mine);
     line('shino', hers);
+    return turn;
   }
   page(limit, before, day) {
     const all = this.lines
@@ -215,13 +223,23 @@ class Book {
     }
     return [...days.values()].reverse();
   }
+  forgetMemory(id) {
+    const left = this.facts.filter((f) => f.id !== id);
+    if (left.length === this.facts.length) return null;
+    this.facts = left;
+    return { done: true, lines: [], memories: 1 };
+  }
   forget(id) {
-    const turn = this.lines.find((l) => l.id === id)?.turn;
+    return this.forgetTurn(this.lines.find((l) => l.id === id)?.turn);
+  }
+  forgetTurn(turn) {
     if (!turn) return null;
     const gone = this.lines.filter((l) => l.turn === turn).map((l) => l.id);
     this.lines = this.lines.filter((l) => l.turn !== turn);
-    const memories = this.facts.length;
-    this.facts = [];
+    // What she keeps is from the days before: today is sorted out at night.
+    const old = Date.now() - Number(turn.split('_')[1]) > DAY / 2;
+    const memories = old ? this.facts.length : 0;
+    if (old) this.facts = [];
     return { done: true, lines: gone, memories };
   }
 }
@@ -306,16 +324,19 @@ export function createDoor({
     if (key === 'GET /v1/state')
       return [
         200,
-        active
-          ? { state: 'busy', activeTurnId: active.id }
-          : moodNow()?.state === 'sleeping'
-            ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
-            : { state: mood?.state ?? 'ready' },
+        {
+          ...(active
+            ? { state: 'busy', activeTurnId: active.id }
+            : moodNow()?.state === 'sleeping'
+              ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
+              : { state: mood?.state ?? 'ready' }),
+          pictures: true,
+        },
       ];
 
     if (key === 'POST /v1/turns') {
-      const body = await readJson(req);
-      const { clientTurnId, text } = body ?? {};
+      const body = await readJson(req, MAX_BODY + MAX_PICTURE);
+      const { clientTurnId, text, picture } = body ?? {};
       if (
         typeof clientTurnId !== 'string' ||
         !CLIENT_TURN_ID.test(clientTurnId)
@@ -324,8 +345,12 @@ export function createDoor({
       // Sent again: the same turn, whatever she is doing now.
       const before = seen.get(clientTurnId);
       if (before) return [200, { turnId: before }];
-      if (typeof text !== 'string' || !text.trim())
+      if (picture !== undefined && !/^\/9j\/[\w+/=]+$/.test(picture))
         throw new HttpError(400, 'bad_request');
+      if (typeof text !== 'string' || (!text.trim() && !picture))
+        throw new HttpError(400, 'bad_request');
+      if ((picture?.length ?? 0) > MAX_PICTURE)
+        throw new HttpError(413, 'too_large');
       if ([...text].length > MAX_TEXT) throw new HttpError(413, 'too_large');
       if (active) throw new HttpError(409, 'busy');
       if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
@@ -333,13 +358,19 @@ export function createDoor({
       turns.set(turn.id, turn);
       seen.set(clientTurnId, turn.id);
       active = turn;
-      void play(turn, text, last).finally(() => {
+      const earlier = last;
+      void play(turn, text, earlier, picture).finally(() => {
         if (active === turn) active = null;
         const hers = turn
           .after(0)
           .map((e) => e.text ?? '')
           .join('');
-        if (!/^forget/.test(text)) book.add(turn.id, text, hers);
+        if (/^forget/.test(text)) book.forgetTurn(earlier?.kept);
+        else
+          turn.kept = book.add(
+            picture ? [SHOWN, text].filter(Boolean).join('\n') : text,
+            hers,
+          );
         afterwards(text);
       });
       last = turn;
@@ -367,9 +398,8 @@ export function createDoor({
       return [
         200,
         {
-          memories: book.facts.map((text, i) => ({
-            id: `f${i}`,
-            text,
+          memories: book.facts.map((f) => ({
+            ...f,
             at: new Date(Date.now() - DAY).toISOString(),
           })),
         },
@@ -394,12 +424,12 @@ export function createDoor({
       return [200, { lines: lines.slice(0, 50) }];
     }
     if (key === 'POST /v1/forget') {
-      const line = (await readJson(req))?.line;
-      if (typeof line !== 'string' || !line)
-        throw new HttpError(400, 'bad_request');
+      const { line, memory } = (await readJson(req)) ?? {};
+      const one = (v) => typeof v === 'string' && v !== '';
+      if (one(line) === one(memory)) throw new HttpError(400, 'bad_request');
       if (active) throw new HttpError(409, 'busy');
       if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
-      const gone = book.forget(line);
+      const gone = line ? book.forget(line) : book.forgetMemory(memory);
       if (!gone) throw new HttpError(404, 'unknown');
       return [200, gone];
     }

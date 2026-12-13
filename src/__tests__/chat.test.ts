@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
-import { resetChat, TICK_MS, useChat } from '../state/chat';
-import { checkNow, resetLink, useLink } from '../state/link';
+import {
+  follow,
+  fromLine,
+  resetChat,
+  resume,
+  showPhoto,
+  TICK_MS,
+  useChat,
+} from '../state/chat';
+import { checkNow, resetLink, setShown, useLink } from '../state/link';
 
 // The conversation against a scripted PC: each request takes the next answer queued for
 // its route, and waits when there is none (as a long request does).
 
 type Answer = [status: number, body: unknown];
-type Route = 'state' | 'turns' | 'events' | 'cancel';
+type Route = 'state' | 'turns' | 'events' | 'cancel' | 'history';
 let queues: Record<Route, Answer[]>;
 let waiting: Record<Route, ((a: Answer) => void)[]>;
 let asked: {
@@ -18,7 +26,7 @@ let asked: {
 const realFetch = lynx.fetch;
 
 const routeOf = (url: string) =>
-  (/\/(pair|state|turns|events|cancel)(\?|$)/.exec(url)?.[1] ?? '') as
+  (/\/(pair|state|turns|events|cancel|history)(\?|$)/.exec(url)?.[1] ?? '') as
     | Route
     | 'pair';
 
@@ -51,8 +59,8 @@ const says = (words: string) => {
 
 beforeEach(async () => {
   rs.useFakeTimers();
-  queues = { state: [READY], turns: [], events: [], cancel: [] };
-  waiting = { state: [], turns: [], events: [], cancel: [] };
+  queues = { state: [READY], turns: [], events: [], cancel: [], history: [] };
+  waiting = { state: [], turns: [], events: [], cancel: [], history: [] };
   asked = [];
   lynx.fetch = ((url: string, init: { body?: string }) => {
     const route = routeOf(url);
@@ -239,9 +247,134 @@ test('forgetting takes the named turn and the request off the screen', async () 
   expect(texts()).toEqual(['-', '忘れました。']);
 });
 
+const line = (id: string, from: string, words: string) => ({
+  id,
+  turn: 's1_1',
+  from,
+  text: words,
+  at: new Date().toISOString(),
+});
+const history = (...lines: object[]): Answer => [200, { lines, before: null }];
+
+test('forgetting also takes the lines that came from the history', async () => {
+  answer(
+    'history',
+    history(line('b', 'shino', 'はい。'), line('a', 'me', '内緒だよ')),
+  );
+  await resume();
+  expect(texts()).toEqual(['内緒だよ', 'はい。']);
+  answer('turns', [202, { turnId: 't1' }]);
+  answer(
+    'events',
+    events(
+      [
+        { n: 1, type: 'forgotten', turnId: null },
+        text(2, '忘れました。'),
+        done(3),
+      ],
+      3,
+      true,
+    ),
+  );
+  answer('history', history());
+  says('今の忘れて');
+  await settle(TICK_MS * 20);
+  expect(texts()).toEqual(['-', '忘れました。']);
+});
+
+test('the turn is lost but she kept it: the history has both', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer('events', [404, { error: 'unknown_turn' }]);
+  const kept = history(
+    line('b', 'shino', 'おかえりなさい。'),
+    line('a', 'me', 'ただいま'),
+  );
+  answer('history', kept, kept);
+  says('ただいま');
+  await settle();
+  expect(texts()).toEqual(['ただいま', 'おかえりなさい。']);
+  expect(useChat.getState().messages[0]).toMatchObject({ note: null });
+});
+
+test('an answer that was coming when the app was closed is followed', async () => {
+  answer('state', [200, { state: 'busy', activeTurnId: 't9' }]);
+  await settle(15_000);
+  expect(useLink.getState().strayTurn).toBe('t9');
+  follow('t9');
+  answer('events', events([text(1, 'はい。')], 1));
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().streaming).toMatchObject({ text: 'はい。' });
+  answer('events', events([done(2)], 2, true));
+  answer(
+    'history',
+    history(line('b', 'shino', 'はい。'), line('a', 'me', 'ねえ')),
+  );
+  await settle(TICK_MS * 4);
+  expect(texts()).toEqual(['ねえ', 'はい。']);
+});
+
+test('a picture goes with the words, and comes back when it is not taken', async () => {
+  const photo = {
+    name: 'a.jpg',
+    mime: 'image/jpeg' as const,
+    width: 4,
+    height: 3,
+    base64: '/9j/AAAA',
+  };
+  showPhoto(photo);
+  answer('turns', [415, { error: 'no_pictures' }]);
+  useChat.getState().send();
+  expect(useChat.getState()).toMatchObject({ photo: null, phase: 'sending' });
+  await settle();
+  expect(useChat.getState()).toMatchObject({
+    photo: { data: '/9j/AAAA' },
+    messages: [],
+    phase: 'idle',
+  });
+  says('これ何？');
+  expect(posts()[1]).toMatchObject({ text: 'これ何？', picture: '/9j/AAAA' });
+  // As the PC keeps it.
+  expect(
+    fromLine({
+      id: 'a',
+      turn: 's',
+      from: 'me',
+      at: 0,
+      text: '（写真を1枚見せた）\nこれ何？',
+    }),
+  ).toMatchObject({ text: 'これ何？', photo: { data: null } });
+});
+
+test('another link: the old one is not asked or believed any more', async () => {
+  says('ただいま');
+  useChat.getState().type('それと');
+  await useLink.getState().connect('other.example.ts.net', '01234567', 'a');
+  expect(useChat.getState()).toMatchObject({
+    messages: [],
+    phase: 'idle',
+    draft: 'ただいま\nそれと',
+  });
+  answer('turns', [401, { error: 'unauthorized' }]);
+  await settle();
+  expect(useLink.getState().status).toBe('linked');
+});
+
+test('nobody is asked how she is while the app is out of sight', async () => {
+  setShown(false);
+  checkNow();
+  await settle(60_000);
+  const before = asked.length;
+  await settle(10 * 60_000);
+  expect(asked).toHaveLength(before);
+  setShown(true);
+  await settle();
+  expect(asked).toHaveLength(before + 1);
+});
+
 test('the PC started anew: the turn ends as failed', async () => {
   answer('turns', [202, { turnId: 't1' }]);
   answer('events', [404, { error: 'unknown_turn' }]);
+  answer('history', history());
   says('ただいま');
   await settle();
   expect(useChat.getState()).toMatchObject({ phase: 'idle', streaming: null });
