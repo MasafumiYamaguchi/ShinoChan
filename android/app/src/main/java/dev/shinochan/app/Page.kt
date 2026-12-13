@@ -10,17 +10,14 @@ import com.lynx.tasm.loader.LynxFontFaceLoader
 object Page {
     private const val ROOT = "lynx"
     const val BUNDLE = "main.lynx.bundle"
-    private val FONT = Regex("""static/font/[\w.-]+\.ttf""")
+    private val FONT = Regex("""(?:webpack://)?/(static/font/[\w.-]+\.ttf)""")
 
     fun read(context: Context): ByteArray =
         context.assets.open("$ROOT/$BUNDLE").use { it.readBytes() }
 
-    // Where a font of the page is in the assets: the bundle names it "/static/font/x.ttf".
-    // null for anything else.
-    fun fontAsset(src: String): String? {
-        val path = src.removePrefix("/")
-        return if (FONT.matches(path)) "$ROOT/$path" else null
-    }
+    // Where a font of the page is in the assets. A build has no server to name in the fonts'
+    // addresses, so they are "webpack:///static/font/x.ttf". null for anything else.
+    fun fontAsset(src: String): String? = FONT.matchEntire(src)?.let { "$ROOT/${it.groupValues[1]}" }
 
     class Fonts : LynxFontFaceLoader.Loader() {
         override fun onLoadFontFace(context: LynxContext, type: FontFace.TYPE, src: String): Typeface? {
