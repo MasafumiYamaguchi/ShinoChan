@@ -13,10 +13,11 @@ export const keep = {
   get available() {
     return hasModule('ShinoKeep');
   },
-  // null: never set, or it can no longer be read (then it is gone).
+  // null: never set, or it can no longer be read.
   async get(key: string): Promise<string | null> {
     return keepModule()?.get(key) ?? null;
   },
+  // false: it was not kept, and will be gone when the app closes. Say so where it matters.
   async set(key: string, value: string): Promise<boolean> {
     return keepModule()?.set(key, value) ?? false;
   },

@@ -6,7 +6,14 @@ import { hasModule, listen, nativeModule } from './host.js';
 // 'no-model'     this phone can, but the Japanese model is not on it: download()
 // 'unsupported'  no recognition on the device itself. There is no other way: voice is
 //                never sent off the phone.
-export type EarState = 'ready' | 'no-model' | 'unsupported' | 'denied' | 'ask';
+// 'unknown'      the phone did not say in time whether it has the model. Not a no: ask again.
+export type EarState =
+  | 'ready'
+  | 'no-model'
+  | 'unsupported'
+  | 'denied'
+  | 'ask'
+  | 'unknown';
 
 export type EarError =
   | 'nothing-heard'
@@ -16,24 +23,32 @@ export type EarError =
   | 'unsupported'
   | 'failed';
 
-export type EarEvent =
-  // The words so far: each one replaces the one before.
+// One round is from start() to its 'end'. `round` is what that start() gave back: an event
+// that was on its way when a new round began still has the old number.
+export type EarEvent = {
+  round: number;
+} & // The words so far: each one replaces the one before. A round can end without a 'final'
+// (an error, cancel(), the app was left): what the box shows is then the last 'partial',
+// and it is the page that keeps or drops it.
+(
   | { type: 'partial'; text: string }
   | { type: 'final'; text: string }
   | { type: 'error'; code: EarError }
   // How loud, 0 to 1, at most 10 a second.
   | { type: 'level'; value: number }
   // The microphone is off again. Always the last one, whatever came before it.
-  | { type: 'end' };
+  | { type: 'end' }
+);
 
 type EarModule = {
   state(callback: (state: EarState) => void): void;
   askPermission(callback: (state: EarState) => void): void;
   download(callback: (asked: boolean) => void): void;
-  start(locale: string): void;
+  start(round: number, locale: string): void;
   stop(): void;
   cancel(): void;
 };
+let rounds = 0;
 const earModule = () => nativeModule<EarModule>('ShinoEar');
 
 // Dictation, on the device only.
@@ -62,29 +77,33 @@ export const ear = {
       ? new Promise((resolve) => m.download(resolve))
       : Promise.resolve(false);
   },
-  start(locale = 'ja-JP') {
-    earModule()?.start(locale);
+  // Gives back the number of the round. A round that runs already ends first.
+  start(locale = 'ja-JP'): number {
+    const round = ++rounds;
+    earModule()?.start(round, locale);
+    return round;
   },
   // Enough said: 'final' comes next (or 'error' when nothing was heard), then 'end'.
   stop() {
     earModule()?.stop();
   },
-  // Throws away what was heard: only 'end' comes.
+  // Off at once: only 'end' comes.
   cancel() {
     earModule()?.cancel();
   },
   on(listener: (event: EarEvent) => void): () => void {
-    return listen('shinoEar', (type, value) => {
+    return listen('shinoEar', (type, of, value) => {
+      const round = Number(of);
       switch (type) {
         case 'partial':
         case 'final':
-          return listener({ type, text: String(value) });
+          return listener({ type, round, text: String(value) });
         case 'level':
-          return listener({ type, value: Number(value) });
+          return listener({ type, round, value: Number(value) });
         case 'error':
-          return listener({ type, code: value as EarError });
+          return listener({ type, round, code: value as EarError });
         case 'end':
-          return listener({ type });
+          return listener({ type, round });
       }
     });
   },

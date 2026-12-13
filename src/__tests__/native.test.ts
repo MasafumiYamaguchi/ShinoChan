@@ -46,6 +46,7 @@ test('outside our host nothing is available, and nothing throws', async () => {
   mouth.speak('1', 'x');
   mouth.stop();
   expect(await pick.pickText()).toBeNull();
+  expect(await pick.pickImage()).toBeNull();
   onBack(() => true)();
 });
 
@@ -105,30 +106,49 @@ test('back: the last handler is asked first, and the host gets one answer', () =
   expect(host.answerBack).toHaveBeenCalledTimes(2);
 });
 
-test('ear and mouth give typed events until they are turned off', () => {
+test('mouth gives typed events until it is turned off', () => {
   inHost({});
-  const heard: EarEvent[] = [];
   const said: MouthEvent[] = [];
-  const offEar = ear.on((e) => heard.push(e));
-  const offMouth = mouth.on((e) => said.push(e));
-  emit('shinoEar', 'level', 0.5);
-  emit('shinoEar', 'partial', 'ただ');
-  emit('shinoEar', 'final', 'ただいま');
-  emit('shinoEar', 'error', 'nothing-heard');
-  emit('shinoEar', 'end');
+  const off = mouth.on((e) => said.push(e));
   emit('shinoMouth', 'start', 'm1');
-  offEar();
-  offMouth();
-  emit('shinoEar', 'end');
+  off();
   emit('shinoMouth', 'done', 'm1');
-  expect(heard).toEqual([
-    { type: 'level', value: 0.5 },
-    { type: 'partial', text: 'ただ' },
-    { type: 'final', text: 'ただいま' },
-    { type: 'error', code: 'nothing-heard' },
-    { type: 'end' },
-  ]);
   expect(said).toEqual([{ type: 'start', id: 'm1' }]);
+});
+
+test('ear gives typed events, each with the number of its round', () => {
+  const start = rs.fn();
+  inHost({ ShinoEar: { start } });
+  const heard: EarEvent[] = [];
+  const off = ear.on((e) => heard.push(e));
+  const first = ear.start();
+  const second = ear.start('en-US');
+  expect(second).not.toBe(first);
+  expect(start.mock.calls).toEqual([
+    [first, 'ja-JP'],
+    [second, 'en-US'],
+  ]);
+  emit('shinoEar', 'end', first);
+  emit('shinoEar', 'level', second, 0.5);
+  emit('shinoEar', 'partial', second, 'ただ');
+  emit('shinoEar', 'final', second, 'ただいま');
+  emit('shinoEar', 'error', second, 'nothing-heard');
+  emit('shinoEar', 'end', second);
+  off();
+  emit('shinoEar', 'end', second);
+  expect(heard).toEqual([
+    { type: 'end', round: first },
+    { type: 'level', round: second, value: 0.5 },
+    { type: 'partial', round: second, text: 'ただ' },
+    { type: 'final', round: second, text: 'ただいま' },
+    { type: 'error', round: second, code: 'nothing-heard' },
+    { type: 'end', round: second },
+  ]);
+});
+
+test('keep says when the host could not keep a value', async () => {
+  inHost({ ShinoKeep: { set: () => false } });
+  expect(await keep.set('token', 'x')).toBe(false);
 });
 
 test('pick: a file, none, and a refused one', async () => {
@@ -160,4 +180,28 @@ test('a change of the host props is passed on', () => {
   off();
   emit('onGlobalPropsChanged', lynx.__globalProps);
   expect(seen).toEqual(['light']);
+});
+
+test('a picked picture, a refused one, and none', async () => {
+  const image = { name: 'cat.heic', width: 1280, height: 960, base64: '/9j/' };
+  const answers = [
+    [image, null],
+    [null, 'unreadable'],
+    [null, null],
+  ];
+  inHost({
+    ShinoPick: {
+      pickImage: (done: (...a: unknown[]) => void) =>
+        done(...(answers.shift() ?? [])),
+    },
+  });
+  const refused = rs.fn();
+  expect(await pick.pickImage(refused)).toEqual({
+    ...image,
+    mime: 'image/jpeg',
+  });
+  expect(await pick.pickImage(refused)).toBeNull();
+  expect(refused.mock.calls).toEqual([['unreadable']]);
+  expect(await pick.pickImage(refused)).toBeNull();
+  expect(refused).toHaveBeenCalledTimes(1);
 });

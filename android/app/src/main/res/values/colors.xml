@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The bg of src/styles/tokens.css: what is seen until the page is drawn. -->
+    <color name="bg">#F7F6F4</color>
+</resources>

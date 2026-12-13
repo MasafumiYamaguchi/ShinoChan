@@ -1,0 +1,8 @@
+# The bundle, the fonts and the icon are generated into build/ as well.
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.hprof
