@@ -13,6 +13,9 @@ export const DOCK_BOTTOM = 26;
 export const KEYBOARD_TRANSITION = 'transform 285ms cubic-bezier(0.2, 0, 0, 1)';
 
 // How far the dock is lifted: 8px above the keyboard instead of 26px above the bottom.
+// Lynx measures the keyboard from the edge of the screen, the phone's bar included (seen on
+// Android 12 and 15: the dock ended 8px above it), so what the dock already stands on at the
+// bottom comes off.
 export function useDockLift(): number {
   const keyboard = useKeyboardHeight();
   const { bottom } = useInsets();
