@@ -77,6 +77,7 @@ dependencies {
         }
         exclude(group = "io.github.scwang90")
     }
+    implementation(libs.lynx.xelement.input)
     implementation(libs.lynx.servalsvg)
     implementation(libs.lynx.serval.markdown)
     implementation(libs.lynx.textra)

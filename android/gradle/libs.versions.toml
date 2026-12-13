@@ -23,6 +23,7 @@ lynx-primjs = { module = "org.lynxsdk.lynx:primjs", version.ref = "primjs" }
 lynx-service-image = { module = "org.lynxsdk.lynx:lynx-service-image", version.ref = "lynx" }
 lynx-service-log = { module = "org.lynxsdk.lynx:lynx-service-log", version.ref = "lynx" }
 lynx-xelement = { module = "org.lynxsdk.lynx:xelement", version.ref = "lynx" }
+lynx-xelement-input = { module = "org.lynxsdk.lynx:xelement-input", version.ref = "lynx" }
 lynx-servalsvg = { module = "org.lynxsdk.lynx:servalsvg", version.ref = "servalsvg" }
 lynx-serval-markdown = { module = "org.lynxsdk.lynx:serval_markdown", version.ref = "servalmarkdown" }
 lynx-textra = { module = "org.lynxsdk.lynx:lynxtextra", version.ref = "lynxtextra" }

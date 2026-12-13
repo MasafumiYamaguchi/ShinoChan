@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var view: LynxView
     private lateinit var ear: Ear
     private var props: HostProps? = null
+    private var keyboard = false
 
     // The page's own theme, once it said so (ShinoHost.setBars).
     private var pageDark: Boolean? = null
@@ -36,7 +37,8 @@ class MainActivity : ComponentActivity() {
 
         val devUrl = Dev.url(intent)
         view = LynxViewBuilder().apply {
-            addBehaviors(XElementBehaviors().create())
+            val own = TextBoxes.behaviors
+            addBehaviors(XElementBehaviors().create().filter { x -> own.none { it.name == x.name } } + own)
             setFontLoader(Page.Fonts())
             registerModule("ShinoHost", HostModule::class.java, HostModule.Calls(back, ::setBars))
             registerModule("ShinoKeep", KeepModule::class.java, Keep(applicationContext))
@@ -59,11 +61,19 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
+            keyboardMoved(insets.isVisible(WindowInsetsCompat.Type.ime()))
             val first = props == null
             show(HostProps.of(bars.top, bars.bottom, resources.displayMetrics.density, phoneDark()))
             if (first) open(devUrl)
             insets
         }
+    }
+
+    // A box whose keyboard was put away keeps its focus, and Android may bring the keyboard
+    // back for it, as after another app was in front. So it lets go together with the keyboard.
+    private fun keyboardMoved(shown: Boolean) {
+        if (keyboard && !shown) view.findFocus()?.clearFocus()
+        keyboard = shown
     }
 
     private fun open(devUrl: String?) {
