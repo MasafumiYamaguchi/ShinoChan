@@ -56,6 +56,9 @@ export type Streaming = {
   thinking: boolean;
 };
 
+// Lynx's engine has no Array.at.
+const lastOf = <T>(list: T[]): T | undefined => list[list.length - 1];
+
 type ChatState = {
   messages: Message[];
   streaming: Streaming | null;
@@ -426,7 +429,7 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
 
 const markGone = () =>
   useChat.setState((s) =>
-    s.messages.at(-1)?.role === 'gone'
+    lastOf(s.messages)?.role === 'gone'
       ? s
       : {
           messages: [
@@ -441,7 +444,7 @@ async function sweep(mine: number, door: Door | null) {
   const book = await door?.history({ limit: LATELY_LINES });
   if (mine !== exchange || !book || typeof book === 'string') return;
   const there = new Set(book.lines.map((l) => l.id));
-  const since = book.before === null ? 0 : (book.lines.at(-1)?.at ?? 0);
+  const since = book.before === null ? 0 : (lastOf(book.lines)?.at ?? 0);
   const left = (m: Message) =>
     m.role === 'gone' || OURS.test(m.id) || m.at < since || there.has(m.id);
   const { messages } = useChat.getState();
@@ -527,7 +530,7 @@ function rest() {
 useLink.subscribe((now, before) => {
   if (now.nth <= before.nth) return;
   const { messages, phase } = useChat.getState();
-  const last = messages.at(-1);
+  const last = lastOf(messages);
   if (phase === 'sending' && last) takeBack(last.id);
   const { draft, draftRev, photo } = useChat.getState();
   resetChat();

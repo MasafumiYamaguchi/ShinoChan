@@ -7,6 +7,9 @@
     "jsxImportSource": "@lynx-js/react",
     "types": ["@rsbuild/core/types"],
 
+    // Lynx's engine has nothing newer (no .at, no replaceAll): the types say so before a
+    // phone does.
+    "lib": ["es2020", "dom"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
 

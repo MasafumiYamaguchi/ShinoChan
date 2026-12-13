@@ -230,7 +230,7 @@ test('connecting: what went wrong is said under the code', async () => {
     expect(label('つなぐ、無効')).not.toBeNull();
     await input('PC の場所', 'my-pc.example.ts.net');
     await input('PC に出た数字', '48291760');
-    expect(written.at(-1)).toBe('4829 1760');
+    expect(written[written.length - 1]).toBe('4829 1760');
     await tapLabel('つなぐ');
     expect(
       await findByText('数字が違います。PC の画面をもう一度見てください。'),
