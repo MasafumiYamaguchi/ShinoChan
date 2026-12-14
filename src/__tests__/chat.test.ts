@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
+import { type Action, actionOf, type Component } from '../a2ui/model';
 import {
+  act,
   follow,
   fromLine,
   type Mine,
@@ -11,6 +13,9 @@ import {
   useChat,
 } from '../state/chat';
 import { checkNow, resetLink, setShown, useLink } from '../state/link';
+import { useSurfaces, writeData } from '../state/surfaces';
+import { useUi } from '../state/ui';
+import fixture from './fixtures/door-v1.json';
 
 // The conversation against a scripted PC: each request takes the next answer queued for
 // its route, and waits when there is none (as a long request does).
@@ -595,4 +600,152 @@ test('unreachable from the second miss, and back by itself', async () => {
   answer('state', READY);
   await settle(3000);
   expect(useLink.getState().presence.state).toBe('ready');
+});
+
+// --- Surfaces (A2UI) ---
+
+const surfaces = () => useSurfaces.getState().surfaces;
+const uiPage = fixture.uiEvents;
+// Her answer with the contract sample's surface in it.
+async function pickerShown() {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer(
+    'events',
+    events(uiPage.events.slice(0, 2), 2),
+    events([done(3)], 3, true),
+  );
+  says('夕ごはん');
+  // Not under her reply until it is whole.
+  await settle();
+  expect(surfaces()).toHaveLength(1);
+  await settle(TICK_MS * 30);
+  const { messages } = useChat.getState();
+  const reply = messages[messages.length - 1];
+  expect(reply).toMatchObject({ role: 'shino', text: 'どれにしますか。' });
+  expect(surfaces()[0]).toMatchObject({ turnId: 't1', anchor: reply?.id });
+}
+const press = (at = new Date()) => {
+  const menu = surfaces()[0];
+  if (!menu) throw new Error('no surface');
+  const ok = menu.components.get('ok') as Component;
+  const sent = actionOf(menu, ok, [], 'これにする', at);
+  if (!sent) throw new Error('nothing to send');
+  act(sent.text, sent.action);
+  return sent.action;
+};
+
+test('a button of a surface sends a turn of its own, as typed words are sent', async () => {
+  await pickerShown();
+  writeData('menu', ['choice'], ['curry']);
+  answer('turns', [202, { turnId: 't2' }]);
+  answer(
+    'events',
+    events(
+      [
+        text(1, 'カレーですね。'),
+        {
+          n: 2,
+          type: 'ui',
+          messages: [
+            {
+              version: '1.0',
+              updateComponents: {
+                surfaceId: 'menu',
+                components: [
+                  { id: 'okText', component: 'Text', text: '送りました' },
+                ],
+              },
+            },
+          ],
+        },
+        done(3),
+      ],
+      3,
+      true,
+    ),
+  );
+  const action = press(new Date('2026-12-15T00:00:00.000Z'));
+  expect(posts()[1]).toEqual({
+    ...fixture.turnWithAction.request,
+    clientTurnId: expect.any(String),
+  });
+  expect(action).toEqual(fixture.turnWithAction.request.action);
+  // While it goes, nothing else is sent.
+  press();
+  expect(posts()).toHaveLength(2);
+  await settle(TICK_MS * 30);
+  expect(texts()).toEqual([
+    '夕ごはん',
+    'どれにしますか。',
+    'これにする',
+    'カレーですね。',
+  ]);
+  expect(useChat.getState().messages[2]).toMatchObject({
+    read: true,
+    action: { name: 'pick' },
+  });
+  // Changed where it is: still under the first reply.
+  const [menu] = surfaces();
+  expect(menu?.components.get('okText')?.text).toBe('送りました');
+  expect(menu?.anchor).toBe(useChat.getState().messages[1]?.id);
+});
+
+test('a button refused: not put in the message box; an old PC: not sent', async () => {
+  await pickerShown();
+  answer('turns', [409, { error: 'busy' }]);
+  press();
+  await settle();
+  expect(texts()).toEqual(['夕ごはん', 'どれにしますか。']);
+  expect(useChat.getState().draft).toBe('');
+  expect(useUi.getState().said).toBe('ボタンの操作は送れませんでした');
+
+  useLink.setState({ presence: { state: 'ready' } });
+  answer('turns', [400, { error: 'bad_request' }]);
+  press();
+  await settle();
+  expect(useChat.getState().messages[2]).toMatchObject({
+    text: 'これにする',
+    note: 'failed',
+  });
+  expect(useChat.getState().phase).toBe('idle');
+});
+
+test('an action too big is not sent at all', async () => {
+  await pickerShown();
+  const big: Action = {
+    name: 'pick',
+    surfaceId: 'menu',
+    sourceComponentId: 'ok',
+    timestamp: new Date().toISOString(),
+    context: { words: 'あ'.repeat(4000) },
+  };
+  act('これにする', big);
+  await settle();
+  expect(posts()).toHaveLength(1);
+  expect(useChat.getState().messages[2]).toMatchObject({ note: 'failed' });
+  expect(useChat.getState().phase).toBe('idle');
+});
+
+test('forgetting the turn takes its surface too; a new link takes them all', async () => {
+  await pickerShown();
+  answer('turns', [202, { turnId: 't2' }]);
+  answer(
+    'events',
+    events(
+      [
+        { n: 1, type: 'forgotten', turnId: 't1' },
+        text(2, '忘れました。'),
+        done(3),
+      ],
+      3,
+      true,
+    ),
+  );
+  says('今の忘れて');
+  await settle(TICK_MS * 20);
+  expect(surfaces()).toEqual([]);
+
+  await pickerShown();
+  resetChat();
+  expect(surfaces()).toEqual([]);
 });

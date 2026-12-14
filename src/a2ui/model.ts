@@ -34,7 +34,10 @@ const record = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
     ? (v as Record<string, unknown>)
     : null;
-const own = (o: object, key: string) => Object.hasOwn(o, key);
+// Lynx's engine has no Object.hasOwn (es2020).
+const own = (o: object, key: string) =>
+  // biome-ignore lint/suspicious/noPrototypeBuiltins: no Object.hasOwn here
+  Object.prototype.hasOwnProperty.call(o, key);
 
 // --- JSON Pointer ---------------------------------------------------------------------
 

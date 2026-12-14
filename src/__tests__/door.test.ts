@@ -143,6 +143,43 @@ test('sending a text', async () => {
   expect(await door(503, '<html>').post('c-000001', 'x')).toBe('lost');
 });
 
+test('a button of a surface: the action goes with its words', async () => {
+  const { request, response } = fixture.turnWithAction;
+  const { fetch, asked } = answering(202, response);
+  const { clientTurnId, text, action } = request;
+  expect(
+    await openDoor(fetch, BASE, 'token').post(
+      clientTurnId,
+      text,
+      undefined,
+      action,
+    ),
+  ).toEqual(response);
+  expect(asked[0]?.body).toEqual(request);
+  // A PC older than surfaces does not know the field.
+  expect(
+    await door(400, { error: 'bad_request' }).post('c-000001', 'x', undefined, {
+      name: 'a',
+    }),
+  ).toBe('invalid');
+});
+
+test('a surface comes as a ui event, its messages as they are', async () => {
+  const page = fixture.uiEvents;
+  expect(await door(200, page).events('t', 0)).toEqual(page);
+  // Without a list of messages it is not one.
+  expect(
+    await door(200, {
+      events: [
+        { n: 1, type: 'ui', messages: 'x' },
+        { n: 2, type: 'ui' },
+      ],
+      next: 2,
+      done: false,
+    }).events('t', 0),
+  ).toEqual({ events: [], next: 2, done: false });
+});
+
 test('following a turn', async () => {
   for (const page of fixture.events)
     expect(await door(200, page).events('t', 0)).toEqual(page);

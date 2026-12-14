@@ -9,7 +9,7 @@
 //
 //   POST /v1/pair                {code, deviceName}      -> {token, deviceId}
 //   GET  /v1/state                                       -> {state, activeTurnId?, pictures}
-//   POST /v1/turns               {clientTurnId, text, picture?} -> 202 {turnId} (200: seen before)
+//   POST /v1/turns               {clientTurnId, text, picture?, action?} -> 202 {turnId} (200: seen before)
 //   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
 //   GET  /v1/history?limit&before&day, GET /v1/days, POST /v1/search {text},
@@ -24,6 +24,9 @@
 //   sleep N, start N, pc N   for N seconds after the reply (20 if none) she sleeps, the
 //             app is starting, or a turn runs on the PC: texts are refused
 //   unpair    this phone is removed after the reply
+//   ui        a short reply and a 'ui' event: an A2UI surface with a small form
+// A turn with an action (a surface's button) is answered with its name, and the surface
+// is marked 「送りました」.
 //
 // Extra routes under /__spike are for the network trial only.
 import {
@@ -47,6 +50,7 @@ const MAX_BODY = 32 * 1024;
 const MAX_PICTURE = 900_000;
 const SHOWN = '（写真を1枚見せた）';
 const MAX_TEXT = 2000;
+const MAX_ACTION = 4000;
 const MAX_CODE_TRIES = 5;
 const CODE_MS = 5 * 60_000;
 const CLIENT_TURN_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -119,8 +123,171 @@ const LONG = [
   '最後に、今日は早めに休んでくださいね。',
 ];
 
+// The sample surface of 'ui': most of the basic catalog that the app draws.
+let surfaces = 0;
+function sampleSurface() {
+  const surfaceId = `order_${++surfaces}`;
+  const text = (id, words, more = {}) => ({
+    id,
+    component: 'Text',
+    text: words,
+    ...more,
+  });
+  return {
+    version: '1.0',
+    createSurface: {
+      surfaceId,
+      catalogId:
+        'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
+      dataModel: {
+        form: { name: '', kind: ['curry'], spice: 2, large: false },
+        menu: [
+          { name: 'カレー', price: 800 },
+          { name: 'うどん', price: 650 },
+          { name: 'おにぎり', price: 300 },
+        ],
+      },
+      components: [
+        {
+          id: 'root',
+          component: 'Column',
+          children: ['title', 'tabs', 'line', 'submit'],
+        },
+        text('title', '夕ごはんの注文', { variant: 'h3' }),
+        {
+          id: 'tabs',
+          component: 'Tabs',
+          tabs: [
+            { title: '注文', child: 'form' },
+            { title: 'メニュー', child: 'menuCard' },
+          ],
+        },
+        {
+          id: 'form',
+          component: 'Column',
+          children: ['name', 'kind', 'spice', 'large', 'hint'],
+        },
+        {
+          id: 'name',
+          component: 'TextField',
+          label: 'お名前',
+          value: { '@path': '/form/name' },
+          placeholder: 'しの',
+          variant: 'shortText',
+        },
+        {
+          id: 'kind',
+          component: 'ChoicePicker',
+          label: '主食',
+          options: [
+            { label: 'カレー', value: 'curry' },
+            { label: 'うどん', value: 'udon' },
+            { label: 'おにぎり', value: 'onigiri' },
+          ],
+          value: { '@path': '/form/kind' },
+          variant: 'mutuallyExclusive',
+          displayStyle: 'chips',
+        },
+        {
+          id: 'spice',
+          component: 'Slider',
+          label: '辛さ',
+          value: { '@path': '/form/spice' },
+          min: 0,
+          max: 5,
+          steps: 5,
+        },
+        {
+          id: 'large',
+          component: 'CheckBox',
+          label: '大盛りにする',
+          value: { '@path': '/form/large' },
+        },
+        {
+          id: 'hint',
+          component: 'Modal',
+          trigger: 'hintButton',
+          content: 'hintText',
+        },
+        {
+          id: 'hintButton',
+          component: 'Button',
+          variant: 'borderless',
+          child: 'hintLabel',
+          action: { event: { name: 'press' } },
+        },
+        {
+          id: 'hintLabel',
+          component: 'Row',
+          children: ['hintIcon', 'hintWords'],
+          align: 'center',
+        },
+        { id: 'hintIcon', component: 'Icon', name: 'info' },
+        text('hintWords', '辛さの目安', { variant: 'caption' }),
+        text('hintText', '0 は甘口、3 で中辛、5 はとても辛いです。', {
+          variant: 'caption',
+        }),
+        { id: 'menuCard', component: 'Card', child: 'menuList' },
+        {
+          id: 'menuList',
+          component: 'List',
+          direction: 'vertical',
+          children: { componentId: 'menuItem', path: '/menu' },
+        },
+        {
+          id: 'menuItem',
+          component: 'Row',
+          children: ['menuIcon', 'menuName', 'menuPrice'],
+          align: 'center',
+        },
+        { id: 'menuIcon', component: 'Icon', name: 'star' },
+        text('menuName', { '@path': 'name' }, { weight: 1 }),
+        text(
+          'menuPrice',
+          { '@call': 'formatString', args: { value: '${price}円' } },
+          { variant: 'caption' },
+        ),
+        { id: 'line', component: 'Divider', axis: 'horizontal' },
+        {
+          id: 'submit',
+          component: 'Button',
+          variant: 'primary',
+          child: 'submitText',
+          action: {
+            event: {
+              name: 'order',
+              context: {
+                name: { '@path': '/form/name' },
+                kind: { '@path': '/form/kind' },
+                spice: { '@path': '/form/spice' },
+                large: { '@path': '/form/large' },
+              },
+            },
+          },
+        },
+        text('submitText', '注文する'),
+      ],
+    },
+  };
+}
+
+// The answer to a surface's button: the surface says it was sent.
+const sentMessages = (surfaceId) => [
+  {
+    version: '1.0',
+    updateComponents: {
+      surfaceId,
+      components: [{ id: 'submitText', component: 'Text', text: '送りました' }],
+    },
+  },
+  {
+    version: '1.0',
+    updateDataModel: { surfaceId, path: '/sent', value: true },
+  },
+];
+
 // What she "says". before: the turn before this one.
-async function play(turn, text, before, picture) {
+async function play(turn, text, before, picture, action) {
   const [, word = '', n] = /^([a-z]+)(?: (\d{1,3}))?/.exec(text) ?? [];
   const say = async (lines) => {
     for (const line of lines) {
@@ -135,9 +302,20 @@ async function play(turn, text, before, picture) {
     while (!turn.cancelled && Date.now() < until)
       await sleep(Math.min(100, until - Date.now()));
   };
-  if (word === 'forget') {
+  if (action) {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say([`「${action.name}」を受け取りました。`]);
+    if (!turn.cancelled)
+      turn.push({ type: 'ui', messages: sentMessages(action.surfaceId) });
+  } else if (word === 'forget') {
     turn.push({ type: 'forgotten', turnId: before?.id ?? null });
     await say(['忘れました。']);
+  } else if (word === 'ui') {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say(['こちらで選んでくださいね。']);
+    if (!turn.cancelled) turn.push({ type: 'ui', messages: [sampleSurface()] });
   } else {
     turn.push({ type: 'thinking' });
     await think(word === 'wait' && n ? Number(n) * 1000 : 600);
@@ -336,7 +514,7 @@ export function createDoor({
 
     if (key === 'POST /v1/turns') {
       const body = await readJson(req, MAX_BODY + MAX_PICTURE);
-      const { clientTurnId, text, picture } = body ?? {};
+      const { clientTurnId, text, picture, action } = body ?? {};
       if (
         typeof clientTurnId !== 'string' ||
         !CLIENT_TURN_ID.test(clientTurnId)
@@ -349,6 +527,23 @@ export function createDoor({
         throw new HttpError(400, 'bad_request');
       if (typeof text !== 'string' || (!text.trim() && !picture))
         throw new HttpError(400, 'bad_request');
+      // A surface's button: with words, without a picture, and not too big.
+      if (
+        action !== undefined &&
+        (picture !== undefined ||
+          !text.trim() ||
+          typeof action !== 'object' ||
+          action === null ||
+          typeof action.name !== 'string' ||
+          !action.name ||
+          typeof action.surfaceId !== 'string' ||
+          typeof action.sourceComponentId !== 'string' ||
+          typeof action.timestamp !== 'string' ||
+          typeof action.context !== 'object' ||
+          action.context === null ||
+          JSON.stringify(action).length > MAX_ACTION)
+      )
+        throw new HttpError(400, 'bad_request');
       if ((picture?.length ?? 0) > MAX_PICTURE)
         throw new HttpError(413, 'too_large');
       if ([...text].length > MAX_TEXT) throw new HttpError(413, 'too_large');
@@ -359,7 +554,7 @@ export function createDoor({
       seen.set(clientTurnId, turn.id);
       active = turn;
       const earlier = last;
-      void play(turn, text, earlier, picture).finally(() => {
+      void play(turn, text, earlier, picture, action).finally(() => {
         if (active === turn) active = null;
         const hers = turn
           .after(0)

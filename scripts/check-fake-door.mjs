@@ -125,6 +125,64 @@ try {
   assert.notEqual(kept.turn, shown.body.turnId);
   const notOne = { clientTurnId: 'check-photo2', text: '', picture: 'GIF8' };
   assert.equal((await call('POST', '/v1/turns', notOne)).status, 400);
+  // A surface (A2UI v1.0), and its button's action as a turn of its own.
+  const ui = await say(5, 'ui');
+  assert.deepEqual(
+    ui.events.map((e) => e.type),
+    ['thinking', 'text', 'ui', 'done'],
+  );
+  const [made] = ui.events[2].messages;
+  assert.equal(made.version, '1.0');
+  const { surfaceId, components } = made.createSurface;
+  assert.ok(components.some((c) => c.id === 'root'));
+  const submit = components.find((c) => c.id === 'submit');
+  assert.equal(submit.action.event.name, 'order');
+  const action = {
+    name: 'order',
+    surfaceId,
+    sourceComponentId: 'submit',
+    timestamp: new Date().toISOString(),
+    context: { name: 'しの', kind: ['curry'] },
+  };
+  const pressed = await call('POST', '/v1/turns', {
+    clientTurnId: 'check-action',
+    text: '注文する',
+    action,
+  });
+  assert.equal(pressed.status, 202);
+  const answered = await follow(pressed.body.turnId);
+  assert.deepEqual(
+    answered.map((e) => e.type),
+    ['thinking', 'text', 'ui', 'done'],
+  );
+  assert.match(answered[1].text, /order/);
+  assert.deepEqual(
+    answered[2].messages.map((m) => Object.keys(m).sort()),
+    [
+      ['updateComponents', 'version'],
+      ['updateDataModel', 'version'],
+    ],
+  );
+  assert.equal(answered[2].messages[0].updateComponents.surfaceId, surfaceId);
+  for (const [n, body] of [
+    [1, { text: '', action }],
+    [2, { text: 'x', action, picture: '/9j/AAAA' }],
+    [3, { text: 'x', action: 'order' }],
+    [4, { text: 'x', action: { ...action, name: '' } }],
+    [
+      5,
+      { text: 'x', action: { ...action, context: { a: 'あ'.repeat(4000) } } },
+    ],
+  ])
+    assert.equal(
+      (
+        await call('POST', '/v1/turns', {
+          clientTurnId: `check-action-${n}`,
+          ...body,
+        })
+      ).status,
+      400,
+    );
   assert.equal((await say(3, 'fail')).events.at(-1).reason, 'failed');
   await say(4, 'sleep 1');
   const asleep = await call('GET', '/v1/state');
