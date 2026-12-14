@@ -2,6 +2,7 @@ import { List, type ListRef } from '@lynx-js/lynx-ui';
 import { useEffect, useRef } from '@lynx-js/react';
 
 import { type Message, useChat } from '../../state/chat.js';
+import { useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
 import {
   DateChip,
@@ -10,17 +11,39 @@ import {
   ShinoMessage,
   StreamingMessage,
 } from './Messages.js';
+import { SurfaceView } from './Surface.js';
 import styles from './Thread.module.css';
 
 type Item =
   | Message
   | { id: string; role: 'streaming' }
-  | { id: string; role: 'date'; at: number };
+  | { id: string; role: 'date'; at: number }
+  | { id: string; role: 'surface'; surfaceId: string };
+
+// Where a surface is shown: its id, her reply's id, and its turn's.
+type Placed = { id: string; anchor: string; turnId: string };
 
 // A new time is shown after a pause this long.
 const NEW_TIME_MS = 60 * 60_000;
 
-function itemsOf(messages: Message[], streamingId: string | null): Item[] {
+function itemsOf(
+  messages: Message[],
+  streamingId: string | null,
+  surfaces: Placed[],
+  answering: string | null,
+): Item[] {
+  // A surface goes under her reply; with no reply (she said nothing), under my words of
+  // that turn. Not while the reply is still arriving.
+  const under = new Map<string, Placed[]>();
+  for (const s of surfaces) {
+    if (s.anchor === answering) continue;
+    const reply = messages.find((m) => m.id === s.anchor);
+    let at = reply?.id;
+    if (!at)
+      for (const m of messages)
+        if (m.role !== 'gone' && m.turnId === s.turnId) at = m.id;
+    if (at) under.set(at, [...(under.get(at) ?? []), s]);
+  }
   const items: Item[] = [];
   let last = Number.NEGATIVE_INFINITY;
   for (const m of messages) {
@@ -28,10 +51,20 @@ function itemsOf(messages: Message[], streamingId: string | null): Item[] {
       items.push({ id: `at-${m.id}`, role: 'date', at: m.at });
     last = m.at;
     items.push(m);
+    for (const s of under.get(m.id) ?? [])
+      items.push({ id: `ui-${s.id}`, role: 'surface', surfaceId: s.id });
   }
   if (streamingId) items.push({ id: streamingId, role: 'streaming' });
   return items;
 }
+
+const placed = (key: string): Placed[] =>
+  key
+    ? key.split('\n').map((line) => {
+        const [id = '', anchor = '', turnId = ''] = line.split('\t');
+        return { id, anchor, turnId };
+      })
+    : [];
 
 export function Thread() {
   const messages = useChat((s) => s.messages);
@@ -41,8 +74,13 @@ export function Thread() {
       ? s.streaming.id
       : null,
   );
+  const answering = useChat((s) => s.streaming?.id ?? null);
+  // Only where they are: what is in them is each surface's own to draw.
+  const surfaceKey = useSurfaces((s) =>
+    s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`).join('\n'),
+  );
   const list = useRef<ListRef>(null);
-  const items = itemsOf(messages, streamingId);
+  const items = itemsOf(messages, streamingId, placed(surfaceKey), answering);
   const count = items.length;
   // Probe names for the layout probe (dev builds): me0, ai0, me1, ai1… by kind.
   const seen = { me: 0, shino: 0 };
@@ -65,7 +103,7 @@ export function Thread() {
       return;
     }
     list.current?.scrollTo(true, 'bottom', count - 1, 0);
-  }, [count, messages]);
+  }, [count, messages, surfaceKey]);
 
   // And when the keyboard, a notice or a longer draft takes room. A moment after the new
   // height is known: the native list does not have it yet when the event comes, and at its
@@ -110,6 +148,8 @@ export function Thread() {
               <GoneChip />
             ) : m.role === 'streaming' ? (
               <StreamingMessage />
+            ) : m.role === 'surface' ? (
+              <SurfaceView id={m.surfaceId} />
             ) : m.role === 'me' ? (
               <MyMessage message={m} probeName={probeNames[i]} />
             ) : (

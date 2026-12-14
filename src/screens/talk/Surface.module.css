@@ -1,0 +1,364 @@
+/* A surface sits under her reply, in line with her bubble (past the 28px avatar and its
+   8px gap). */
+.row {
+  width: 100%;
+  flex-direction: row;
+  padding: 0 var(--space-4) 18px 52px;
+}
+
+.surface {
+  flex: 1;
+  flex-direction: column;
+  padding: 14px;
+  background-color: var(--surface);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-soft);
+}
+
+.body,
+.caption,
+.heading,
+.label,
+.checkText,
+.chipText,
+.tabText,
+.sliderValue {
+  color: var(--ink);
+}
+
+.body {
+  font-family: "ShinoRounded-400", sans-serif;
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.heading {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.caption {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+.onPrimary {
+  color: var(--on-primary);
+}
+
+/* Rows and columns; each child in a cell, spaced by its margin. */
+.rowStack {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+
+.colStack {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cell {
+  flex-direction: column;
+  flex-shrink: 1;
+}
+
+.rowGap {
+  margin-left: var(--space-2);
+}
+
+.colGap {
+  margin-top: 10px;
+}
+
+.hlist {
+  width: 100%;
+}
+
+.hlistInner {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.hcell {
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.card {
+  flex-direction: column;
+  padding: var(--space-3);
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.hline {
+  width: 100%;
+  height: 1px;
+  background-color: var(--line);
+}
+
+.vline {
+  width: 1px;
+  align-self: stretch;
+  background-color: var(--line);
+}
+
+/* Tabs: a segmented bar, the chosen one raised. */
+.tabs {
+  flex-direction: column;
+}
+
+.tabBar {
+  flex-direction: row;
+  padding: 3px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-pill);
+}
+
+.tab {
+  flex: 1;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+}
+
+.tabOn {
+  background-color: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.tabText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+}
+
+.tabBody {
+  flex-direction: column;
+  margin-top: var(--space-3);
+}
+
+/* A modal opens in place. */
+.sheet {
+  flex-direction: column;
+  margin-top: var(--space-2);
+  padding: 4px var(--space-3) var(--space-3);
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.sheetTop {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+.sheetClose {
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+  align-items: center;
+  margin-right: -8px;
+}
+
+/* Buttons: as the app's (src/ui/Button), a size down for the chat column. */
+.btn {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  font-family: "ShinoRounded-700", sans-serif;
+}
+
+.btn .body,
+.btn .caption,
+.btn .heading {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 14px;
+}
+
+.btnPrimary {
+  background-color: var(--primary);
+}
+
+.btnDefault {
+  background-color: var(--surface-sunk);
+}
+
+.btnOff {
+  background-color: var(--surface-sunk);
+}
+
+.borderless {
+  padding: 0 8px;
+}
+
+/* Inputs. */
+.fieldBox {
+  flex-direction: column;
+}
+
+.label {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  margin-bottom: 6px;
+}
+
+.field {
+  flex-direction: column;
+  padding: 8px 14px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-sm);
+}
+
+.input {
+  width: 100%;
+  height: 26px;
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.area {
+  width: 100%;
+  min-height: 52px;
+  max-height: 120px;
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.input::placeholder,
+.area::placeholder {
+  color: var(--ink-muted);
+}
+
+.check {
+  flex-direction: row;
+  align-items: center;
+  min-height: 40px;
+}
+
+.checkText {
+  flex: 1;
+  margin-left: 10px;
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.box {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  justify-content: center;
+  align-items: center;
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--line-strong);
+  border-radius: 7px;
+}
+
+.round {
+  border-radius: var(--radius-pill);
+}
+
+.boxOn {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Chips, as src/ui/Chip: they wrap onto more lines. */
+.chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-bottom: -8px;
+}
+
+.chip {
+  flex-direction: row;
+  align-items: center;
+  height: 34px;
+  padding: 0 12.5px;
+  margin: 0 8px 8px 0;
+  border-radius: var(--radius-pill);
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--line);
+}
+
+.chipOn {
+  background-color: var(--primary-soft);
+  border-color: var(--primary-soft);
+}
+
+.chipText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+}
+
+.afterIcon {
+  margin-left: 4px;
+}
+
+/* Slider: a 6px rail in a 32px band to press. */
+.sliderTop {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.sliderValue {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  margin-bottom: 6px;
+}
+
+.slider {
+  width: 100%;
+  height: 32px;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.track {
+  width: 100%;
+  height: 6px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-pill);
+}
+
+.indicator {
+  width: 100%;
+  height: 100%;
+  background-color: var(--accent);
+  border-radius: var(--radius-pill);
+}
+
+.thumb {
+  width: 22px;
+  height: 22px;
+  background-color: var(--knob);
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--accent);
+  border-radius: var(--radius-pill);
+}

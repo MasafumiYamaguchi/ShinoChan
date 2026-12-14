@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
 import {
   follow,
-  type Mine,
   fromLine,
+  type Mine,
   resetChat,
   resume,
   showPhoto,

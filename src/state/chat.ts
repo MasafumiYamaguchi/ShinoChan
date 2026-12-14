@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { Action } from '../a2ui/model.js';
 import type { Door, Line, TurnEvent } from '../door/client.js';
 import type { PickedImage } from '../native/pick.js';
 import {
@@ -13,6 +14,7 @@ import {
   setOwnTurn,
   useLink,
 } from './link.js';
+import { applyUi, dropSurfaces, resetSurfaces } from './surfaces.js';
 import { tellMe } from './ui.js';
 
 // The conversation on this phone's screen. Her replies come from the PC, sentence by
@@ -34,6 +36,8 @@ export type Mine = {
   read: boolean;
   // What became of it, when that is not simply a reply.
   note: 'silent' | 'failed' | 'stopped' | null;
+  // A button of a surface was pressed: text is what it says.
+  action?: Action;
 };
 export type Hers = {
   id: string;
@@ -82,8 +86,9 @@ type ChatState = {
   resend: (id: string) => void;
 };
 
-// The contract's limit.
+// The contract's limits.
 export const MAX_TEXT = 2000;
+export const MAX_ACTION = 4000;
 
 // Her sentences arrive whole and are typed out; faster when many wait.
 export const TICK_MS = 45;
@@ -141,9 +146,16 @@ export const useChat = create<ChatState>((set, get) => ({
     const message = get().messages.find((m) => m.id === id);
     if (message?.role !== 'me' || !canTalk(get(), useLink.getState())) return;
     set((s) => ({ messages: s.messages.filter((m) => m.id !== id) }));
-    say(message.text, message.photo);
+    say(message.text, message.photo, message.action);
   },
 }));
+
+// A surface's button: a turn of its own, sent as a typed one is. text is what the chat
+// shows as mine (and the PC keeps).
+export function act(text: string, action: Action) {
+  if (!canTalk(useChat.getState(), useLink.getState())) return;
+  say([...text].slice(0, MAX_TEXT).join(''), null, action);
+}
 
 // How far back the conversation's screen goes by itself.
 const LATELY_MS = 12 * 60 * 60_000;
@@ -294,8 +306,10 @@ const patchMine = (id: string, patch: Partial<Mine>) =>
     ),
   }));
 
-function say(text: string, photo: Photo | null) {
+function say(text: string, photo: Photo | null, action?: Action) {
   const id = nextId();
+  // Too big for the contract: it would be refused, so it is not sent.
+  const tooBig = !!action && JSON.stringify(action).length > MAX_ACTION;
   useChat.setState((s) => ({
     messages: [
       ...s.messages,
@@ -307,14 +321,15 @@ function say(text: string, photo: Photo | null) {
         at: Date.now(),
         turnId: null,
         read: false,
-        note: null,
+        note: tooBig ? 'failed' : null,
+        ...(action ? { action } : {}),
       },
     ],
-    phase: 'sending',
-    stopping: false,
+    ...(tooBig ? {} : { phase: 'sending' as const, stopping: false }),
   }));
+  if (tooBig) return;
   setOwnTurn(true);
-  void run(++exchange, currentDoor(), id, text, photo);
+  void run(++exchange, currentDoor(), id, text, photo, action);
 }
 
 async function run(
@@ -323,6 +338,7 @@ async function run(
   id: string,
   text: string,
   photo: Photo | null,
+  action?: Action,
 ) {
   const clientTurnId = newClientTurnId();
   const saidAt = Date.now();
@@ -348,6 +364,7 @@ async function run(
       clientTurnId,
       text,
       photo?.data ?? undefined,
+      action,
     );
     if (mine !== exchange) return;
     if (answer === undefined || answer === 'removed') {
@@ -490,6 +507,15 @@ function takeBack(id: string) {
   const { draft, photo, messages } = useChat.getState();
   const back = messages.find((m) => m.id === id);
   if (back?.role !== 'me') return;
+  // A button's words are not typed ones: nothing goes to the message box.
+  if (back.action) {
+    useChat.setState({
+      messages: messages.filter((m) => m !== back),
+      phase: 'idle',
+    });
+    tellMe('ボタンの操作は送れませんでした');
+    return;
+  }
   // Its own picture goes with it; there is room for one.
   if (back.photo && photo)
     tellMe('送れなかった写真を戻しました。あとから選んだ写真は外れています');
@@ -517,6 +543,9 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
     patchStreaming({ thinking: false });
     const asked = messages.find((m) => m.role === 'me' && m.turnId === turnId);
     if (asked) patchMine(asked.id, { note: 'silent' });
+  } else if (event.type === 'ui') {
+    // Shown under her reply to this turn, once it is whole.
+    applyUi(event.messages, { turnId, anchor: streaming.id });
   } else if (event.type === 'forgotten') {
     // The named turn goes, and so does the request to forget it.
     const named = event.turnId;
@@ -526,6 +555,10 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
       (m) => m.role === 'gone' || (m.turnId !== turnId && !isNamed(m)),
     );
     useChat.setState({ messages: left });
+    dropSurfaces({
+      ids: new Set(messages.filter((m) => !left.includes(m)).map((m) => m.id)),
+      turns: new Set(named === null ? [turnId] : [turnId, named]),
+    });
     if (messages.some(isNamed)) markGone();
     // A line that came from the history goes by another name there.
     void sweep(exchange, currentDoor());
@@ -560,6 +593,9 @@ async function sweep(mine: number, door: Door | null) {
   const { messages } = useChat.getState();
   if (messages.every(left)) return;
   useChat.setState({ messages: messages.filter(left) });
+  dropSurfaces({
+    ids: new Set(messages.filter((m) => !left(m)).map((m) => m.id)),
+  });
   markGone();
 }
 
@@ -665,4 +701,5 @@ export function resetChat() {
   stale = false;
   heard = '';
   useChat.setState(useChat.getInitialState(), true);
+  resetSurfaces();
 }

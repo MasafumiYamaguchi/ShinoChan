@@ -18,6 +18,8 @@ export type TurnEvent =
   | { n: number; type: 'thinking' | 'silent' }
   | { n: number; type: 'text'; text: string }
   | { n: number; type: 'forgotten'; turnId: string | null }
+  // A2UI v1.0 messages, applied in order (src/a2ui/model.ts checks what is in them).
+  | { n: number; type: 'ui'; messages: unknown[] }
   | { n: number; type: 'done'; reason: 'stop' | 'cancelled' | 'failed' };
 
 // 'lost': no answer from her side (no signal, the PC is off). The request may have arrived.
@@ -172,6 +174,8 @@ function readEvent(e: unknown): TurnEvent | null {
       type: 'forgotten',
       turnId: typeof v.turnId === 'string' ? v.turnId : null,
     };
+  if (v.type === 'ui' && Array.isArray(v.messages))
+    return { n, type: 'ui', messages: v.messages };
   if (v.type === 'done')
     return {
       n,
@@ -268,17 +272,24 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
       );
     },
 
-    // picture: a JPEG in base64. With one, there may be no text.
+    // picture: a JPEG in base64. With one, there may be no text. action: a button of a
+    // surface was pressed (src/a2ui/model.ts); a PC older than that answers 400.
     async post(
       clientTurnId: string,
       text: string,
       picture?: string,
+      action?: object,
     ): Promise<PostAnswer> {
       const r = await call(
         fetch,
         `${base}/v1/turns`,
         token,
-        { clientTurnId, text, ...(picture ? { picture } : {}) },
+        {
+          clientTurnId,
+          text,
+          ...(picture ? { picture } : {}),
+          ...(action ? { action } : {}),
+        },
         'POST',
         picture ? PICTURE_GIVE_UP_MS : GIVE_UP_MS,
       );

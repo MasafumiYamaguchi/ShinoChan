@@ -50,6 +50,12 @@ export const ICONS = {
   keyboard:
     '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 14h8" /><g fill="currentColor" stroke="none"><circle cx="7" cy="10" r="1"/><circle cx="11" cy="10" r="1"/><circle cx="15" cy="10" r="1"/></g>',
   chat: '<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>',
+  // For the icons a surface names (src/screens/talk/Surface.tsx).
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  // Their dots filled, as for more.
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="1.2" fill="currentColor" stroke="none"/>',
+  warning:
+    '<path d="M12 4l9 15.5H3zM12 10v4"/><circle cx="12" cy="16.9" r="1.2" fill="currentColor" stroke="none"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

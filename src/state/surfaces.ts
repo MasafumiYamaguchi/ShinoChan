@@ -1,0 +1,44 @@
+import { create } from 'zustand';
+
+import {
+  applyMessages,
+  type Origin,
+  type Surface,
+  setAt,
+} from '../a2ui/model.js';
+
+// The A2UI surfaces of this conversation's screen (docs/connection.md, 「画面の部品」).
+// Only in memory: the PC keeps none of them, and the history has none.
+
+type SurfacesState = { surfaces: Surface[] };
+
+export const useSurfaces = create<SurfacesState>(() => ({ surfaces: [] }));
+
+// A 'ui' event of a turn.
+export function applyUi(messages: unknown, origin: Origin) {
+  useSurfaces.setState((s) => {
+    const surfaces = applyMessages(s.surfaces, messages, origin);
+    return surfaces === s.surfaces ? s : { surfaces };
+  });
+}
+
+// An input writes what is in it, at once. Nothing is sent until a button is pressed.
+export function writeData(surfaceId: string, path: string[], value: unknown) {
+  useSurfaces.setState((s) => ({
+    surfaces: s.surfaces.map((x) =>
+      x.id === surfaceId ? { ...x, data: setAt(x.data, path, value) } : x,
+    ),
+  }));
+}
+
+// Takes away the surfaces of what left the screen: messages by id, or whole turns.
+export function dropSurfaces(gone: { ids?: Set<string>; turns?: Set<string> }) {
+  useSurfaces.setState((s) => {
+    const left = s.surfaces.filter(
+      (x) => !gone.ids?.has(x.anchor) && !gone.turns?.has(x.turnId),
+    );
+    return left.length === s.surfaces.length ? s : { surfaces: left };
+  });
+}
+
+export const resetSurfaces = () => useSurfaces.setState({ surfaces: [] }, true);

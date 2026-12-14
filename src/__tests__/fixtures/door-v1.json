@@ -27,6 +27,73 @@
     "response": { "turnId": "0b0c0d0e-0000-4000-8000-000000000003" },
     "notOffered": 415
   },
+  "turnWithAction": {
+    "request": {
+      "clientTurnId": "c-20261215-0001",
+      "text": "これにする",
+      "action": {
+        "name": "pick",
+        "surfaceId": "menu",
+        "sourceComponentId": "ok",
+        "timestamp": "2026-12-15T00:00:00.000Z",
+        "context": { "choice": ["curry"] }
+      }
+    },
+    "response": { "turnId": "0b0c0d0e-0000-4000-8000-000000000004" }
+  },
+  "uiEvents": {
+    "events": [
+      { "n": 1, "type": "text", "text": "どれにしますか。" },
+      {
+        "n": 2,
+        "type": "ui",
+        "messages": [
+          {
+            "version": "1.0",
+            "createSurface": {
+              "surfaceId": "menu",
+              "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+              "components": [
+                {
+                  "id": "root",
+                  "component": "Column",
+                  "children": ["pick", "ok"]
+                },
+                {
+                  "id": "pick",
+                  "component": "ChoicePicker",
+                  "label": "夕ごはん",
+                  "options": [
+                    { "label": "カレー", "value": "curry" },
+                    { "label": "うどん", "value": "udon" }
+                  ],
+                  "value": { "@path": "/choice" },
+                  "displayStyle": "chips"
+                },
+                {
+                  "id": "ok",
+                  "component": "Button",
+                  "variant": "primary",
+                  "child": "okText",
+                  "action": {
+                    "event": {
+                      "name": "pick",
+                      "context": { "choice": { "@path": "/choice" } }
+                    }
+                  }
+                },
+                { "id": "okText", "component": "Text", "text": "これにする" }
+              ],
+              "dataModel": { "choice": [] }
+            }
+          }
+        ]
+      },
+      { "n": 3, "type": "done", "reason": "stop" }
+    ],
+    "next": 3,
+    "done": true
+  },
   "refusals": { "busy": 409, "sleeping": 423, "starting": 503 },
   "events": [
     {
