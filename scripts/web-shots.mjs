@@ -344,6 +344,28 @@ async function conversation() {
     await says('白いマグカップですね。');
     await page.waitForTimeout(1500);
     await shot(page, 'talk-12-photo');
+    // A surface (A2UI): a small form under her reply, and its button.
+    await send('ui');
+    await says('夕ごはんの注文');
+    await page.waitForTimeout(1500);
+    await shot(page, 'talk-14-ui');
+    await fill('しの', 'ゆう');
+    await tap('うどん');
+    await tap('大盛りにする');
+    // Opens in place; nothing is sent.
+    await tap('辛さの目安');
+    await says('0 は甘口');
+    await page.waitForTimeout(500);
+    await shot(page, 'talk-15-ui-filled');
+    await tap('品書き');
+    await says('650円');
+    await page.waitForTimeout(500);
+    await shot(page, 'talk-16-ui-tab');
+    await tap('注文する');
+    await says('「order」を受け取りました。');
+    await says('送りました');
+    await page.waitForTimeout(1500);
+    await shot(page, 'talk-17-ui-sent');
     await send('pc 4');
     await says('PC で話している途中です');
     await page.waitForTimeout(800);

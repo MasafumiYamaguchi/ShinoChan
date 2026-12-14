@@ -15,13 +15,15 @@
 |---|---|---|
 | `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403 `wrong`（数字が違う）／429（数字が出ていない・期限切れ・5 回まちがえた）／409 `full`（8 台つないでいる） |
 | `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?}`。`pictures: true` のときだけ写真を受ける |
-| `POST /v1/turns` | `{clientTurnId, text, picture?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
+| `POST /v1/turns` | `{clientTurnId, text, picture?, action?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
 | `GET /v1/turns/:id/events?after=n` | n より後の事象。無ければ 8 秒まで待つ | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
 
 形が違うときは 400。`clientTurnId` は英数字と `_` `-` で 8〜64 文字、`deviceName` は 1〜40 文字。
 
 `picture` は JPEG を base64 にしたもの（`data:` の頭は付けない、900,000 文字まで）で、1 つの文に 1 枚。写真だけなら `text` は空でよい。
+
+`action` は画面の部品のボタンを押したとき（下の「画面の部品」）。
 
 事象は `{n, type, ...}`。`type` は次のどれか。
 
@@ -31,7 +33,21 @@
 | `text` | `text` | 返事の一部。届いた順につなげる |
 | `silent` | — | 返事をしなかった |
 | `forgotten` | `turnId`（`null` もある） | 示したターンと、この頼みの文を画面から消す |
+| `ui` | `messages` | 画面の部品（A2UI）。`text` の後、`done` の前に来る |
 | `done` | `reason: 'stop'｜'cancelled'｜'failed'` | 終わり |
+
+### 画面の部品（A2UI、2026-12-15 に足した）
+
+返事の下に、選ぶ・打つ・押すための小さな画面（surface）を出す。形は A2UI v1.0（agent_to_renderer）の basic catalog の一部。
+
+- `ui` の `messages` は A2UI のメッセージの列で、順に当てる。どれも `"version": "1.0"` と次の 1 つを持つ: `createSurface {surfaceId, catalogId?, components?, dataModel?}`／`updateComponents {surfaceId, components}`（`id` ごとに入れ替え）／`updateDataModel {surfaceId, path?, value}`（`path` は JSON Pointer、無い・`/` なら全体。`value` が `null` ならその鍵を消す）／`deleteSurface {surfaceId}`。ほかの種類（`callRendererFunction` など）は無視する。
+- 部品は平らな列 `{id, component, ...}` で、`root` から描く。子は `child`・`children`（`id` の列か、`{componentId, path}` で `path` の配列の項ごとに 1 つ）。
+- 値は、そのままか、`{"@path": "/x"}`（`/` の無い道は、いま描いている項から）か、`{"@call": "formatString", "args": {"value": "… ${/x} …"}}`。
+- 描く部品: Text・Row・Column・List・Card・Divider・Tabs・Modal・Icon・Button・TextField・CheckBox・ChoicePicker・Slider・DateTimeInput。**Image・Video・AudioPlayer は描かない**（外の URL を読みに行くので）。知らない部品と知らない値は描かない。
+- 入力は、その場で画面の `dataModel` に書く。送るのはボタンを押したときだけ。
+- ボタンの `action: {event: {name, context?, userMessage?}}` を押すと、新しいターンを送る: `{clientTurnId, text, action: {name, surfaceId, sourceComponentId, timestamp, context}}`。`context` は今の `dataModel` で読んだ値。`text` は `userMessage`、無ければボタンの字、それも無ければ `name`（画面に自分の言葉として出し、PC も残す）。`action` は JSON で 4,000 文字まで、`text` は空にしない、写真は付けない。古い PC は 400 で断る（「送れなかった」と同じ）。`functionCall` は何もしない。
+- 画面の部品はアプリのメモリーにだけある。PC は残さず、`/v1/history` にも出ない。作ったターンの返事の下に出し、後のターンの更新はその場で変える。20 個まで（古いものから消す）。ターンを忘れると、その部品も消す。
+- 大きすぎる `ui`（メッセージ 50 個より多い、部品 300 個より多い）は丸ごと無視する。
 
 ### 履歴と記憶（2026-12-14 に足した）
 
@@ -62,6 +78,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/door/client.ts`: 契約の道ごとに関数 1 つ。失敗も値で返し（`lost`・`removed`・`busy` など）、例外を投げず、自分では送り直さない。
 - `src/state/link.ts`: つないでいるか、しのが今どうしているか。`/v1/state` を 15 秒おき（話し中は 3 秒、届かない・眠っている・支度中は 5 秒）に聞く。返事を受けている間は聞かない。1 回の失敗では「届きません」にせず、2 回続いたらそうする。
 - `src/state/chat.ts`: 送る・受ける・止める・送り直す。断られた文（409・423・503）は入力欄に戻す。
+- `src/a2ui/model.ts`・`src/state/surfaces.ts`・`src/screens/talk/Surface.tsx`: 画面の部品。メッセージを当てる・値を読む・描く。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
@@ -71,7 +88,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`（意味はファイルの頭）。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。
 
 スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
 

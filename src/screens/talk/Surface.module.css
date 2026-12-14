@@ -205,7 +205,9 @@
 }
 
 .borderless {
-  padding: 0 8px;
+  height: 40px;
+  padding: 0;
+  justify-content: flex-start;
 }
 
 /* Inputs. */
@@ -346,9 +348,12 @@
   border-radius: var(--radius-pill);
 }
 
+/* In a box as tall as the 32px band (lynx-ui's): its own height, in the middle. Not
+   100%: an absolute box is not sized from top + bottom in Lynx. */
 .indicator {
   width: 100%;
-  height: 100%;
+  height: 6px;
+  margin-top: 13px;
   background-color: var(--accent);
   border-radius: var(--radius-pill);
 }

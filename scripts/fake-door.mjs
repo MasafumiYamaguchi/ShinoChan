@@ -159,7 +159,7 @@ function sampleSurface() {
           component: 'Tabs',
           tabs: [
             { title: '注文', child: 'form' },
-            { title: 'メニュー', child: 'menuCard' },
+            { title: '品書き', child: 'menuCard' },
           ],
         },
         {

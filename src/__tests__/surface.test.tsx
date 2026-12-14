@@ -58,6 +58,7 @@ const SURFACE = {
           'mystery',
           'line',
           'hint',
+          'help',
           'send',
         ],
       },
@@ -136,6 +137,20 @@ const SURFACE = {
       { id: 'line', component: 'Divider' },
       { id: 'hint', component: 'Modal', trigger: 'hintText', content: 'more' },
       { id: 'hintText', component: 'Text', text: '目安' },
+      {
+        id: 'help',
+        component: 'Modal',
+        trigger: 'helpButton',
+        content: 'more',
+      },
+      {
+        id: 'helpButton',
+        component: 'Button',
+        variant: 'borderless',
+        child: 'helpText',
+        action: { event: { name: 'press' } },
+      },
+      { id: 'helpText', component: 'Text', text: 'ヘルプ' },
       { id: 'more', component: 'Text', text: '3 で中辛です' },
       {
         id: 'send',
@@ -245,7 +260,7 @@ test('a surface is drawn, and its inputs write its data', async () => {
 });
 
 test('its button sends while she can talk, and is off while she cannot', async () => {
-  shown();
+  const { getByText } = shown();
   await tap('カレー');
   useLink.setState({ status: 'linked', presence: { state: 'ready' } });
   await act(async () => {});
@@ -262,6 +277,10 @@ test('its button sends while she can talk, and is off while she cannot', async (
   expect(label('注文する、無効')).not.toBeNull();
   await tap('注文する、無効');
   expect(acted).toHaveLength(1);
+  // A button that opens a modal only opens it, even now.
+  await tap('ヘルプ');
+  expect(acted).toHaveLength(1);
+  expect(getByText('3 で中辛です')).toBeInTheDocument();
 });
 
 test('a later turn changes the surface where it is; delete takes it away', async () => {

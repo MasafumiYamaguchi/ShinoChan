@@ -363,17 +363,31 @@ function Tabs({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
   );
 }
 
-// Opens in place, under what opens it.
+// Opens in place, under what opens it. A button that opens it does only that: its own
+// action is not sent.
 function Modal({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
   const [open, setOpen] = useState(false);
-  const trigger = node(ctx, c.trigger, at);
+  const toggle = () => setOpen(!open);
+  const t = isId(c.trigger) ? ctx.surface.components.get(c.trigger) : undefined;
+  const button = t?.component === 'Button' && !at.trail.includes(t.id);
+  const trigger =
+    t && button ? (
+      <Button
+        ctx={ctx}
+        c={t}
+        at={{ ...at, depth: at.depth + 1, trail: [...at.trail, t.id] }}
+        opens={toggle}
+      />
+    ) : (
+      node(ctx, c.trigger, at)
+    );
   const content = open
     ? node({ ...ctx, budget: { left: BUDGET } }, c.content, at)
     : null;
   if (!trigger) return null;
   return (
     <view className={styles.colStack}>
-      <view className={styles.cell} bindtap={() => setOpen(!open)}>
+      <view className={styles.cell} bindtap={button ? undefined : toggle}>
         {trigger}
       </view>
       {content ? (
@@ -396,11 +410,22 @@ function Modal({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
   );
 }
 
-function Button({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
+function Button({
+  ctx,
+  c,
+  at,
+  opens,
+}: {
+  ctx: Ctx;
+  c: Component;
+  at: At;
+  // It opens a modal (and works whatever she is doing).
+  opens?: () => void;
+}) {
   const variant = String(c.variant ?? 'default');
   const primary = variant === 'primary';
   const borderless = variant === 'borderless';
-  const off = !ctx.can;
+  const off = !opens && !ctx.can;
   const tone: Tone = off ? 'muted' : primary ? 'on-primary' : 'ink';
   const content = node(ctx, c.child, { ...at, tone });
   const label = labelOf(ctx.surface, c.child, at.base);
@@ -418,7 +443,8 @@ function Button({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
       accessibility-label={off ? `${label}、無効` : label}
       accessibility-traits="button"
       bindtap={
-        off
+        opens ??
+        (off
           ? undefined
           : () => {
               // The surface as it is now: what was typed a moment ago is in it.
@@ -427,7 +453,7 @@ function Button({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
                 .surfaces.find((s) => s.id === ctx.surface.id);
               const sent = now && actionOf(now, c, at.base, label);
               if (sent) act(sent.text, sent.action);
-            }
+            })
       }
     >
       {content ?? <text className={TONE_CLASS[tone]}>{label}</text>}
