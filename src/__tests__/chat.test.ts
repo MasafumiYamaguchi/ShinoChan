@@ -247,12 +247,12 @@ test('forgetting takes the named turn and the request off the screen', async () 
   expect(texts()).toEqual(['-', '忘れました。']);
 });
 
-const line = (id: string, from: string, words: string) => ({
+const line = (id: string, from: string, words: string, at = Date.now()) => ({
   id,
   turn: 's1_1',
   from,
   text: words,
-  at: new Date().toISOString(),
+  at: new Date(at).toISOString(),
 });
 const history = (...lines: object[]): Answer => [200, { lines, before: null }];
 
@@ -393,18 +393,89 @@ test('words that did not get through stay when the rest is read again', async ()
   answer('history', history(line('a', 'me', 'ただいま')));
   await resume(true);
   expect(texts().sort()).toEqual(['ただいま', '大事な長い文'].sort());
-  // The PC has them after all: once, and still marked.
+  // The PC has them after all: it keeps only what she answered, so once, unmarked.
   answer('history', history(line('b', 'me', '大事な長い文')));
   await resume(true);
   expect(texts()).toEqual(['大事な長い文']);
   expect(useChat.getState().messages[0]).toMatchObject({
     id: 'b',
-    note: 'failed',
+    note: null,
   });
   // Forgotten there: gone here too.
   answer('history', history());
   await resume(true);
   expect(texts()).toEqual([]);
+});
+
+// What a lost turn leaves when the history cannot say whether she kept it.
+const lostHere = (words: string, at: number, photo = false) =>
+  useChat.setState({
+    messages: [
+      {
+        id: `m:${at}`,
+        role: 'me',
+        text: words,
+        photo: photo ? { data: 'AAAA', width: 4, height: 3 } : null,
+        at,
+        turnId: 't1',
+        read: true,
+        note: 'failed',
+      },
+    ],
+  });
+
+test('a lost turn she did answer is no failure once the history can say', async () => {
+  const at = Date.now();
+  lostHere('おやすみ', at);
+  answer(
+    'history',
+    history(
+      line('b', 'shino', 'おやすみなさい。', at + 40_000),
+      line('a', 'me', 'おやすみ', at + 40_000),
+    ),
+  );
+  await resume(true);
+  expect(texts()).toEqual(['おやすみ', 'おやすみなさい。']);
+  expect(useChat.getState().messages[0]).toMatchObject({ id: 'a', note: null });
+});
+
+test('the same words said again: the lost one is the nearer line', async () => {
+  const at = Date.now() - 120_000;
+  lostHere('おやすみ', at);
+  // A: the lost one, answered; B: the same words typed again later, answered too.
+  answer(
+    'history',
+    history(
+      line('b2', 'shino', 'はい。', at + 100_000),
+      line('b', 'me', 'おやすみ', at + 100_000),
+      line('a2', 'shino', 'おやすみなさい。', at + 30_000),
+      line('a', 'me', 'おやすみ', at + 30_000),
+    ),
+  );
+  await resume(true);
+  expect(useChat.getState().messages.map((m) => m.id)).toEqual([
+    'a',
+    'a2',
+    'b',
+    'b2',
+  ]);
+  expect(
+    useChat.getState().messages.filter((m) => m.role === 'me' && m.note),
+  ).toEqual([]);
+});
+
+test('words lost before they were said are not a line from earlier', async () => {
+  const at = Date.now();
+  lostHere('おやすみ', at);
+  // The same words, answered five minutes before: another exchange.
+  answer('history', history(line('a', 'me', 'おやすみ', at - 300_000)));
+  await resume(true);
+  expect(
+    useChat.getState().messages.map((m) => [m.id, m.role === 'me' && m.note]),
+  ).toEqual([
+    ['a', null],
+    [`m:${at}`, 'failed'],
+  ]);
 });
 
 test('a history that only fails does not make her unreachable', async () => {

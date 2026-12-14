@@ -28,12 +28,15 @@ object Page {
 
     // Lynx loads a page's fonts in the background. Its texts are drawn again when one arrives;
     // its text boxes are not, and kept the phone's font after most starts. With this it has
-    // the packed ones the moment it asks.
+    // the packed ones the moment it asks. A font that cannot be read is the phone's font, not
+    // a stop: Lynx asks while it lays the text out, and does not catch.
     fun fontsAtOnce(context: Context) {
         val assets = context.assets
-        val files = assets.list("$ROOT/$FONTS").orEmpty().toList()
+        val files = runCatching { assets.list("$ROOT/$FONTS") }.getOrNull().orEmpty().toList()
         TypefaceCache.addLazyProvider { family, _ ->
-            fontFile(family, files)?.let { Typeface.createFromAsset(assets, "$ROOT/$FONTS/$it") }
+            fontFile(family, files)?.let {
+                runCatching { Typeface.createFromAsset(assets, "$ROOT/$FONTS/$it") }.getOrNull()
+            }
         }
     }
 

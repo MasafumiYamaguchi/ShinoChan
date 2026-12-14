@@ -180,20 +180,13 @@ export async function resume(anew = false) {
   const since = Date.now() - LATELY_MS;
   const lines = answer.lines.filter((l) => l.at >= since).map(fromLine);
   // What only this screen knows: the places of what was forgotten, and which words did not
-  // get through. The PC may have those words all the same: then they are its line.
+  // get through. The PC may have those words all the same: it keeps a turn only once her
+  // answer is whole, so then they did get through, and they are its line, unmarked.
+  const taken = new Set<string>();
   const ours = useChat.getState().messages.filter((m) => {
     if (m.role !== 'me' || m.note !== 'failed') return m.role === 'gone';
-    const line = lines.find(
-      (l): l is Mine =>
-        l.role === 'me' &&
-        l.note === null &&
-        (l.id === m.id ||
-          (OURS.test(m.id) &&
-            Math.abs(l.at - m.at) < SAME_MS &&
-            !l.photo === !m.photo &&
-            plain(l.text) === plain(m.text))),
-    );
-    if (line) line.note = 'failed';
+    const line = theLine(lines, m, taken);
+    if (line) taken.add(line.id);
     // One that was the PC's, and is not any more, was forgotten.
     return !line && OURS.test(m.id);
   });
@@ -202,7 +195,30 @@ export async function resume(anew = false) {
   });
 }
 
-// The PC dates a line by the end of her answer.
+// The PC's line for words this screen marked as not got through: its own, or (sent from here
+// and lost on the way back) the same words, dated by the end of her answer, so not before
+// they were said (but for the two clocks), and the nearest of those. The same words sent
+// again and answered are a later line, and stay unmarked as they are.
+function theLine(lines: (Mine | Hers)[], m: Mine, taken: Set<string>) {
+  let best: Mine | undefined;
+  for (const l of lines) {
+    if (l.role !== 'me' || taken.has(l.id)) continue;
+    if (l.id === m.id) return l;
+    if (
+      !OURS.test(m.id) ||
+      l.at < m.at - CLOCKS_MS ||
+      l.at - m.at >= SAME_MS ||
+      !l.photo !== !m.photo ||
+      plain(l.text) !== plain(m.text)
+    )
+      continue;
+    if (!best || l.at < best.at) best = l;
+  }
+  return best;
+}
+// The longest a written turn takes to its end: thinking gives up at 120 s (phone.deep), and
+// a second try and the answer itself come on top. Not CLOCKS_MS, which is only the two
+// clocks' difference.
 const SAME_MS = 5 * 60_000;
 
 type Lately = Awaited<ReturnType<Door['history']>>;
