@@ -5,11 +5,11 @@ import { MemoryRouter } from 'react-router';
 
 import { App } from '../App';
 import { showSample } from '../dev/samples';
-import { SurfaceView } from '../screens/talk/Surface';
+import { Guard, SurfaceView } from '../screens/talk/Surface';
 import * as chat from '../state/chat' with { rstest: 'importActual' };
 import { resetChat, useChat } from '../state/chat';
 import { resetLink, useLink } from '../state/link';
-import { applyUi, useSurfaces } from '../state/surfaces';
+import { applyUi, surfaceTyping, useSurfaces } from '../state/surfaces';
 
 // A surface drawn under her reply (src/screens/talk/Surface.tsx).
 
@@ -128,6 +128,7 @@ const SURFACE = {
       {
         id: 'menuPrice',
         component: 'Text',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
         text: { '@call': 'formatString', args: { value: '${price}円' } },
       },
       { id: 'photo', component: 'Image', url: 'https://example.com/a.png' },
@@ -309,4 +310,160 @@ test('a later turn changes the surface where it is; delete takes it away', async
     }),
   );
   expect(queryByText('送りました')).toBeNull();
+});
+
+const make = (components: object[], dataModel: object = {}) => {
+  resetChat();
+  applyUi(
+    [
+      {
+        version: '1.0',
+        createSurface: { surfaceId: 'x', components, dataModel },
+      },
+    ],
+    { turnId: 't0', anchor: 'her0' },
+  );
+  return render(<SurfaceView id="x" />);
+};
+
+test('tabs and templates that multiply are drawn within one budget', () => {
+  // Each level: a column of two tabs, both opening the next level. 2^20 without care.
+  const levels = 20;
+  const components: object[] = [
+    { id: 'root', component: 'Column', children: ['l0'] },
+  ];
+  for (let i = 0; i < levels; i++)
+    components.push(
+      { id: `l${i}`, component: 'Column', children: [`a${i}`, `b${i}`] },
+      {
+        id: `a${i}`,
+        component: 'Tabs',
+        tabs: [{ title: 'あ', child: `l${i + 1}` }],
+      },
+      {
+        id: `b${i}`,
+        component: 'Tabs',
+        tabs: [{ title: 'い', child: `l${i + 1}` }],
+      },
+    );
+  components.push({ id: `l${levels}`, component: 'Text', text: '底' });
+  const started = Date.now();
+  const { container, unmount } = make(components);
+  expect(container.querySelectorAll('view').length).toBeLessThan(2000);
+  expect(Date.now() - started).toBeLessThan(5000);
+  unmount();
+
+  // A template in a template: 100 x 100 items.
+  const items = Array.from({ length: 100 }, () => ({
+    inner: Array.from({ length: 100 }, () => ({ w: '葉' })),
+  }));
+  const nested = make(
+    [
+      {
+        id: 'root',
+        component: 'List',
+        children: { componentId: 'outer', path: '/items' },
+      },
+      {
+        id: 'outer',
+        component: 'List',
+        children: { componentId: 'leaf', path: 'inner' },
+      },
+      { id: 'leaf', component: 'Text', text: { '@path': 'w' } },
+    ],
+    { items },
+  );
+  expect(nested.getAllByText('葉').length).toBeLessThanOrEqual(400);
+});
+
+test('a modal opened after the surface spent its budget still shows what is in it', async () => {
+  const lists = ['l1', 'l2', 'l3', 'l4'];
+  const { getByText } = make(
+    [
+      { id: 'root', component: 'Column', children: ['hint', ...lists] },
+      { id: 'hint', component: 'Modal', trigger: 'open', content: 'inside' },
+      { id: 'open', component: 'Text', text: '開く' },
+      { id: 'inside', component: 'Text', text: '中身' },
+      ...lists.map((id) => ({
+        id,
+        component: 'List',
+        children: { componentId: 'item', path: '/items' },
+      })),
+      { id: 'item', component: 'Text', text: '項' },
+    ],
+    { items: Array.from({ length: 100 }, () => ({})) },
+  );
+  await act(async () => {
+    fireEvent.tap(getByText('開く'));
+  });
+  expect(getByText('中身')).toBeInTheDocument();
+});
+
+test('inherited names and values that are not strings draw nothing', () => {
+  const odd = { toString: 1 };
+  const { getByText, queryAllByText } = make(
+    [
+      {
+        id: 'root',
+        component: 'Row',
+        justify: 'constructor',
+        align: 'toString',
+        variant: odd,
+        children: ['i1', 'i2', 'i3', 'i4', 't1', 'f', 'list', 'b'],
+      },
+      { id: 'i1', component: 'Icon', name: 'constructor' },
+      { id: 'i2', component: 'Icon', name: 'toString' },
+      { id: 'i3', component: 'Icon', name: '__proto__' },
+      { id: 'i4', component: 'Icon', name: odd },
+      { id: 't1', component: 'Text', text: '残る', variant: odd },
+      { id: 'f', component: 'TextField', label: '欄', variant: odd },
+      {
+        id: 'list',
+        component: 'List',
+        children: { componentId: odd, path: '/a' },
+      },
+      {
+        id: 'b',
+        component: 'Button',
+        variant: odd,
+        child: 'bi',
+        action: { event: { name: 'star' } },
+      },
+      { id: 'bi', component: 'Icon', name: 'star' },
+    ],
+    { a: [1, 2] },
+  );
+  expect(getByText('残る')).toBeInTheDocument();
+  expect(getByText('欄')).toBeInTheDocument();
+  expect(queryAllByText('constructor')).toEqual([]);
+  // An icon alone: its action's name for the screen reader.
+  expect(label('star、無効')).not.toBeNull();
+});
+
+test('a surface that cannot be drawn is left out alone', () => {
+  const Broken = () => {
+    throw new Error('broken');
+  };
+  const { queryByText } = render(
+    <view>
+      <Guard>
+        <Broken />
+      </Guard>
+      <text>ほかは残る</text>
+    </view>,
+  );
+  expect(queryByText('ほかは残る')).not.toBeNull();
+});
+
+test('while a field of a surface has the keyboard, the thread knows', async () => {
+  make([{ id: 'root', component: 'TextField', label: '名前' }]);
+  const field = label('名前') as Element;
+  await act(async () => {
+    field.dispatchEvent(new CustomEvent('bindEvent:focus', { detail: {} }));
+  });
+  expect(surfaceTyping()).toBe(true);
+  await act(async () => {
+    field.dispatchEvent(new CustomEvent('bindEvent:blur', { detail: {} }));
+  });
+  expect(surfaceTyping()).toBe(false);
 });

@@ -2,7 +2,7 @@ import { memo } from '@lynx-js/react';
 
 import { probe } from '../../dev/probe.js';
 import { clip } from '../../native/clip.js';
-import { canTalk, type Mine, useChat } from '../../state/chat.js';
+import { canResend, canTalk, type Mine, useChat } from '../../state/chat.js';
 import { useLink } from '../../state/link.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { Icon } from '../../ui/Icon.js';
@@ -65,7 +65,7 @@ export const MyMessage = memo(function MyMessage({
         ) : null}
       </view>
       {note ? <text className={styles.meNote}>{NOTE[note]}</text> : null}
-      {note === 'failed' ? <Again id={id} /> : null}
+      {note === 'failed' && canResend(message) ? <Again id={id} /> : null}
     </view>
   );
 });

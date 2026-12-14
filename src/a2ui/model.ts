@@ -35,7 +35,7 @@ const record = (v: unknown): Record<string, unknown> | null =>
     ? (v as Record<string, unknown>)
     : null;
 // Lynx's engine has no Object.hasOwn (es2020).
-const own = (o: object, key: string) =>
+export const own = (o: object, key: string) =>
   // biome-ignore lint/suspicious/noPrototypeBuiltins: no Object.hasOwn here
   Object.prototype.hasOwnProperty.call(o, key);
 
@@ -82,8 +82,9 @@ export function setAt(
   if (tokens.some((t) => UNSAFE.has(t))) return data;
   if (!tokens.length) return value === null ? {} : value;
   const [head, ...rest] = tokens;
-  if (Array.isArray(data) && /^\d+$/.test(head)) {
-    const i = Number(head);
+  if (Array.isArray(data) && (/^\d+$/.test(head) || head === '-')) {
+    // '-': past the last item (RFC 6901), so a new one at the end.
+    const i = head === '-' ? data.length : Number(head);
     const copy = [...data];
     if (!rest.length && (value === null || value === undefined)) {
       if (i < copy.length) copy.splice(i, 1);
@@ -109,9 +110,10 @@ export function setAt(
 export function resolve(v: unknown, data: unknown, base: string[]): unknown {
   const o = record(v);
   if (!o) return v;
-  const path = o['@path'] ?? o.path;
+  const path = o['@path'];
   if (typeof path === 'string') return getAt(data, resolvePath(path, base));
-  const call = o['@call'] ?? o.call;
+  // formatString is the only function.
+  const call = o['@call'];
   if (call === 'formatString') {
     const args = record(o.args);
     const template = args?.value;
@@ -127,7 +129,7 @@ export function resolve(v: unknown, data: unknown, base: string[]): unknown {
 // The path a value is bound to, for an input that writes back.
 export function boundPath(v: unknown, base: string[]): string[] | null {
   const o = record(v);
-  const path = o?.['@path'] ?? o?.path;
+  const path = o?.['@path'];
   return typeof path === 'string' ? resolvePath(path, base) : null;
 }
 
@@ -303,23 +305,42 @@ export function actionOf(
 
 // The words a component shows, for a button's label: its own Text, or the first one
 // under it.
-export function labelOf(
-  surface: Surface,
-  id: unknown,
-  base: string[],
-  depth = 0,
-): string {
-  if (!isId(id) || depth > MAX_DEPTH) return '';
-  const c = surface.components.get(id);
-  if (!c) return '';
-  if (c.component === 'Text')
-    return plainText(asText(resolve(c.text, surface.data, base)));
-  for (const child of childIds(c)) {
-    const words = labelOf(surface, child, base, depth + 1);
-    if (words) return words;
-  }
-  return '';
+// Each component is looked at once, and only so many: a graph that names the same ones
+// over and over does not make it long.
+export function labelOf(surface: Surface, id: unknown, base: string[]): string {
+  const seen = new Set<string>();
+  let left = LABEL_BUDGET;
+  const walk = (id: unknown, depth: number): string => {
+    if (!isId(id) || depth > MAX_DEPTH || seen.has(id) || left <= 0) return '';
+    seen.add(id);
+    left--;
+    const c = surface.components.get(id);
+    if (!c) return '';
+    if (c.component === 'Text')
+      return plainText(asText(resolve(c.text, surface.data, base)));
+    for (const child of childIds(c)) {
+      const words = walk(child, depth + 1);
+      if (words) return words;
+    }
+    return '';
+  };
+  return walk(id, 0);
 }
+const LABEL_BUDGET = 100;
+
+// What a button is called when it has no words: its action's name.
+export function actionName(button: Component): string {
+  const name = record(record(button.action)?.event)?.name;
+  return typeof name === 'string' ? name.trim() : '';
+}
+
+// A key of a map, only if it is the map's own (not 'constructor', 'toString'…).
+export function lookUp<T>(map: Record<string, T>, key: unknown): T | undefined {
+  return typeof key === 'string' && own(map, key) ? map[key] : undefined;
+}
+
+// A string as given, else nothing (never String() of something that is not one).
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 // The ids a component names as its own (not a template's items).
 export function childIds(c: Component): string[] {

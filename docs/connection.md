@@ -42,7 +42,7 @@
 
 - `ui` の `messages` は A2UI のメッセージの列で、順に当てる。どれも `"version": "1.0"` と次の 1 つを持つ: `createSurface {surfaceId, catalogId?, components?, dataModel?}`／`updateComponents {surfaceId, components}`（`id` ごとに入れ替え）／`updateDataModel {surfaceId, path?, value}`（`path` は JSON Pointer、無い・`/` なら全体。`value` が `null` ならその鍵を消す）／`deleteSurface {surfaceId}`。ほかの種類（`callRendererFunction` など）は無視する。
 - 部品は平らな列 `{id, component, ...}` で、`root` から描く。子は `child`・`children`（`id` の列か、`{componentId, path}` で `path` の配列の項ごとに 1 つ）。
-- 値は、そのままか、`{"@path": "/x"}`（`/` の無い道は、いま描いている項から）か、`{"@call": "formatString", "args": {"value": "… ${/x} …"}}`。
+- 値は、そのままか、`{"@path": "/x"}`（`/` の無い道は、いま描いている項から）か、`{"@call": "formatString", "args": {"value": "… ${/x} …"}}`。関数は `formatString` だけで、ほかの `@call` は空として扱う。
 - 描く部品: Text・Row・Column・List・Card・Divider・Tabs・Modal・Icon・Button・TextField・CheckBox・ChoicePicker・Slider・DateTimeInput。**Image・Video・AudioPlayer は描かない**（外の URL を読みに行くので）。知らない部品と知らない値は描かない。
 - 入力は、その場で画面の `dataModel` に書く。送るのはボタンを押したときだけ。
 - ボタンの `action: {event: {name, context?, userMessage?}}` を押すと、新しいターンを送る: `{clientTurnId, text, action: {name, surfaceId, sourceComponentId, timestamp, context}}`。`context` は今の `dataModel` で読んだ値。`text` は `userMessage`、無ければボタンの字、それも無ければ `name`（画面に自分の言葉として出し、PC も残す）。`action` は JSON で 4,000 文字まで、`text` は空にしない、写真は付けない。古い PC は 400 で断る（「送れなかった」と同じ）。`functionCall` は何もしない。

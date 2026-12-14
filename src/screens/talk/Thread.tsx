@@ -2,7 +2,7 @@ import { List, type ListRef } from '@lynx-js/lynx-ui';
 import { useEffect, useRef } from '@lynx-js/react';
 
 import { type Message, useChat } from '../../state/chat.js';
-import { useSurfaces } from '../../state/surfaces.js';
+import { surfaceTyping, useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
 import {
   DateChip,
@@ -113,7 +113,8 @@ export function Thread() {
   const onHeight = (next: number) => {
     const before = height.current;
     height.current = next;
-    if (next >= before) return;
+    // Not while a surface's input has the keyboard: it would go out of sight.
+    if (next >= before || surfaceTyping()) return;
     clearTimeout(settle.current);
     settle.current = setTimeout(
       () => list.current?.scrollTo(true, 'bottom', count - 1, 0),

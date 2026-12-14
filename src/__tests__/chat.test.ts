@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 import { type Action, actionOf, type Component } from '../a2ui/model';
 import {
   act,
+  canResend,
   follow,
   fromLine,
   type Mine,
@@ -747,5 +748,58 @@ test('forgetting the turn takes its surface too; a new link takes them all', asy
 
   await pickerShown();
   resetChat();
+  expect(surfaces()).toEqual([]);
+});
+
+test('a button with only spaces for words sends its action name', async () => {
+  await pickerShown();
+  answer('turns', [202, { turnId: 't2' }]);
+  act('   ', {
+    name: 'pick',
+    surfaceId: 'menu',
+    sourceComponentId: 'ok',
+    timestamp: new Date().toISOString(),
+    context: {},
+  });
+  expect(posts()[1]?.text).toBe('pick');
+});
+
+test('an action too big is not offered again', async () => {
+  await pickerShown();
+  act('これにする', {
+    name: 'pick',
+    surfaceId: 'menu',
+    sourceComponentId: 'ok',
+    timestamp: new Date().toISOString(),
+    context: { words: 'あ'.repeat(4000) },
+  });
+  const failed = useChat.getState().messages[2] as Mine;
+  expect(canResend(failed)).toBe(false);
+  useChat.getState().resend(failed.id);
+  await settle();
+  expect(posts()).toHaveLength(1);
+});
+
+test('read anew from the history: a surface follows its words, or goes with them', async () => {
+  await pickerShown();
+  const [mine, reply] = useChat.getState().messages;
+  const at = reply?.at ?? Date.now();
+  // The history names the same exchange otherwise.
+  answer(
+    'history',
+    history(
+      line('h2', 'shino', 'どれにしますか。', at),
+      line('h1', 'me', mine?.role === 'me' ? mine.text : '', at),
+    ),
+  );
+  void resume(true);
+  await settle();
+  expect(texts()).toEqual(['夕ごはん', 'どれにしますか。']);
+  expect(surfaces()[0]).toMatchObject({ anchor: 'h2', turnId: 's1_1' });
+
+  // Forgotten (in the history's screens): read anew, and the surface goes too.
+  answer('history', history());
+  void resume(true);
+  await settle();
   expect(surfaces()).toEqual([]);
 });

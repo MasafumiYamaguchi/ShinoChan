@@ -244,6 +244,7 @@ function sampleSurface() {
         text('menuName', { '@path': 'name' }, { weight: 1 }),
         text(
           'menuPrice',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
           { '@call': 'formatString', args: { value: '${price}円' } },
           { variant: 'caption' },
         ),

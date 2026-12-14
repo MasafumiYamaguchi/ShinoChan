@@ -14,7 +14,12 @@ import {
   setOwnTurn,
   useLink,
 } from './link.js';
-import { applyUi, dropSurfaces, resetSurfaces } from './surfaces.js';
+import {
+  applyUi,
+  dropSurfaces,
+  resetSurfaces,
+  useSurfaces,
+} from './surfaces.js';
 import { tellMe } from './ui.js';
 
 // The conversation on this phone's screen. Her replies come from the PC, sentence by
@@ -144,7 +149,12 @@ export const useChat = create<ChatState>((set, get) => ({
 
   resend: (id) => {
     const message = get().messages.find((m) => m.id === id);
-    if (message?.role !== 'me' || !canTalk(get(), useLink.getState())) return;
+    if (
+      message?.role !== 'me' ||
+      !canResend(message) ||
+      !canTalk(get(), useLink.getState())
+    )
+      return;
     set((s) => ({ messages: s.messages.filter((m) => m.id !== id) }));
     say(message.text, message.photo, message.action);
   },
@@ -154,8 +164,14 @@ export const useChat = create<ChatState>((set, get) => ({
 // shows as mine (and the PC keeps).
 export function act(text: string, action: Action) {
   if (!canTalk(useChat.getState(), useLink.getState())) return;
-  say([...text].slice(0, MAX_TEXT).join(''), null, action);
+  // Never only spaces: the PC takes no empty words.
+  const words = text.trim() || action.name.trim() || 'press';
+  say([...words].slice(0, MAX_TEXT).join(''), null, action);
 }
+
+// An action too big for the contract fails the same way each time: no "send again".
+const fits = (action: Action) => JSON.stringify(action).length <= MAX_ACTION;
+export const canResend = (m: Mine) => !m.action || fits(m.action);
 
 // How far back the conversation's screen goes by itself.
 const LATELY_MS = 12 * 60 * 60_000;
@@ -207,9 +223,38 @@ export async function resume(anew = false) {
     // One that was the PC's, and is not any more, was forgotten.
   }
   const ours = now.filter((m) => m.role === 'gone' || kept.has(m.id));
-  useChat.setState({
-    messages: [...lines.reverse(), ...ours].sort((a, b) => a.at - b.at),
-  });
+  const next = [...lines.reverse(), ...ours].sort((a, b) => a.at - b.at);
+  moveSurfaces(now, next);
+  useChat.setState({ messages: next });
+}
+
+// The screen is read anew: each surface goes under the same words as before (the history
+// names them otherwise), or, when those were forgotten, away.
+function moveSurfaces(before: Message[], after: Message[]) {
+  const taken = new Set<string>();
+  useSurfaces.setState((s) => ({
+    surfaces: s.surfaces.flatMap((x) => {
+      const old =
+        before.find((m) => m.id === x.anchor) ??
+        lastOf(
+          before.filter((m) => m.role !== 'gone' && m.turnId === x.turnId),
+        );
+      // Not on the screen now: nothing to follow.
+      if (!old || old.role === 'gone') return [x];
+      const same =
+        after.find((m) => m.id === old.id) ??
+        after.find(
+          (m) =>
+            m.role === old.role &&
+            !taken.has(m.id) &&
+            plain(m.text) === plain(old.text) &&
+            Math.abs(m.at - old.at) < SAME_MS,
+        );
+      if (!same || same.role === 'gone') return [];
+      taken.add(same.id);
+      return [{ ...x, anchor: same.id, turnId: same.turnId ?? x.turnId }];
+    }),
+  }));
 }
 
 // The PC's line for words this screen marked as not got through: its own, or (sent from here
@@ -309,7 +354,7 @@ const patchMine = (id: string, patch: Partial<Mine>) =>
 function say(text: string, photo: Photo | null, action?: Action) {
   const id = nextId();
   // Too big for the contract: it would be refused, so it is not sent.
-  const tooBig = !!action && JSON.stringify(action).length > MAX_ACTION;
+  const tooBig = !!action && !fits(action);
   useChat.setState((s) => ({
     messages: [
       ...s.messages,

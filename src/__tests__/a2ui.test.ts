@@ -50,6 +50,7 @@ test('JSON Pointer: read, write, delete', () => {
   expect(setAt({ a: 1, b: 2 }, pointer('/a'), null)).toEqual({ b: 2 });
   expect(setAt([1, 2, 3], ['1'], null)).toEqual([1, 3]);
   expect(setAt([1], ['5'], 2)).toEqual([1, 2]);
+  expect(setAt({ list: [1] }, pointer('/list/-'), 2)).toEqual({ list: [1, 2] });
   expect(setAt({ a: 1 }, [], { b: 2 })).toEqual({ b: 2 });
   expect(setAt({ a: 1 }, [], null)).toEqual({});
   const unsafe = setAt({}, ['__proto__', 'polluted'], true);
@@ -68,12 +69,14 @@ test('dynamic values: literals, paths, formatString', () => {
     resolve(
       {
         '@call': 'formatString',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
         args: { value: 'こんにちは、${/user/name}さん（${price}円）' },
       },
       data,
       ['items', '0'],
     ),
   ).toBe('こんにちは、しのさん（800円）');
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
   expect(formatString('${/nothing}!', data, [])).toBe('!');
   // Another function is not known here.
   expect(resolve({ '@call': 'now', args: {} }, data, [])).toBeUndefined();
@@ -257,6 +260,7 @@ test('a button: its words, its context, and what is not sent', () => {
         },
         userMessage: {
           '@call': 'formatString',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
           args: { value: '${/name}に決めた' },
         },
       },
@@ -298,4 +302,40 @@ test('a label is found under a cycle without looping', () => {
     ORIGIN,
   )[0] as Surface;
   expect(labelOf(s, 'a', [])).toBe('');
+});
+
+test('a label is found in a graph that names the same components over and over, quickly', () => {
+  // A row that names itself twice, and a chain where each row names the next one twice
+  // (2^40 paths without care).
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    id: `r${i}`,
+    component: 'Row',
+    children: [`r${i + 1}`, `r${i + 1}`],
+  }));
+  const s = applyMessages(
+    [],
+    [
+      create('s1', {
+        components: [
+          { id: 'b', component: 'Button', child: 'self' },
+          { id: 'self', component: 'Row', children: ['self', 'self'] },
+          { id: 'c', component: 'Button', child: 'r0' },
+          ...rows,
+          { id: 'r40', component: 'Text', text: '奥' },
+        ],
+      }),
+    ],
+    ORIGIN,
+  )[0] as Surface;
+  const started = Date.now();
+  expect(labelOf(s, 'b', [])).toBe('');
+  expect(labelOf(s, 'c', [])).toBe('');
+  expect(Date.now() - started).toBeLessThan(1000);
+  // Within reach, it is found.
+  expect(labelOf(s, 'r20', [])).toBe('奥');
+});
+
+test('only formatString is a function; a plain path key is a literal', () => {
+  expect(resolve({ path: '/a' }, { a: 1 }, [])).toEqual({ path: '/a' });
+  expect(resolve({ '@call': 'add', args: {} }, {}, [])).toBeUndefined();
 });

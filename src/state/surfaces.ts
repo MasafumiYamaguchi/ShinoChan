@@ -41,4 +41,14 @@ export function dropSurfaces(gone: { ids?: Set<string>; turns?: Set<string> }) {
   });
 }
 
-export const resetSurfaces = () => useSurfaces.setState({ surfaces: [] }, true);
+export const resetSurfaces = () => {
+  typing = false;
+  useSurfaces.setState({ surfaces: [] }, true);
+};
+
+// An input of a surface has the keyboard: the thread stays where it is.
+let typing = false;
+export const setSurfaceTyping = (on: boolean) => {
+  typing = on;
+};
+export const surfaceTyping = () => typing;
