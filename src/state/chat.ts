@@ -182,14 +182,19 @@ export async function resume(anew = false) {
   // What only this screen knows: the places of what was forgotten, and which words did not
   // get through. The PC may have those words all the same: it keeps a turn only once her
   // answer is whole, so then they did get through, and they are its line, unmarked.
+  // The newest first: the same words typed again and answered are the later line, so they
+  // take it, and the older ones, never answered, keep their mark.
+  const now = useChat.getState().messages;
   const taken = new Set<string>();
-  const ours = useChat.getState().messages.filter((m) => {
-    if (m.role !== 'me' || m.note !== 'failed') return m.role === 'gone';
+  const kept = new Set<string>();
+  for (const m of [...now].sort((a, b) => b.at - a.at)) {
+    if (m.role !== 'me' || m.note !== 'failed') continue;
     const line = theLine(lines, m, taken);
     if (line) taken.add(line.id);
+    else if (OURS.test(m.id)) kept.add(m.id);
     // One that was the PC's, and is not any more, was forgotten.
-    return !line && OURS.test(m.id);
-  });
+  }
+  const ours = now.filter((m) => m.role === 'gone' || kept.has(m.id));
   useChat.setState({
     messages: [...lines.reverse(), ...ours].sort((a, b) => a.at - b.at),
   });

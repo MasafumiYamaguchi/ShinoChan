@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
 import {
   follow,
+  type Mine,
   fromLine,
   resetChat,
   resume,
@@ -410,19 +411,18 @@ test('words that did not get through stay when the rest is read again', async ()
 // What a lost turn leaves when the history cannot say whether she kept it.
 const lostHere = (words: string, at: number, photo = false) =>
   useChat.setState({
-    messages: [
-      {
-        id: `m:${at}`,
-        role: 'me',
-        text: words,
-        photo: photo ? { data: 'AAAA', width: 4, height: 3 } : null,
-        at,
-        turnId: 't1',
-        read: true,
-        note: 'failed',
-      },
-    ],
+    messages: [...useChat.getState().messages, lost(words, at, photo)],
   });
+const lost = (words: string, at: number, photo = false): Mine => ({
+  id: `m:${at}`,
+  role: 'me',
+  text: words,
+  photo: photo ? { data: 'AAAA', width: 4, height: 3 } : null,
+  at,
+  turnId: 't1',
+  read: true,
+  note: 'failed',
+});
 
 test('a lost turn she did answer is no failure once the history can say', async () => {
   const at = Date.now();
@@ -462,6 +462,28 @@ test('the same words said again: the lost one is the nearer line', async () => {
   expect(
     useChat.getState().messages.filter((m) => m.role === 'me' && m.note),
   ).toEqual([]);
+});
+
+test('the same words lost twice: the later, answered, takes the line', async () => {
+  const at = Date.now() - 60_000;
+  // A was never answered; C, typed again, was answered and lost on the way back.
+  lostHere('おやすみ', at);
+  lostHere('おやすみ', at + 30_000);
+  answer(
+    'history',
+    history(
+      line('c2', 'shino', 'おやすみなさい。', at + 50_000),
+      line('c', 'me', 'おやすみ', at + 50_000),
+    ),
+  );
+  await resume(true);
+  expect(
+    useChat.getState().messages.map((m) => [m.id, m.role === 'me' && m.note]),
+  ).toEqual([
+    [`m:${at}`, 'failed'],
+    ['c', null],
+    ['c2', false],
+  ]);
 });
 
 test('words lost before they were said are not a line from earlier', async () => {
