@@ -9,6 +9,7 @@ import {
   memo,
   type ReactNode,
   useEffect,
+  useLynxGlobalEventListener,
   useRef,
   useState,
 } from '@lynx-js/react';
@@ -130,9 +131,17 @@ const TONE_COLOR: Record<Tone, ColorToken> = {
   'on-primary': 'on-primary',
 };
 
-// One surface that cannot be drawn takes nothing else with it: it is left out.
-export class Guard extends Base<{ children: ReactNode }, { broken: boolean }> {
-  state = { broken: false };
+// One surface that cannot be drawn takes nothing else with it: it is left out, until the
+// PC changes it again (version).
+type GuardProps = { version: number; children: ReactNode };
+type GuardState = { broken: boolean; version: number };
+export class Guard extends Base<GuardProps, GuardState> {
+  state = { broken: false, version: this.props.version };
+  static getDerivedStateFromProps(props: GuardProps, state: GuardState) {
+    return props.version === state.version
+      ? null
+      : { broken: false, version: props.version };
+  }
   static getDerivedStateFromError() {
     return { broken: true };
   }
@@ -142,8 +151,11 @@ export class Guard extends Base<{ children: ReactNode }, { broken: boolean }> {
 }
 
 export const SurfaceView = memo(function SurfaceView({ id }: { id: string }) {
+  const version = useSurfaces(
+    (s) => s.surfaces.find((x) => x.id === id)?.version ?? 0,
+  );
   return (
-    <Guard>
+    <Guard version={version}>
       <Drawn id={id} />
     </Guard>
   );
@@ -460,9 +472,9 @@ function Button({
   const off = !opens && !ctx.can;
   const tone: Tone = off ? 'muted' : primary ? 'on-primary' : 'ink';
   const content = node(ctx, c.child, { ...at, tone });
-  // An icon alone: its action's name, at least for the screen reader.
-  const label =
-    labelOf(ctx.surface, c.child, at.base) || actionName(c) || 'ボタン';
+  // An icon alone: its action's name, for the screen reader only.
+  const words = labelOf(ctx.surface, c.child, at.base);
+  const label = words || actionName(c) || 'ボタン';
   const look = borderless
     ? styles.borderless
     : off
@@ -490,7 +502,8 @@ function Button({
             })
       }
     >
-      {content ?? <text className={TONE_CLASS[tone]}>{label}</text>}
+      {content ??
+        (words ? <text className={TONE_CLASS[tone]}>{words}</text> : null)}
     </view>
   );
 }
@@ -550,6 +563,10 @@ function Field({
     },
     [],
   );
+  // The keyboard can go without a blur (the back key).
+  useLynxGlobalEventListener('keyboardstatuschanged', (status: unknown) => {
+    if (status === 'off' && focused.current) focus(false);
+  });
   const long = variant === 'longText';
   const date = c.enableDate !== false;
   const time = c.enableTime === true;

@@ -12,6 +12,7 @@ import type {
 } from '../door/client.js';
 import { resume } from './chat.js';
 import { currentDoor, forgetLink, useLink } from './link.js';
+import { dropSurfaces } from './surfaces.js';
 
 // What the PC keeps: the days there were conversations, one day's lines, what a search
 // found, what she remembers, and what the month has cost. Asked for when a screen opens.
@@ -159,6 +160,8 @@ export async function forget(what: ToForget): Promise<ForgetAnswer> {
   if (typeof answer !== 'string') {
     const gone = new Set(answer.lines);
     const left = (l: Line) => !gone.has(l.id);
+    // A surface under one of these lines goes with it.
+    dropSurfaces({ ids: gone });
     set((s) => ({
       lines: s.lines.filter(left),
       found: s.found.filter(left),

@@ -228,31 +228,47 @@ export async function resume(anew = false) {
   useChat.setState({ messages: next });
 }
 
-// The screen is read anew: each surface goes under the same words as before (the history
-// names them otherwise), or, when those were forgotten, away.
+// The screen is read anew: each surface goes under the same words as before. The history
+// names an exchange otherwise than the turn, so the words are the only key: the same words
+// nearest in time. Words it does not find (kept otherwise by the PC) leave the surface where
+// it was, by its own turn; it goes only when that is forgotten (the event, the sweep, or
+// the history's forget of its very line).
 function moveSurfaces(before: Message[], after: Message[]) {
   const taken = new Set<string>();
+  // One line for each message, whatever number of surfaces are under it.
+  const found = new Map<string, Mine | Hers | null>();
+  const lineOf = (old: Mine | Hers) => {
+    const known = found.get(old.id);
+    if (known !== undefined) return known;
+    let best = after.find((m): m is Mine | Hers => m.id === old.id) ?? null;
+    if (!best)
+      for (const m of after) {
+        if (
+          m.role !== old.role ||
+          taken.has(m.id) ||
+          plain(m.text) !== plain(old.text)
+        )
+          continue;
+        const far = Math.abs(m.at - old.at);
+        if (far < SAME_MS && (!best || far < Math.abs(best.at - old.at)))
+          best = m;
+      }
+    found.set(old.id, best);
+    if (best) taken.add(best.id);
+    return best;
+  };
   useSurfaces.setState((s) => ({
-    surfaces: s.surfaces.flatMap((x) => {
+    surfaces: s.surfaces.map((x) => {
       const old =
         before.find((m) => m.id === x.anchor) ??
         lastOf(
           before.filter((m) => m.role !== 'gone' && m.turnId === x.turnId),
         );
-      // Not on the screen now: nothing to follow.
-      if (!old || old.role === 'gone') return [x];
-      const same =
-        after.find((m) => m.id === old.id) ??
-        after.find(
-          (m) =>
-            m.role === old.role &&
-            !taken.has(m.id) &&
-            plain(m.text) === plain(old.text) &&
-            Math.abs(m.at - old.at) < SAME_MS,
-        );
-      if (!same || same.role === 'gone') return [];
-      taken.add(same.id);
-      return [{ ...x, anchor: same.id, turnId: same.turnId ?? x.turnId }];
+      if (!old || old.role === 'gone') return x;
+      const line = lineOf(old);
+      return line
+        ? { ...x, anchor: line.id, turnId: line.turnId ?? x.turnId }
+        : x;
     }),
   }));
 }

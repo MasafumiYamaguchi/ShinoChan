@@ -15,6 +15,8 @@ export type Surface = {
   anchor: string;
   components: Map<string, Component>;
   data: unknown;
+  // One more for each change the PC makes (not for what is typed into it).
+  version: number;
 };
 
 // What made the surface: the turn, and her reply's id in it.
@@ -234,6 +236,7 @@ function applyMessage(
       anchor: origin.anchor,
       components,
       data,
+      version: 0,
     };
     return [...surfaces, made].slice(-MAX_SURFACES);
   }
@@ -242,7 +245,9 @@ function applyMessage(
     const s = find(update);
     if (!s) return surfaces;
     const components = upsert(s.components, readComponents(update.components));
-    return components ? replace(s, { ...s, components }) : surfaces;
+    return components
+      ? replace(s, { ...s, components, version: s.version + 1 })
+      : surfaces;
   }
   const model = record(m.updateDataModel);
   if (model) {
@@ -250,7 +255,11 @@ function applyMessage(
     if (!s) return surfaces;
     const path = typeof model.path === 'string' ? model.path : '/';
     const value = own(model, 'value') ? model.value : null;
-    return replace(s, { ...s, data: setAt(s.data, pointer(path), value) });
+    return replace(s, {
+      ...s,
+      data: setAt(s.data, pointer(path), value),
+      version: s.version + 1,
+    });
   }
   const del = record(m.deleteSurface);
   if (del) {

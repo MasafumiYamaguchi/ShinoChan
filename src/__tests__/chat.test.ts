@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
 import { type Action, actionOf, type Component } from '../a2ui/model';
+import { forget } from '../state/book';
 import {
   act,
   canResend,
@@ -14,7 +15,7 @@ import {
   useChat,
 } from '../state/chat';
 import { checkNow, resetLink, setShown, useLink } from '../state/link';
-import { useSurfaces, writeData } from '../state/surfaces';
+import { applyUi, useSurfaces, writeData } from '../state/surfaces';
 import { useUi } from '../state/ui';
 import fixture from './fixtures/door-v1.json';
 
@@ -22,7 +23,7 @@ import fixture from './fixtures/door-v1.json';
 // its route, and waits when there is none (as a long request does).
 
 type Answer = [status: number, body: unknown];
-type Route = 'state' | 'turns' | 'events' | 'cancel' | 'history';
+type Route = 'state' | 'turns' | 'events' | 'cancel' | 'history' | 'forget';
 let queues: Record<Route, Answer[]>;
 let waiting: Record<Route, ((a: Answer) => void)[]>;
 let asked: {
@@ -33,9 +34,8 @@ let asked: {
 const realFetch = lynx.fetch;
 
 const routeOf = (url: string) =>
-  (/\/(pair|state|turns|events|cancel|history)(\?|$)/.exec(url)?.[1] ?? '') as
-    | Route
-    | 'pair';
+  (/\/(pair|state|turns|events|cancel|history|forget)(\?|$)/.exec(url)?.[1] ??
+    '') as Route | 'pair';
 
 function answer(route: Route, ...answers: Answer[]) {
   for (const a of answers) {
@@ -66,8 +66,22 @@ const says = (words: string) => {
 
 beforeEach(async () => {
   rs.useFakeTimers();
-  queues = { state: [READY], turns: [], events: [], cancel: [], history: [] };
-  waiting = { state: [], turns: [], events: [], cancel: [], history: [] };
+  queues = {
+    state: [READY],
+    turns: [],
+    events: [],
+    cancel: [],
+    history: [],
+    forget: [],
+  };
+  waiting = {
+    state: [],
+    turns: [],
+    events: [],
+    cancel: [],
+    history: [],
+    forget: [],
+  };
   asked = [];
   lynx.fetch = ((url: string, init: { body?: string }) => {
     const route = routeOf(url);
@@ -780,7 +794,7 @@ test('an action too big is not offered again', async () => {
   expect(posts()).toHaveLength(1);
 });
 
-test('read anew from the history: a surface follows its words, or goes with them', async () => {
+test('read anew from the history: a surface follows its words', async () => {
   await pickerShown();
   const [mine, reply] = useChat.getState().messages;
   const at = reply?.at ?? Date.now();
@@ -797,9 +811,68 @@ test('read anew from the history: a surface follows its words, or goes with them
   expect(texts()).toEqual(['夕ごはん', 'どれにしますか。']);
   expect(surfaces()[0]).toMatchObject({ anchor: 'h2', turnId: 's1_1' });
 
-  // Forgotten (in the history's screens): read anew, and the surface goes too.
-  answer('history', history());
+  // Words the history keeps otherwise: the surface stays as it was.
+  answer('history', history(line('h3', 'shino', 'ほかの言葉', at)));
   void resume(true);
+  await settle();
+  expect(surfaces()[0]).toMatchObject({ anchor: 'h2' });
+});
+
+// A reply of hers with surfaces, as the screen has it after the turn.
+const reply = (id: string, words: string, at: number) =>
+  ({ id, role: 'shino', text: words, at, turnId: id, stopped: false }) as const;
+const made = (surfaceId: string, anchor: string) =>
+  applyUi([{ version: '1.0', createSurface: { surfaceId } }], {
+    turnId: anchor,
+    anchor,
+  });
+
+test('two surfaces of one reply both follow it', async () => {
+  const at = Date.now();
+  useChat.setState({ messages: [reply('m:a', 'どうぞ', at)] });
+  made('one', 'm:a');
+  made('two', 'm:a');
+  answer('history', history(line('h1', 'shino', 'どうぞ', at)));
+  void resume(true);
+  await settle();
+  expect(surfaces().map((x) => [x.id, x.anchor])).toEqual([
+    ['one', 'h1'],
+    ['two', 'h1'],
+  ]);
+});
+
+test('the same words in two turns: each surface goes to the nearest', async () => {
+  const at = Date.now() - 120_000;
+  useChat.setState({
+    messages: [reply('m:a', 'はい。', at), reply('m:b', 'はい。', at + 60_000)],
+  });
+  made('late', 'm:b');
+  made('early', 'm:a');
+  answer(
+    'history',
+    history(
+      line('h2', 'shino', 'はい。', at + 61_000),
+      line('h1', 'shino', 'はい。', at + 1_000),
+    ),
+  );
+  void resume(true);
+  await settle();
+  expect(surfaces().map((x) => [x.id, x.anchor])).toEqual([
+    ['late', 'h2'],
+    ['early', 'h1'],
+  ]);
+});
+
+test('forgotten through the history: its surface goes with the line', async () => {
+  await pickerShown();
+  const at = Date.now();
+  answer('history', history(line('h2', 'shino', 'どれにしますか。', at)));
+  void resume(true);
+  await settle();
+  expect(surfaces()[0]?.anchor).toBe('h2');
+  answer('forget', [200, { done: true, lines: ['h2'], memories: 0 }]);
+  answer('history', history());
+  await forget({ line: 'h2' });
   await settle();
   expect(surfaces()).toEqual([]);
 });

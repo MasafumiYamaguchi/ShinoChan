@@ -14,6 +14,13 @@ import { applyUi, surfaceTyping, useSurfaces } from '../state/surfaces';
 // A surface drawn under her reply (src/screens/talk/Surface.tsx).
 
 const written: string[] = [];
+// Icons draw nothing here, and one of them cannot be drawn at all: a surface that breaks.
+rs.mock('../ui/Icon', () => ({
+  Icon: ({ name }: { name: string }) => {
+    if (name === 'warning') throw new Error('cannot draw');
+    return null;
+  },
+}));
 rs.mock('../ui/writeInput', () => ({
   writeInput: (_: unknown, value: string) => written.push(value),
   writeInputSoon: (_: unknown, value: string) => {
@@ -436,8 +443,9 @@ test('inherited names and values that are not strings draw nothing', () => {
   expect(getByText('残る')).toBeInTheDocument();
   expect(getByText('欄')).toBeInTheDocument();
   expect(queryAllByText('constructor')).toEqual([]);
-  // An icon alone: its action's name for the screen reader.
+  // An icon alone: its action's name for the screen reader, not on the screen.
   expect(label('star、無効')).not.toBeNull();
+  expect(queryAllByText('star')).toEqual([]);
 });
 
 test('a surface that cannot be drawn is left out alone', () => {
@@ -446,13 +454,41 @@ test('a surface that cannot be drawn is left out alone', () => {
   };
   const { queryByText } = render(
     <view>
-      <Guard>
+      <Guard version={0}>
         <Broken />
       </Guard>
       <text>ほかは残る</text>
     </view>,
   );
   expect(queryByText('ほかは残る')).not.toBeNull();
+});
+
+test('a surface that breaks on a change is drawn again when the next change mends it', async () => {
+  const { queryByText } = make([
+    { id: 'root', component: 'Column', children: ['t', 'i'] },
+    { id: 't', component: 'Text', text: '前' },
+    { id: 'i', component: 'Icon', name: 'star' },
+  ]);
+  const icon = (name: string) =>
+    act(async () =>
+      applyUi(
+        [
+          {
+            version: '1.0',
+            updateComponents: {
+              surfaceId: 'x',
+              components: [{ id: 'i', component: 'Icon', name }],
+            },
+          },
+        ],
+        { turnId: 't9', anchor: 'm:9' },
+      ),
+    );
+  expect(queryByText('前')).not.toBeNull();
+  await icon('warning');
+  expect(queryByText('前')).toBeNull();
+  await icon('star');
+  expect(queryByText('前')).not.toBeNull();
 });
 
 test('while a field of a surface has the keyboard, the thread knows', async () => {
@@ -464,6 +500,16 @@ test('while a field of a surface has the keyboard, the thread knows', async () =
   expect(surfaceTyping()).toBe(true);
   await act(async () => {
     field.dispatchEvent(new CustomEvent('bindEvent:blur', { detail: {} }));
+  });
+  expect(surfaceTyping()).toBe(false);
+  // The keyboard put away without a blur.
+  await act(async () => {
+    field.dispatchEvent(new CustomEvent('bindEvent:focus', { detail: {} }));
+  });
+  await act(async () => {
+    lynx
+      .getJSModule('GlobalEventEmitter')
+      .emit('keyboardstatuschanged', ['off', 0]);
   });
   expect(surfaceTyping()).toBe(false);
 });
