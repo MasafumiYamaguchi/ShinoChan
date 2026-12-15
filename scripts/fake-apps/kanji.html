@@ -1,0 +1,29 @@
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { margin: 0; padding: 16px; font: 16px sans-serif; background: var(--shino-bg, #f7f6f4); color: var(--shino-fg, #1f1d21); }
+.q { font-size: 40px; text-align: center; margin: 24px 0; }
+button { display: block; width: 100%; min-height: 48px; margin: 8px 0; font-size: 18px; border-radius: 12px; border: 1px solid var(--shino-muted, #6a656c); background: var(--shino-card, #fff); color: inherit; }
+</style></head>
+<body><div class="q" id="q"></div><div id="choices"></div><p id="score"></p>
+<script>
+var Q = [['海', ['うみ', 'やま', 'かわ'], 0], ['森', ['はやし', 'もり', 'き'], 1], ['空', ['そら', 'くも', 'あめ'], 0]];
+var i = 0, right = 0, best = Number(localStorage.getItem('best') || 0);
+function show() {
+  var c = document.getElementById('choices');
+  c.textContent = '';
+  document.getElementById('score').textContent = '正解 ' + right + ' / 最高 ' + best;
+  if (i >= Q.length) {
+    document.getElementById('q').textContent = 'おわり';
+    if (right > best) localStorage.setItem('best', String(right));
+    return;
+  }
+  document.getElementById('q').textContent = Q[i][0];
+  Q[i][1].forEach((r, k) => {
+    var b = document.createElement('button');
+    b.textContent = r;
+    b.onclick = () => { if (k === Q[i][2]) right++; i++; show(); };
+    c.appendChild(b);
+  });
+}
+shino.ready.then(show);
+</script></body></html>

@@ -1,7 +1,7 @@
 // A stand-in for the backend the app talks to: the same HTTP contract, canned replies.
 // For building the client and for trying the network path from a phone (spikes/door).
 //
-//   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify]
+//   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -9,7 +9,7 @@
 //
 //   POST /v1/pair                {code, deviceName}      -> {token, deviceId}
 //   GET  /v1/state                                       -> {state, activeTurnId?, pictures}
-//   POST /v1/turns               {clientTurnId, text, picture?, action?} -> 202 {turnId} (200: seen before)
+//   POST /v1/turns               {clientTurnId, text, picture?, action?, app?, can?} -> 202 {turnId} (200: seen before)
 //   GET  /v1/turns/:id/events?after=n   waits up to 8 s  -> {events, next, done}
 //   POST /v1/turns/:id/cancel                            -> 202 (200: already over)
 //   GET  /v1/history?limit&before&day, GET /v1/days, POST /v1/search {text},
@@ -37,6 +37,13 @@
 // A turn with an action (a surface's button) is answered with its name, and the surface
 // is marked 「送りました」.
 //
+//   uix       a short reply and a surface of the shino-1 catalog (Chart, Timer, set, remind)
+//   app NAME  she asks for an app: a job, done in a few seconds, and a notice
+//   appfail NAME, appfix, appopen   one that cannot be made, 家計簿 mended, 家計簿 to open
+// The mini-apps' routes (GET /v1/apps, …/kv, jobs, POST /v1/reminders; scripts/fake-apps.mjs)
+// are there unless --no-apps (an older PC). A phone that has not said it can open apps (can
+// in a turn, or X-Shino-Can on /v1/state and /v1/notices) does not see their notices.
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -54,6 +61,14 @@ import {
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import {
+  appTextOk,
+  createApps,
+  parseCanHeader,
+  readAppSend,
+  readCan,
+} from './fake-apps.mjs';
 
 const MAX_BODY = 32 * 1024;
 const MAX_PICTURE = 900_000;
@@ -301,8 +316,85 @@ const sentMessages = (surfaceId) => [
   },
 ];
 
-// What she "says". before: the turn before this one.
-async function play(turn, text, before, picture, action) {
+// A surface of the shino-1 catalog: pure functions, set, Chart, Timer and the reminder button.
+function extSurface() {
+  const call = (name, args) => ({ '@call': name, args });
+  const path = (p) => ({ '@path': p });
+  const soon = new Date(Date.now() + 5 * 60_000);
+  const local = new Date(soon.getTime() + 9 * 3_600_000)
+    .toISOString()
+    .slice(0, 16);
+  return {
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'remind_1',
+      catalogId: 'urn:shinochan:a2ui:catalog:shino-1',
+      dataModel: {
+        n: 1,
+        spent: [
+          { label: '食費', value: 1200 },
+          { label: '本', value: 800 },
+          { label: '電車', value: 400 },
+        ],
+        when: `${local}:00+09:00`,
+      },
+      components: [
+        {
+          id: 'root',
+          component: 'Column',
+          children: ['total', 'plus', 'chart', 'timer', 'remind'],
+        },
+        {
+          id: 'total',
+          component: 'Text',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: A2UI's own ${path} syntax
+          text: call('formatString', { value: '合計 ${/n} こ' }),
+        },
+        {
+          id: 'plus',
+          component: 'Button',
+          child: 'plusText',
+          action: {
+            functionCall: {
+              call: 'set',
+              args: { path: '/n', value: call('add', { a: path('/n'), b: 1 }) },
+            },
+          },
+        },
+        { id: 'plusText', component: 'Text', text: 'ひとつ足す' },
+        {
+          id: 'chart',
+          component: 'Chart',
+          kind: 'pie',
+          items: path('/spent'),
+          unit: '円',
+        },
+        {
+          id: 'timer',
+          component: 'Timer',
+          mode: 'countdown',
+          seconds: 90,
+          label: 'お茶',
+        },
+        {
+          id: 'remind',
+          component: 'Button',
+          child: 'remindText',
+          action: {
+            functionCall: {
+              call: 'remind',
+              args: { text: '（試し）お茶が入りました', at: path('/when') },
+            },
+          },
+        },
+        { id: 'remindText', component: 'Text', text: '5 分後にリマインド' },
+      ],
+    },
+  };
+}
+
+// What she "says". before: the turn before this one. more: {app, appEvent} of the mini-apps.
+async function play(turn, text, before, picture, action, more = {}) {
   const [, word = '', n] = /^([a-z]+)(?: (\d{1,3}))?/.exec(text) ?? [];
   const say = async (lines) => {
     for (const line of lines) {
@@ -317,7 +409,28 @@ async function play(turn, text, before, picture, action) {
     while (!turn.cancelled && Date.now() < until)
       await sleep(Math.min(100, until - Date.now()));
   };
-  if (action) {
+  if (more.app) {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say([`「${more.app.name}」から受け取りました: ${text}`]);
+  } else if (more.appEvent) {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    if (more.appEvent.words) await say([more.appEvent.words]);
+    else {
+      await say([
+        more.appEvent.op === 'open'
+          ? '「家計簿」を開けます。'
+          : '作ってみますね。できたらお知らせします。',
+      ]);
+      if (!turn.cancelled) turn.push(more.appEvent);
+    }
+  } else if (word === 'uix') {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say(['画面を出しますね。']);
+    if (!turn.cancelled) turn.push({ type: 'ui', messages: [extSurface()] });
+  } else if (action) {
     turn.push({ type: 'thinking' });
     await think(400);
     await say([`「${action.name}」を受け取りました。`]);
@@ -446,6 +559,10 @@ export function createDoor({
   trial = false,
   // false: an older PC, with no notifications.
   notify = true,
+  // false: an older PC, with no mini-apps (nor reminders from a surface).
+  apps = true,
+  // How long the fake writer takes to make an app.
+  appWriteMs = 8_000,
   // How long a reply waits to be read on screen before it is kept as a notice.
   unseenReplyMs = UNSEEN_REPLY_MS,
   log = console.log,
@@ -466,7 +583,11 @@ export function createDoor({
   const pushTokens = new Map(); // deviceId -> FCM token
   const notices = []; // oldest first: {id, kind, at, text, turnId?, reason?, sub?, seen, n}
   let noticeN = 0;
-  const unseen = () => notices.filter((x) => !x.seen).length;
+  // A phone that has not said it can open apps does not see their notices.
+  const visible = (device) => (x) =>
+    x.kind !== 'app' || fakeApps.canApps(device);
+  const unseen = (device) =>
+    notices.filter((x) => !x.seen && visible(device)(x)).length;
   const shape = ({ n, ...notice }) => ({
     ...notice,
     at: new Date(notice.at).toISOString(),
@@ -484,11 +605,19 @@ export function createDoor({
     notices.push(notice);
     // The data of the FCM message; the words are taken from here, never sent.
     const data = { v: '1', k: kind, id: notice.id };
-    if (pushTokens.size)
-      log(`would send ${JSON.stringify(data)} to ${pushTokens.size} phone(s)`);
+    const to = [...pushTokens.keys()].filter((d) => visible(d)(notice)).length;
+    if (to) log(`would send ${JSON.stringify(data)} to ${to} phone(s)`);
     else log(`notice ${notice.id} (${kind}): no phone to send it to`);
     return notice;
   }
+
+  const fakeApps = createApps({
+    HttpError,
+    readJson,
+    addNotice,
+    log,
+    writeMs: appWriteMs,
+  });
 
   const moodNow = () => {
     if (mood && Date.now() > mood.until) mood = null;
@@ -575,6 +704,9 @@ export function createDoor({
     const device = deviceOf(req.headers.authorization);
     if (!device) throw new HttpError(401, 'unauthorized');
 
+    // What the phone can, again after a restart of the PC (which keeps it in memory only).
+    if (key === 'GET /v1/state' || key === 'GET /v1/notices')
+      fakeApps.tell(device, parseCanHeader(req.headers['x-shino-can']));
     if (key === 'GET /v1/state')
       return [
         200,
@@ -585,13 +717,14 @@ export function createDoor({
               ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
               : { state: mood?.state ?? 'ready' }),
           pictures: true,
-          ...(notify ? { notices: unseen(), push: 'on' } : {}),
+          ...(notify ? { notices: unseen(device), push: 'on' } : {}),
+          ...(apps ? { apps: { writing: fakeApps.writing() } } : {}),
         },
       ];
 
     if (key === 'POST /v1/turns') {
       const body = await readJson(req, MAX_BODY + MAX_PICTURE);
-      const { clientTurnId, text, picture, action } = body ?? {};
+      const { clientTurnId, text, picture, action, can, app } = body ?? {};
       if (
         typeof clientTurnId !== 'string' ||
         !CLIENT_TURN_ID.test(clientTurnId)
@@ -621,6 +754,19 @@ export function createDoor({
           JSON.stringify(action).length > MAX_ACTION)
       )
         throw new HttpError(400, 'bad_request');
+      // What the phone can (an older PC drops it), and an app's words: one line, alone.
+      if (can !== undefined && !readCan(can))
+        throw new HttpError(400, 'bad_request');
+      if (
+        app !== undefined &&
+        (!apps ||
+          !readAppSend(app) ||
+          picture !== undefined ||
+          action !== undefined ||
+          !appTextOk(text))
+      )
+        throw new HttpError(400, 'bad_request');
+      if (can !== undefined) fakeApps.tell(device, readCan(can));
       if ((picture?.length ?? 0) > MAX_PICTURE)
         throw new HttpError(413, 'too_large');
       if ([...text].length > MAX_TEXT) throw new HttpError(413, 'too_large');
@@ -631,7 +777,18 @@ export function createDoor({
       seen.set(clientTurnId, turn.id);
       active = turn;
       const earlier = last;
-      void play(turn, text, earlier, picture, action).finally(() => {
+      const appSent = app && {
+        ...app,
+        name: fakeApps.app(app.id)?.name ?? '道具',
+      };
+      const appEvent =
+        apps && !app && !action && !picture
+          ? fakeApps.eventOf(text, turn.id)
+          : null;
+      void play(turn, text, earlier, picture, action, {
+        app: appSent,
+        appEvent,
+      }).finally(() => {
         if (active === turn) active = null;
         const hers = turn
           .after(0)
@@ -640,7 +797,11 @@ export function createDoor({
         if (/^forget/.test(text)) book.forgetTurn(earlier?.kept);
         else
           turn.kept = book.add(
-            picture ? [SHOWN, text].filter(Boolean).join('\n') : text,
+            picture
+              ? [SHOWN, text].filter(Boolean).join('\n')
+              : appSent
+                ? `${appSent.name}から: ${text}`
+                : text,
             hers,
           );
         afterwards(text);
@@ -698,6 +859,10 @@ export function createDoor({
     }
     if (notify) {
       const answer = await notices_(req, url, key, device);
+      if (answer) return answer;
+    }
+    if (apps) {
+      const answer = await fakeApps.route(req, url, key);
       if (answer) return answer;
     }
     if (key === 'POST /v1/forget') {
@@ -806,7 +971,9 @@ export function createDoor({
       const n = before
         ? Number(before.split('.')[1])
         : Number.POSITIVE_INFINITY;
-      const older = notices.filter((x) => x.n < n).reverse();
+      const older = notices
+        .filter((x) => x.n < n && visible(device)(x))
+        .reverse();
       const page = older.slice(0, limit);
       const last = page.at(-1);
       return [
@@ -814,7 +981,7 @@ export function createDoor({
         {
           notices: page.map(shape),
           before: older.length > limit && last ? `${last.at}.${last.n}` : null,
-          unseen: unseen(),
+          unseen: unseen(device),
         },
       ];
     }
@@ -828,7 +995,7 @@ export function createDoor({
       )
         throw new HttpError(400, 'bad_request');
       for (const x of notices) if (ids.includes(x.id)) x.seen = true;
-      return [200, { unseen: unseen() }];
+      return [200, { unseen: unseen(device) }];
     }
     const take = /^\/v1\/notices\/([^/]+)\/take$/.exec(url.pathname);
     if (take && req.method === 'POST') {
@@ -888,7 +1055,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = at > 0 ? Number(process.argv[at + 1]) : 47_100;
   const trial = process.argv.includes('--trial');
   const notify = !process.argv.includes('--no-notify');
-  const { server, code } = createDoor({ trial, notify });
+  const apps = !process.argv.includes('--no-apps');
+  const { server, code } = createDoor({ trial, notify, apps });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
     console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);

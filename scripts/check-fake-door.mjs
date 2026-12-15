@@ -8,6 +8,7 @@ const sends = [];
 const { server, code } = createDoor({
   holdMs: 300,
   unseenReplyMs: 300,
+  appWriteMs: 2_000,
   log: (line) => {
     if (line.startsWith('would send '))
       sends.push(JSON.parse(line.slice(11).split(' to ')[0]));
@@ -16,10 +17,11 @@ const { server, code } = createDoor({
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 let token = '';
-const call = async (method, path, body) => {
+const call = async (method, path, body, more = {}) => {
   const res = await fetch(base + path, {
     method,
     headers: {
+      ...more,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
     },
@@ -41,6 +43,182 @@ const follow = async (id) => {
   }
   return events;
 };
+
+// The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.
+async function checkApps() {
+  const CAN = { 'x-shino-can': 'ui=shino-1;apps=1' };
+  const turn = async (n, text, more = {}) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-app-${n}`,
+      text,
+      ...more,
+    });
+    if (r.status !== 202) return r.status;
+    return { id: r.body.turnId, events: await follow(r.body.turnId) };
+  };
+  const list = (await call('GET', '/v1/apps')).body;
+  assert.deepEqual(
+    list.apps.map((a) => [a.id, a.name, a.version, a.previous]),
+    [
+      ['a_k3f9x2m1', '家計簿', 3, 2],
+      ['a_0q8w7e6r', '漢字クイズ', 1, null],
+    ],
+  );
+  assert.equal(list.apps[0].summary, '出費を入れて、月の合計を見ます');
+  assert.equal(list.job, null);
+  const doc = (await call('GET', '/v1/apps/a_k3f9x2m1')).body;
+  assert.equal(doc.version, 3);
+  assert.match(doc.sha256, /^[0-9a-f]{64}$/);
+  assert.match(doc.html, /shino\.ready/);
+  assert.equal((await call('GET', '/v1/apps/a_k3f9x2m1?v=2')).body.version, 2);
+  for (const path of [
+    '/v1/apps/a_k3f9x2m1?v=9',
+    '/v1/apps/a_zzzzzzzz',
+    '/v1/apps/x',
+  ])
+    assert.deepEqual((await call('GET', path)).body, { error: 'unknown' });
+
+  // Saved values: all of a batch or none of it.
+  const kv = (await call('GET', '/v1/apps/a_k3f9x2m1/kv')).body;
+  assert.deepEqual(kv.kv, { items: [{ what: 'お茶', yen: 150 }] });
+  assert.ok(kv.bytes > 0);
+  const put = (set) => call('PUT', '/v1/apps/a_k3f9x2m1/kv', { set });
+  assert.equal((await put({ n: 1, items: null })).status, 200);
+  assert.deepEqual((await call('GET', '/v1/apps/a_k3f9x2m1/kv')).body.kv, {
+    n: 1,
+  });
+  assert.equal((await put({ big: 'x'.repeat(16_384) })).status, 413);
+  const many = Object.fromEntries(
+    Array.from({ length: 64 }, (_, i) => [`k${i}`, i]),
+  );
+  assert.equal((await put(many)).status, 413);
+  assert.deepEqual((await call('GET', '/v1/apps/a_k3f9x2m1/kv')).body.kv, {
+    n: 1,
+  });
+  assert.equal((await put({ 'a/b': 1 })).status, 400);
+  assert.equal((await put({ a: 'x'.repeat(33_000) })).status, 413);
+
+  // The version before, and back.
+  const back = await call('POST', '/v1/apps/a_k3f9x2m1/previous');
+  assert.deepEqual([back.body.version, back.body.previous], [2, 3]);
+  assert.deepEqual((await call('POST', '/v1/apps/a_0q8w7e6r/previous')).body, {
+    error: 'no_previous',
+  });
+
+  // An app's words: a turn of their own, one line, alone (once she is awake again).
+  await new Promise((r) => setTimeout(r, 1_100));
+  const app = { id: 'a_k3f9x2m1', version: 2, data: { month: '2026-12' } };
+  const sent = await turn(1, '今月の合計は？', {
+    app,
+    can: { ui: 'shino-1' },
+  });
+  assert.ok(
+    sent.events.some(
+      (e) => e.text === '「家計簿」から受け取りました: 今月の合計は？',
+    ),
+  );
+  for (const more of [
+    { app, text: '二行\n目' },
+    { app, text: 'x'.repeat(201) },
+    { app: { ...app, data: 'x'.repeat(3_000) } },
+    { app: { ...app, id: 'a_K3F9X2M1' } },
+    { app, action: { name: 'x' } },
+    { can: { ui: 'shino-2' } },
+    { can: { apps: true } },
+  ])
+    assert.equal(await turn(2, more.text ?? 'x', more), 400);
+
+  // An app she was asked for: its job, then the app and a notice, not seen by a phone that
+  // has not said it can open apps.
+  const asked = await turn(3, 'app ポモドーロ');
+  const event = asked.events.find((e) => e.type === 'app');
+  assert.equal(event.op, 'new');
+  assert.equal(event.name, 'ポモドーロ');
+  assert.match(event.job, /^j_[0-9a-f-]{12}$/);
+  assert.deepEqual((await call('GET', '/v1/state')).body.apps, {
+    writing: true,
+  });
+  const second = await turn(4, 'app 二つ目');
+  assert.ok(!second.events.some((e) => e.type === 'app'));
+  const writing = (await call('GET', `/v1/apps/jobs/${event.job}`)).body;
+  assert.deepEqual(
+    [writing.state, writing.op, writing.id, writing.turnId],
+    ['writing', 'new', null, asked.id],
+  );
+  assert.equal((await call('GET', '/v1/apps/jobs/j_none')).status, 404);
+  let done = writing;
+  for (let i = 0; i < 50 && done.state === 'writing'; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    done = (await call('GET', `/v1/apps/jobs/${event.job}`)).body;
+  }
+  assert.equal(done.state, 'done');
+  assert.match(done.id, /^a_[0-9a-z]{8}$/);
+  assert.equal((await call('GET', '/v1/apps')).body.apps.length, 3);
+  const unseenBefore = (await call('GET', '/v1/state')).body.notices;
+  const blind = (await call('GET', '/v1/notices')).body;
+  assert.ok(!blind.notices.some((n) => n.kind === 'app'));
+  const seeing = (await call('GET', '/v1/notices', undefined, CAN)).body;
+  const made = seeing.notices.find((n) => n.kind === 'app');
+  assert.equal(made.text, '「ポモドーロ」ができました');
+  assert.deepEqual([made.appId, made.job], [done.id, event.job]);
+  assert.equal(seeing.unseen, unseenBefore + 1);
+
+  // Stopped while it is made; stopping again, or an end, is still 200.
+  const fail = await turn(5, 'appfail 時計');
+  const failJob = fail.events.find((e) => e.type === 'app').job;
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (await call('POST', `/v1/apps/jobs/${failJob}/cancel`)).status,
+      200,
+    );
+  const cancelled = (await call('GET', `/v1/apps/jobs/${failJob}`)).body;
+  assert.deepEqual([cancelled.state, cancelled.why], ['failed', 'cancelled']);
+  const open = await turn(6, 'appopen');
+  const opened = open.events.find((e) => e.type === 'app');
+  assert.deepEqual(opened, {
+    n: opened.n,
+    type: 'app',
+    op: 'open',
+    name: '家計簿',
+    id: 'a_k3f9x2m1',
+  });
+
+  // A surface's reminder: once per request, not in the past, not too many.
+  const at = new Date(Date.now() + 3_600_000)
+    .toISOString()
+    .replace('Z', '+00:00');
+  const remind = (more = {}) =>
+    call('POST', '/v1/reminders', {
+      requestId: crypto.randomUUID(),
+      text: 'お茶',
+      at,
+      from: { surface: 'remind_1' },
+      ...more,
+    });
+  const requestId = crypto.randomUUID();
+  const first = await remind({ requestId });
+  assert.equal(first.status, 201);
+  assert.equal(first.body.at, new Date(at).toISOString());
+  assert.deepEqual((await remind({ requestId })).body, first.body);
+  for (const more of [
+    { text: '二行\n目' },
+    { text: 'x'.repeat(101) },
+    { at: '2030-01-01T10:00:00' },
+    { from: { surface: 'nowhere' } },
+    { requestId: 'x' },
+  ])
+    assert.equal((await remind(more)).status, 400);
+  assert.deepEqual((await remind({ at: '2020-01-01T10:00:00+09:00' })).body, {
+    error: 'past',
+  });
+  let status = 0;
+  for (let i = 0; i < 20 && status !== 429; i++)
+    status = (await remind()).status;
+  assert.equal(status, 429);
+
+  assert.deepEqual((await call('DELETE', '/v1/apps/a_0q8w7e6r')).body, {});
+  assert.equal((await call('GET', '/v1/apps/a_0q8w7e6r')).status, 404);
+}
 
 try {
   assert.equal((await call('GET', '/v1/state')).status, 401);
@@ -65,6 +243,7 @@ try {
     pictures: true,
     notices: 0,
     push: 'on',
+    apps: { writing: false },
   });
 
   const sent = { clientTurnId: 'check-0001', text: 'ただいま' };
@@ -340,7 +519,7 @@ try {
   assert.equal((await call('POST', '/v1/push/test')).status, 409);
 
   // An older PC: none of it.
-  const olderPc = createDoor({ notify: false, log: () => {} });
+  const olderPc = createDoor({ notify: false, apps: false, log: () => {} });
   await new Promise((r) => olderPc.server.listen(0, '127.0.0.1', r));
   const oldBase = `http://127.0.0.1:${olderPc.server.address().port}`;
   try {
@@ -368,6 +547,9 @@ try {
       ['DELETE', '/v1/push'],
       ['POST', '/v1/push/test'],
       ['GET', '/v1/notices'],
+      ['GET', '/v1/apps'],
+      ['GET', '/v1/apps/a_k3f9x2m1'],
+      ['POST', '/v1/reminders', { requestId: crypto.randomUUID() }],
     ]) {
       const r = await ask(method, path, body);
       assert.equal(r.status, 404);
@@ -375,10 +557,18 @@ try {
     }
     const forget = await ask('POST', '/v1/forget', { notice: test.id });
     assert.equal(forget.status, 400);
+    assert.equal(state.apps, undefined);
+    const fromApp = await ask('POST', '/v1/turns', {
+      clientTurnId: 'check-old-app',
+      text: 'x',
+      app: { id: 'a_k3f9x2m1', version: 3 },
+    });
+    assert.equal(fromApp.status, 400);
   } finally {
     olderPc.server.closeAllConnections();
     olderPc.server.close();
   }
+  await checkApps();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

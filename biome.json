@@ -5,6 +5,7 @@
       "**",
       "!**/skills-lock.json",
       "!android/app/src/debug/assets/app-attacks",
+      "!scripts/fake-apps",
       "!src/styles/tokens.css",
       "!src/theme/colors.ts"
     ]

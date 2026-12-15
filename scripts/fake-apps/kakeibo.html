@@ -1,0 +1,56 @@
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="shino-summary" content="出費を入れて、月の合計を見ます">
+<style>
+:root { --shino-bg: #f7f6f4; --shino-fg: #1f1d21; --shino-accent: #4f5f73; --shino-muted: #6a656c; --shino-card: #ffffff; }
+body { margin: 0; padding: 16px; font: 16px sans-serif; background: var(--shino-bg); color: var(--shino-fg); }
+.row { display: flex; gap: 8px; margin-bottom: 12px; }
+input { flex: 1; min-width: 0; font-size: 16px; padding: 10px; border: 1px solid var(--shino-muted); border-radius: 10px; background: var(--shino-card); color: var(--shino-fg); }
+button { min-height: 44px; padding: 0 16px; font-size: 16px; border: 0; border-radius: 22px; background: var(--shino-accent); color: var(--shino-bg); }
+ul { list-style: none; padding: 0; margin: 0; }
+li { display: flex; justify-content: space-between; padding: 10px 4px; border-bottom: 1px solid var(--shino-muted); }
+.total { font-size: 20px; margin: 16px 0; }
+.muted { color: var(--shino-muted); font-size: 14px; }
+</style></head>
+<body>
+<div class="row"><input id="what" placeholder="品名"><input id="yen" placeholder="円" inputmode="numeric"></div>
+<div class="row"><button id="add">入れる</button><button id="ask">しのに聞く</button></div>
+<div class="total" id="total"></div>
+<ul id="list"></ul>
+<p class="muted" id="note"></p>
+<script>
+shino.ready.then(() => {
+  var month = new Date().toISOString().slice(0, 7);
+  var items = shino.kv.get('items') || [];
+  var note = document.getElementById('note');
+  function draw() {
+    var list = document.getElementById('list');
+    list.textContent = '';
+    var sum = 0;
+    items.forEach((it) => {
+      sum += it.yen;
+      var li = document.createElement('li');
+      var a = document.createElement('span'); a.textContent = it.what;
+      var b = document.createElement('span'); b.textContent = it.yen.toLocaleString('ja-JP') + '円';
+      li.appendChild(a); li.appendChild(b); list.appendChild(li);
+    });
+    document.getElementById('total').textContent = '合計 ' + sum.toLocaleString('ja-JP') + '円';
+  }
+  document.getElementById('add').onclick = () => {
+    var what = document.getElementById('what').value.trim();
+    var yen = Number(document.getElementById('yen').value);
+    if (!what || !(yen > 0)) return;
+    items.push({ what: what, yen: Math.round(yen) });
+    shino.kv.set('items', items).catch((e) => { note.textContent = '保存できませんでした（' + e + '）'; });
+    document.getElementById('what').value = '';
+    document.getElementById('yen').value = '';
+    draw();
+  };
+  document.getElementById('ask').onclick = () => {
+    var sum = items.reduce((s, it) => s + it.yen, 0);
+    shino.send('今月の出費は' + sum + '円です。多いですか？', { month: month, total: sum })
+      .then(() => { note.textContent = 'しのに送りました'; },
+            (e) => { note.textContent = '送れませんでした（' + e + '）'; });
+  };
+  draw();
+});
+</script></body></html>
