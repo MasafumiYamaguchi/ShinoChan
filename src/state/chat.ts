@@ -1,8 +1,18 @@
 import { create } from 'zustand';
 
 import type { Action } from '../a2ui/model.js';
-import type { Door, Line, TurnEvent } from '../door/client.js';
+import {
+  type AppSend,
+  type Door,
+  type Line,
+  oneLine,
+  PHONE_APP_DATA_MAX,
+  PHONE_APP_SEND_TEXT_MAX,
+  type TurnEvent,
+} from '../door/client.js';
+import type { AppSendAsk, SendResult } from '../native/apps.js';
 import type { PickedImage } from '../native/pick.js';
+import { watchJob } from './apps.js';
 import {
   AWAY_MS,
   currentDoor,
@@ -16,6 +26,7 @@ import {
   useLink,
 } from './link.js';
 import {
+  addCard,
   applyUi,
   dropSurfaces,
   resetSurfaces,
@@ -44,7 +55,11 @@ export type Mine = {
   note: 'silent' | 'failed' | 'stopped' | null;
   // A button of a surface was pressed: text is what it says.
   action?: Action;
+  // A mini-app sent it: text is 「<name>から: <its words>」, as the PC keeps it.
+  app?: AppFrom;
 };
+// What a mini-app sent: its words (one line) as they are posted, and the app.
+export type AppFrom = AppSend & { name: string; text: string };
 export type Hers = {
   id: string;
   role: 'shino';
@@ -157,9 +172,39 @@ export const useChat = create<ChatState>((set, get) => ({
     )
       return;
     set((s) => ({ messages: s.messages.filter((m) => m.id !== id) }));
-    say(message.text, message.photo, message.action);
+    say(message.text, message.photo, message.action, message.app);
   },
 }));
+
+// A mini-app's words for her (the host has checked the touch and its limits): a turn of its
+// own, shown as 「<name>から: …」. Whether it can go now is answered at once.
+export function sendFromApp(ask: AppSendAsk): SendResult {
+  const link = useLink.getState();
+  if (link.status !== 'linked') return 'lost';
+  if (link.presence.state === 'sleeping') return 'sleeping';
+  if (!canTalk(useChat.getState(), link)) return 'busy';
+  const text = oneLine(ask.text, PHONE_APP_SEND_TEXT_MAX);
+  const name = oneLine(ask.name, 40);
+  const version = Math.floor(ask.version);
+  if (
+    !text ||
+    !name ||
+    !(version >= 1) ||
+    JSON.stringify(ask.data ?? null).length > PHONE_APP_DATA_MAX
+  )
+    return 'invalid';
+  const app: AppFrom = {
+    id: ask.appId,
+    version,
+    ...(ask.data === undefined ? {} : { data: ask.data }),
+    name,
+    text,
+  };
+  say(appLine(app), null, undefined, app);
+  return 'ok';
+}
+export const appLine = (app: { name: string; text: string }) =>
+  `${app.name}から: ${app.text}`;
 
 // A surface's button: a turn of its own, sent as a typed one is. text is what the chat
 // shows as mine (and the PC keeps).
@@ -258,19 +303,19 @@ function moveSurfaces(before: Message[], after: Message[]) {
     if (best) taken.add(best.id);
     return best;
   };
+  const place = <T extends { anchor: string; turnId: string }>(x: T): T => {
+    const old =
+      before.find((m) => m.id === x.anchor) ??
+      lastOf(before.filter((m) => m.role !== 'gone' && m.turnId === x.turnId));
+    if (!old || old.role === 'gone') return x;
+    const line = lineOf(old);
+    return line
+      ? { ...x, anchor: line.id, turnId: line.turnId ?? x.turnId }
+      : x;
+  };
   useSurfaces.setState((s) => ({
-    surfaces: s.surfaces.map((x) => {
-      const old =
-        before.find((m) => m.id === x.anchor) ??
-        lastOf(
-          before.filter((m) => m.role !== 'gone' && m.turnId === x.turnId),
-        );
-      if (!old || old.role === 'gone') return x;
-      const line = lineOf(old);
-      return line
-        ? { ...x, anchor: line.id, turnId: line.turnId ?? x.turnId }
-        : x;
-    }),
+    surfaces: s.surfaces.map(place),
+    cards: s.cards.map(place),
   }));
 }
 
@@ -368,7 +413,12 @@ const patchMine = (id: string, patch: Partial<Mine>) =>
     ),
   }));
 
-function say(text: string, photo: Photo | null, action?: Action) {
+function say(
+  text: string,
+  photo: Photo | null,
+  action?: Action,
+  app?: AppFrom,
+) {
   const id = nextId();
   // Too big for the contract: it would be refused, so it is not sent.
   const tooBig = !!action && !fits(action);
@@ -385,13 +435,14 @@ function say(text: string, photo: Photo | null, action?: Action) {
         read: false,
         note: tooBig ? 'failed' : null,
         ...(action ? { action } : {}),
+        ...(app ? { app } : {}),
       },
     ],
     ...(tooBig ? {} : { phase: 'sending' as const, stopping: false }),
   }));
   if (tooBig) return;
   setOwnTurn(true);
-  void run(++exchange, currentDoor(), id, text, photo, action);
+  void run(++exchange, currentDoor(), id, text, photo, action, app);
 }
 
 async function run(
@@ -401,6 +452,7 @@ async function run(
   text: string,
   photo: Photo | null,
   action?: Action,
+  app?: AppFrom,
 ) {
   const clientTurnId = newClientTurnId();
   const saidAt = Date.now();
@@ -424,9 +476,14 @@ async function run(
   while (!turnId) {
     const answer = await door?.post(
       clientTurnId,
-      text,
+      app ? app.text : text,
       photo?.data ?? undefined,
       action,
+      app && {
+        id: app.id,
+        version: app.version,
+        ...(app.data === undefined ? {} : { data: app.data }),
+      },
     );
     if (mine !== exchange) return;
     if (answer === undefined || answer === 'removed') {
@@ -571,13 +628,17 @@ function takeBack(id: string) {
   const { draft, photo, messages } = useChat.getState();
   const back = messages.find((m) => m.id === id);
   if (back?.role !== 'me') return;
-  // A button's words are not typed ones: nothing goes to the message box.
-  if (back.action) {
+  // A button's words are not typed ones, nor an app's: nothing goes to the message box.
+  if (back.action || back.app) {
     useChat.setState({
       messages: messages.filter((m) => m !== back),
       phase: 'idle',
     });
-    tellMe('ボタンの操作は送れませんでした');
+    tellMe(
+      back.app
+        ? `${back.app.name}からの文は送れませんでした`
+        : 'ボタンの操作は送れませんでした',
+    );
     return;
   }
   // Its own picture goes with it; there is room for one.
@@ -610,6 +671,18 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
   } else if (event.type === 'ui') {
     // Shown under her reply to this turn, once it is whole.
     applyUi(event.messages, { turnId, anchor: streaming.id });
+  } else if (event.type === 'app') {
+    // An app she was asked for: its card, under her reply.
+    addCard({
+      id: `app-${turnId}-${event.n}`,
+      turnId,
+      anchor: streaming.id,
+      op: event.op,
+      name: event.name,
+      appId: event.id,
+      job: event.job,
+    });
+    if (event.job) watchJob(event.job);
   } else if (event.type === 'forgotten') {
     // The named turn goes, and so does the request to forget it.
     const named = event.turnId;

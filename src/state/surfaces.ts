@@ -8,12 +8,36 @@ import {
   type Write,
 } from '../a2ui/model.js';
 
-// The A2UI surfaces of this conversation's screen (docs/connection.md, 「画面の部品」).
-// Only in memory: the PC keeps none of them, and the history has none.
+// The A2UI surfaces of this conversation's screen (docs/connection.md, 「画面の部品」), and the
+// cards of the mini-apps she was asked for (「道具」). Only in memory: the PC keeps none of
+// them, and the history has none.
 
-type SurfacesState = { surfaces: Surface[] };
+// A turn's 'app' event: an app being made or mended (its job), or one to open (its id).
+export type AppCard = {
+  id: string;
+  turnId: string;
+  anchor: string;
+  op: 'new' | 'revise' | 'open';
+  name: string;
+  appId: string | null;
+  job: string | null;
+};
 
-export const useSurfaces = create<SurfacesState>(() => ({ surfaces: [] }));
+type SurfacesState = { surfaces: Surface[]; cards: AppCard[] };
+
+export const useSurfaces = create<SurfacesState>(() => ({
+  surfaces: [],
+  cards: [],
+}));
+
+// So many cards at most, the oldest go first.
+export const MAX_CARDS = 20;
+
+export function addCard(card: AppCard) {
+  useSurfaces.setState((s) => ({
+    cards: [...s.cards.filter((c) => c.id !== card.id), card].slice(-MAX_CARDS),
+  }));
+}
 
 // A 'ui' event of a turn.
 export function applyUi(messages: unknown, origin: Origin) {
@@ -48,17 +72,20 @@ export function writeMany(surfaceId: string, writes: Write[]) {
 
 // Takes away the surfaces of what left the screen: messages by id, or whole turns.
 export function dropSurfaces(gone: { ids?: Set<string>; turns?: Set<string> }) {
+  const stays = (x: { anchor: string; turnId: string }) =>
+    !gone.ids?.has(x.anchor) && !gone.turns?.has(x.turnId);
   useSurfaces.setState((s) => {
-    const left = s.surfaces.filter(
-      (x) => !gone.ids?.has(x.anchor) && !gone.turns?.has(x.turnId),
-    );
-    return left.length === s.surfaces.length ? s : { surfaces: left };
+    const left = s.surfaces.filter(stays);
+    const cards = s.cards.filter(stays);
+    return left.length === s.surfaces.length && cards.length === s.cards.length
+      ? s
+      : { surfaces: left, cards };
   });
 }
 
 export const resetSurfaces = () => {
   typing = false;
-  useSurfaces.setState({ surfaces: [] }, true);
+  useSurfaces.setState({ surfaces: [], cards: [] }, true);
 };
 
 // An input of a surface has the keyboard: the thread stays where it is.

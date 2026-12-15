@@ -118,7 +118,7 @@ test('set writes here and sends nothing, even while she cannot talk', async () =
   });
   expect(getByText('2こ')).toBeInTheDocument();
   expect(acted).toEqual([]);
-  expect((useSurfaces.getState().surfaces[0]?.data as { n: number }).n).toBe(2);
+  expect(useSurfaces.getState().surfaces[0]?.data).toMatchObject({ n: 2 });
 });
 
 test('a chart, a timer, and the reminder button off where the phone cannot ask', async () => {

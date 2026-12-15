@@ -1,0 +1,24 @@
+.scroll {
+  flex: 1;
+  flex-direction: column;
+  padding: 0 var(--space-3);
+}
+
+.job {
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+
+.off {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 40px 16px;
+}
+
+/* Clear of the phone's own bar. */
+.end {
+  height: 26px;
+}

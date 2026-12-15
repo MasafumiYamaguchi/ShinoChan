@@ -14,6 +14,7 @@ import {
 } from '../../state/notices.js';
 import { surfaceTyping, useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
+import { AppCardView } from './AppCard.js';
 import {
   DateChip,
   GoneChip,
@@ -29,10 +30,11 @@ type Item =
   | { id: string; role: 'streaming' }
   | { id: string; role: 'date'; at: number }
   | { id: string; role: 'surface'; surfaceId: string }
+  | { id: string; role: 'app'; cardId: string }
   | { id: string; role: 'notice'; at: number; notice: Notice };
 
-// Where a surface is shown: its id, her reply's id, and its turn's.
-type Placed = { id: string; anchor: string; turnId: string };
+// Where a surface (or an app's card) is shown: its id, her reply's id, and its turn's.
+type Placed = { id: string; anchor: string; turnId: string; card?: boolean };
 
 // A new time is shown after a pause this long.
 const NEW_TIME_MS = 60 * 60_000;
@@ -68,7 +70,11 @@ function itemsOf(
     last = m.at;
     items.push(m);
     for (const s of under.get(m.id) ?? [])
-      items.push({ id: `ui-${s.id}`, role: 'surface', surfaceId: s.id });
+      items.push(
+        s.card
+          ? { id: s.id, role: 'app', cardId: s.id }
+          : { id: `ui-${s.id}`, role: 'surface', surfaceId: s.id },
+      );
   }
   if (streamingId) items.push({ id: streamingId, role: 'streaming' });
   return items;
@@ -100,16 +106,19 @@ function openAt(items: Item[], notices: Notice[], open: string): number {
 const placed = (key: string): Placed[] =>
   key
     ? key.split('\n').map((line) => {
-        const [id = '', anchor = '', turnId = ''] = line.split('\t');
-        return { id, anchor, turnId };
+        const [id = '', anchor = '', turnId = '', card = ''] = line.split('\t');
+        return { id, anchor, turnId, ...(card ? { card: true } : {}) };
       })
     : [];
 
-// onNotice: a notice was pressed (to forget it).
+// onNotice: a notice was pressed (to forget it). onApps: to the tool box (an app's notice
+// or card).
 export function Thread({
   onNotice,
+  onApps,
 }: {
   onNotice?: (pressed: Pressed) => void;
+  onApps?: () => void;
 } = {}) {
   const messages = useChat((s) => s.messages);
   const notices = useNotices((s) => s.list);
@@ -123,8 +132,12 @@ export function Thread({
   const answering = useChat((s) => s.streaming?.id ?? null);
   // Only where they are: what is in them is each surface's own to draw.
   const surfaceKey = useSurfaces((s) =>
-    s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`).join('\n'),
+    [
+      ...s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`),
+      ...s.cards.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}\tcard`),
+    ].join('\n'),
   );
+
   const list = useRef<ListRef>(null);
   const items = itemsOf(
     messages,
@@ -215,6 +228,8 @@ export function Thread({
               <StreamingMessage />
             ) : m.role === 'surface' ? (
               <SurfaceView id={m.surfaceId} />
+            ) : m.role === 'app' ? (
+              <AppCardView id={m.cardId} onApps={onApps} />
             ) : m.role === 'notice' ? (
               <ShinoMessage
                 text={noticeText(m.notice)}
@@ -222,11 +237,14 @@ export function Thread({
                 tag={NOTICE_TAG[m.notice.kind]}
                 muted={m.notice.text === null}
                 onTap={() =>
-                  onNotice?.({
-                    kind: 'notice',
-                    id: m.notice.id,
-                    text: noticeText(m.notice),
-                  })
+                  // An app's: to the tool box, where it is.
+                  m.notice.kind === 'app'
+                    ? onApps?.()
+                    : onNotice?.({
+                        kind: 'notice',
+                        id: m.notice.id,
+                        text: noticeText(m.notice),
+                      })
                 }
               />
             ) : m.role === 'me' ? (

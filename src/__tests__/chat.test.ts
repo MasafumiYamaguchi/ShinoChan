@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 
 import { type Action, actionOf, type Component } from '../a2ui/model';
+import { resetApps, useApps } from '../state/apps';
 import { forget } from '../state/book';
 import {
   act,
@@ -10,6 +11,7 @@ import {
   type Mine,
   resetChat,
   resume,
+  sendFromApp,
   showPhoto,
   TICK_MS,
   useChat,
@@ -23,7 +25,14 @@ import fixture from './fixtures/door-v1.json';
 // its route, and waits when there is none (as a long request does).
 
 type Answer = [status: number, body: unknown];
-type Route = 'state' | 'turns' | 'events' | 'cancel' | 'history' | 'forget';
+type Route =
+  | 'state'
+  | 'turns'
+  | 'events'
+  | 'cancel'
+  | 'history'
+  | 'forget'
+  | 'jobs';
 let queues: Record<Route, Answer[]>;
 let waiting: Record<Route, ((a: Answer) => void)[]>;
 let asked: {
@@ -34,8 +43,11 @@ let asked: {
 const realFetch = lynx.fetch;
 
 const routeOf = (url: string) =>
-  (/\/(pair|state|turns|events|cancel|history|forget)(\?|$)/.exec(url)?.[1] ??
-    '') as Route | 'pair';
+  (url.includes('/v1/apps/jobs/')
+    ? 'jobs'
+    : (/\/(pair|state|turns|events|cancel|history|forget)(\?|$)/.exec(
+        url,
+      )?.[1] ?? '')) as Route | 'pair';
 
 function answer(route: Route, ...answers: Answer[]) {
   for (const a of answers) {
@@ -73,6 +85,7 @@ beforeEach(async () => {
     cancel: [],
     history: [],
     forget: [],
+    jobs: [],
   };
   waiting = {
     state: [],
@@ -81,6 +94,7 @@ beforeEach(async () => {
     cancel: [],
     history: [],
     forget: [],
+    jobs: [],
   };
   asked = [];
   lynx.fetch = ((url: string, init: { body?: string }) => {
@@ -111,6 +125,7 @@ beforeEach(async () => {
 afterEach(() => {
   resetChat();
   resetLink();
+  resetApps();
   rs.useRealTimers();
   lynx.fetch = realFetch;
 });
@@ -683,6 +698,8 @@ test('a button of a surface sends a turn of its own, as typed words are sent', a
   expect(posts()[1]).toEqual({
     ...fixture.turnWithAction.request,
     clientTurnId: expect.any(String),
+    // What this phone can draw (no host here: no apps).
+    can: { ui: 'shino-1' },
   });
   expect(action).toEqual(fixture.turnWithAction.request.action);
   // While it goes, nothing else is sent.
@@ -890,4 +907,110 @@ test('a reply read while the app is out of sight says so', async () => {
   expect(
     asked.filter((a) => a.route === 'events').map((a) => a.url.split('?')[1]),
   ).toEqual(['after=0&shown=0', 'after=1']);
+});
+
+// --- Mini-apps ---
+
+test('an app she was asked for: a card under her reply, its job followed to its end', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer(
+    'events',
+    events(
+      [
+        text(1, '作ってみますね。'),
+        { n: 2, type: 'app', op: 'new', name: '家計簿', job: 'j_1' },
+      ],
+      2,
+    ),
+    events([done(3)], 3, true),
+  );
+  says('家計簿を作って');
+  await settle(TICK_MS * 30);
+  const { messages } = useChat.getState();
+  const reply = messages[messages.length - 1];
+  expect(useSurfaces.getState().cards).toEqual([
+    {
+      id: 'app-t1-2',
+      turnId: 't1',
+      anchor: reply?.id,
+      op: 'new',
+      name: '家計簿',
+      appId: null,
+      job: 'j_1',
+    },
+  ]);
+  const writing = {
+    job: 'j_1',
+    op: 'new',
+    name: '家計簿',
+    id: null,
+    state: 'writing',
+    at: '2026-12-16T05:00:00.000Z',
+    turnId: 't1',
+  };
+  answer('jobs', [200, writing]);
+  await settle();
+  expect(useApps.getState().jobs.j_1).toMatchObject({ state: 'writing' });
+  answer('jobs', [200, { ...writing, state: 'done', id: 'a_k3f9x2m1' }]);
+  await settle(4_000);
+  expect(useApps.getState().jobs.j_1).toMatchObject({
+    state: 'done',
+    id: 'a_k3f9x2m1',
+  });
+  // Done: asked no more.
+  const jobs = asked.filter((a) => a.route === 'jobs').length;
+  await settle(20_000);
+  expect(asked.filter((a) => a.route === 'jobs').length).toBe(jobs);
+});
+
+const fromApp = (over: object = {}) => ({
+  req: 1,
+  appId: 'a_k3f9x2m1',
+  name: '家計簿',
+  version: 3,
+  text: '今月の\n合計は？',
+  data: { month: '2026-12' },
+  ...over,
+});
+
+test("an app's words: a turn of their own, shown as from the app", async () => {
+  expect(sendFromApp(fromApp())).toBe('ok');
+  expect(useChat.getState().messages[0]).toMatchObject({
+    role: 'me',
+    text: '家計簿から: 今月の 合計は？',
+  });
+  // Nothing else while it goes.
+  expect(sendFromApp(fromApp())).toBe('busy');
+  answer('turns', [202, { turnId: 't1' }]);
+  await settle();
+  expect(posts()[0]).toEqual({
+    clientTurnId: expect.any(String),
+    text: '今月の 合計は？',
+    app: { id: 'a_k3f9x2m1', version: 3, data: { month: '2026-12' } },
+    can: { ui: 'shino-1' },
+  });
+  answer('events', events([text(1, '3,200円です。'), done(2)], 2, true));
+  await settle(TICK_MS * 30);
+  expect(texts()).toEqual(['家計簿から: 今月の 合計は？', '3,200円です。']);
+});
+
+test("an app's words she cannot take now, and words that are not to be sent", async () => {
+  expect(sendFromApp(fromApp({ text: ' \n ' }))).toBe('invalid');
+  expect(sendFromApp(fromApp({ version: 0 }))).toBe('invalid');
+  expect(sendFromApp(fromApp({ data: { a: 'x'.repeat(3_000) } }))).toBe(
+    'invalid',
+  );
+  useLink.setState({ presence: { state: 'sleeping' } });
+  expect(sendFromApp(fromApp())).toBe('sleeping');
+  useLink.setState({ presence: { state: 'busy' } });
+  expect(sendFromApp(fromApp())).toBe('busy');
+  expect(useChat.getState().messages).toEqual([]);
+  // Refused by the PC: taken back, with a word, and nothing into the message box.
+  useLink.setState({ presence: { state: 'ready' } });
+  expect(sendFromApp(fromApp({ text: 'x'.repeat(250) }))).toBe('ok');
+  answer('turns', [409, { error: 'busy' }]);
+  await settle();
+  expect(useChat.getState().messages).toEqual([]);
+  expect(useChat.getState().draft).toBe('');
+  expect(useUi.getState().said).toBe('家計簿からの文は送れませんでした');
 });

@@ -1,13 +1,21 @@
 import { useEffect, useRef } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { apps } from './native/apps.js';
 import { onBack, onHostProps, onShown } from './native/host.js';
 import { notify } from './native/notify.js';
-import { follow, resume } from './state/chat.js';
+import { checkJobs } from './state/apps.js';
+import { follow, resume, sendFromApp } from './state/chat.js';
 import { readInsets } from './state/insets.js';
 import { restoreLink, setShown, useLink } from './state/link.js';
-import { loadNotices, openNotice, seeIfLooking } from './state/notices.js';
-import { useUi } from './state/ui.js';
+import {
+  loadNotices,
+  openDone,
+  openNotice,
+  seeIfLooking,
+  useNotices,
+} from './state/notices.js';
+import { tellMe, useUi } from './state/ui.js';
 import { followPhone, restoreTheme } from './theme/store.js';
 
 // What ties the app to the phone it runs on: what was kept from the last time, its theme
@@ -21,6 +29,10 @@ export function Host() {
   const status = useLink((s) => s.status);
   const state = useLink((s) => s.presence.state);
   const stray = useLink((s) => s.strayTurn);
+  // A tapped notification of an app's: the tool box, not the conversation.
+  const openApp = useNotices(
+    (s) => s.open && s.list.some((n) => n.id === s.open && n.kind === 'app'),
+  );
 
   // The conversation, at that notice.
   const goToNotice = (id: string) => {
@@ -48,8 +60,17 @@ export function Host() {
           notify.register();
         }
       }),
-      // Came while the app was in front: the phone showed nothing.
-      notify.onNotice(() => void loadNotices()),
+      // Came while the app was in front: the phone showed nothing. An app's job may be
+      // over.
+      notify.onNotice(() => {
+        void loadNotices();
+        checkJobs();
+      }),
+      // A mini-app's words for her (the host has checked the touch and its limits).
+      apps.onSend((ask) => apps.answerSend(ask.req, sendFromApp(ask))),
+      apps.onClosed((why) => {
+        if (why === 'gone') tellMe('この道具は止まりました');
+      }),
       notify.onOpen(goToNotice),
       onHostProps(() => {
         readInsets();
@@ -70,6 +91,12 @@ export function Host() {
       for (const stop of stops) stop();
     };
   }, []);
+
+  useEffect(() => {
+    if (!openApp) return;
+    openDone();
+    if (here.current.pathname !== '/apps') here.current.nav('/apps');
+  }, [openApp]);
 
   // Connected, or she is back: what was said lately is on the screen again. An answer that
   // was still coming when the app was closed is followed to its end.

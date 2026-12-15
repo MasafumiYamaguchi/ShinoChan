@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { parsePlace } from '../door/address.js';
 import {
+  type Can,
   type Door,
   type Fetch,
   openDoor,
@@ -10,6 +11,7 @@ import {
   type PushState,
   pair,
 } from '../door/client.js';
+import { apps } from '../native/apps.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
 
@@ -37,6 +39,8 @@ type LinkState = {
   notices: number;
   // Whether the PC can wake the phone; null: it has no notifications.
   push: PushState | null;
+  // The PC's mini-apps: null when it has none (or her memory is off).
+  apps: { writing: boolean } | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -100,6 +104,7 @@ export const useLink = create<LinkState>((set) => ({
   strayTurn: null,
   notices: 0,
   push: null,
+  apps: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -123,8 +128,13 @@ export const useLink = create<LinkState>((set) => ({
 const KEPT = 'door';
 type Kept = { place: string; token: string };
 
+// What this phone can draw and open, as the PC is told: the shino-1 catalog always (this
+// app draws it), apps where the host can open them.
+export const phoneCan = (): Can =>
+  apps.canOpen() ? { ui: 'shino-1', apps: 1 } : { ui: 'shino-1' };
+
 function open(base: string, { place, token }: Kept, welcome: boolean) {
-  door = openDoor(fetchLynx, base, token);
+  door = openDoor(fetchLynx, base, token, phoneCan());
   misses = 0;
   ownTurn = false;
   useLink.setState((s) => ({
@@ -136,6 +146,7 @@ function open(base: string, { place, token }: Kept, welcome: boolean) {
     strayTurn: null,
     notices: 0,
     push: null,
+    apps: null,
     welcome,
     presence: { state: 'ready' },
   }));
@@ -227,6 +238,7 @@ async function keepWatch(mine: number) {
         if (answer === 'lost') wait = missed();
         else {
           const { presence, pictures, activeTurnId, notices, push } = answer;
+          const appsNow = answer.apps;
           reached(presence);
           if (push) notify.retry();
           const now = useLink.getState();
@@ -234,13 +246,15 @@ async function keepWatch(mine: number) {
             now.pictures !== pictures ||
             now.strayTurn !== activeTurnId ||
             now.notices !== notices ||
-            JSON.stringify(now.push) !== JSON.stringify(push)
+            JSON.stringify(now.push) !== JSON.stringify(push) ||
+            JSON.stringify(now.apps) !== JSON.stringify(appsNow)
           )
             useLink.setState({
               pictures,
               strayTurn: activeTurnId,
               notices,
               push,
+              apps: appsNow,
             });
           wait =
             presence.state === 'ready'

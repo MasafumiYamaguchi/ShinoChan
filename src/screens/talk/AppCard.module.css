@@ -1,0 +1,59 @@
+/* In line with her bubble, as a surface (Surface.module.css). */
+.row {
+  width: 100%;
+  flex-direction: row;
+  padding: 0 var(--space-4) 18px 52px;
+}
+
+.card {
+  flex: 1;
+  flex-direction: column;
+  padding: 14px;
+  background-color: var(--surface);
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: var(--radius-md);
+}
+
+.head {
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.words {
+  flex: 1;
+  flex-direction: column;
+  margin-left: 10px;
+}
+
+.title {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.sub {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.btn {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin-top: 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sunk);
+}
+
+.btnText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+}

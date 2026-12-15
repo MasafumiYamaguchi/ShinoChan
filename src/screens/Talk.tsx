@@ -26,6 +26,7 @@ const GAP = 8;
 // The conversation. There is one, the same as on the PC, so this is also the first screen:
 // her greeting while nothing has been said here, then the messages.
 export function Talk() {
+  const nav = useNavigate();
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
   const noNotices = useNotices((s) => s.list.length === 0);
@@ -53,6 +54,7 @@ export function Talk() {
           <Hero presence={presence} lift={lift} />
         ) : (
           <Thread
+            onApps={() => nav('/apps')}
             onNotice={(pressed) => {
               setAsked(pressed);
               setForgetting(true);

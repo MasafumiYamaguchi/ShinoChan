@@ -29,6 +29,8 @@ export function Drawer() {
   const setOpen = useUi((s) => s.setDrawer);
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
+  // The PC has mini-apps (and her memory is on).
+  const hasApps = useLink((s) => s.apps !== null);
   const insets = useInsets();
   const nav = useNavigate();
   const { pathname } = useLocation();
@@ -97,6 +99,13 @@ export function Drawer() {
                   icon="bookmark"
                   label="覚えていること"
                   onTap={() => go('/companion')}
+                />
+              ) : null}
+              {linked && hasApps ? (
+                <NavRow
+                  icon="sparkle"
+                  label="道具箱"
+                  onTap={() => go('/apps')}
                 />
               ) : null}
               {linked ? <Days go={go} /> : null}

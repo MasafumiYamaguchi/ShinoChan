@@ -8,6 +8,7 @@ import { PROBE_ON, probe } from './dev/probe.js';
 import { StartScene } from './dev/startScene.js';
 import { Host } from './Host.js';
 import { Drawer } from './overlays/Drawer.js';
+import { Apps } from './screens/Apps.js';
 import { Companion } from './screens/Companion.js';
 import { Connect, Welcome } from './screens/Connect.js';
 import { DayScreen } from './screens/history/Day.js';
@@ -28,6 +29,7 @@ export function App() {
         <Route path="/connect" element={<Connect again />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/companion" element={<Companion />} />
+        <Route path="/apps" element={<Apps />} />
         <Route path="/search" element={<Search />} />
         <Route path="/history/:day" element={<DayScreen />} />
       </Routes>
