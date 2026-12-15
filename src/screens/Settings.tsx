@@ -7,6 +7,7 @@ import { OptionSheet } from '../overlays/OptionSheet.js';
 import { type Load, loadUsage, useBook } from '../state/book.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
+import { APP_BUILD, APP_VERSION } from '../state/version.js';
 import { dollars, yen } from '../state/words.js';
 import { THEME_LABEL, THEME_MODES, useTheme } from '../theme/store.js';
 import { IconButton } from '../ui/IconButton.js';
@@ -101,6 +102,16 @@ export function Settings() {
               value={THEME_LABEL[mode]}
               chevron
               onTap={() => setSheet('theme')}
+            />
+          </Group>
+
+          <GroupLabel label="このアプリ" />
+          <Group>
+            <Row
+              icon="info"
+              label="バージョン"
+              {...(APP_BUILD ? { sub: APP_BUILD } : {})}
+              value={APP_VERSION}
             />
           </Group>
         </scroll-view>

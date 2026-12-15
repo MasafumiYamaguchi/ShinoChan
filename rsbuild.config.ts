@@ -8,6 +8,7 @@ import { pluginTypeCheck } from '@rsbuild/plugin-type-check';
 
 import { artDefine } from './scripts/art.mjs';
 import { DEV_PORT, devHost } from './scripts/dev-host.mjs';
+import { versionDefine } from './scripts/version.mjs';
 
 // The dev server's address (see scripts/dev-host.mjs: Tailscale first).
 const HOST = devHost();
@@ -32,6 +33,7 @@ export default defineConfig(({ command }) => {
       },
       define: {
         ...artDefine(),
+        ...versionDefine(),
         __PROBE_URL__: JSON.stringify(
           probeOn ? `http://${HOST}:${PORT}${PROBE_PATH}` : '',
         ),

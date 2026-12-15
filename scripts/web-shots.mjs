@@ -24,6 +24,7 @@ import { createRsbuild } from '@rsbuild/core';
 import { chromium } from 'playwright-core';
 
 import { artDefine } from './art.mjs';
+import { versionDefine } from './version.mjs';
 import { createDoor } from './fake-door.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -191,6 +192,7 @@ const rsbuild = await createRsbuild({
       // Scenes are for dev builds: those have somewhere to report the layout to.
       define: {
         ...artDefine(),
+        ...versionDefine(),
         __PROBE_URL__: JSON.stringify(`${origin}/__probe`),
       },
     },
