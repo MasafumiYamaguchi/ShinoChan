@@ -367,3 +367,41 @@
   border-color: var(--accent);
   border-radius: var(--radius-pill);
 }
+
+/* shino-1: Chart and Timer. */
+.chart {
+  width: 100%;
+  flex-direction: column;
+}
+
+.legend {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  margin-right: 8px;
+}
+
+.legendText {
+  flex: 1;
+  color: var(--ink);
+}
+
+.timer {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.timerFace {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 34px;
+  line-height: 44px;
+  color: var(--ink);
+  margin: 4px 0 10px;
+}

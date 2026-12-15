@@ -5,6 +5,7 @@ import {
   type Origin,
   type Surface,
   setAt,
+  type Write,
 } from '../a2ui/model.js';
 
 // The A2UI surfaces of this conversation's screen (docs/connection.md, 「画面の部品」).
@@ -27,6 +28,20 @@ export function writeData(surfaceId: string, path: string[], value: unknown) {
   useSurfaces.setState((s) => ({
     surfaces: s.surfaces.map((x) =>
       x.id === surfaceId ? { ...x, data: setAt(x.data, path, value) } : x,
+    ),
+  }));
+}
+
+// A shino-1 button's writes, one after the other. Nothing is sent.
+export function writeMany(surfaceId: string, writes: Write[]) {
+  useSurfaces.setState((s) => ({
+    surfaces: s.surfaces.map((x) =>
+      x.id === surfaceId
+        ? {
+            ...x,
+            data: writes.reduce((d, w) => setAt(d, w.path, w.value), x.data),
+          }
+        : x,
     ),
   }));
 }

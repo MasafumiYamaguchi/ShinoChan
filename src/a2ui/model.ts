@@ -2,6 +2,12 @@
 // components and a data model they read from and write to (docs/connection.md, 「画面の部品」).
 // Nothing here throws: what is not understood is left out.
 
+import { SHINO_CATALOG_1 } from '../door/client.js';
+import { evaluate, type Steps } from './functions.js';
+import { getAt, own, pointer, resolvePath } from './pointer.js';
+
+export { getAt, own, pointer, resolvePath };
+
 export type Component = {
   id: string;
   component: string;
@@ -17,6 +23,9 @@ export type Surface = {
   data: unknown;
   // One more for each change the PC makes (not for what is typed into it).
   version: number;
+  // Made with the shino-1 catalog: its functions, its buttons that do something here, its
+  // Chart and Timer.
+  ext?: boolean;
 };
 
 // What made the surface: the turn, and her reply's id in it.
@@ -36,42 +45,6 @@ const record = (v: unknown): Record<string, unknown> | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
     ? (v as Record<string, unknown>)
     : null;
-// Lynx's engine has no Object.hasOwn (es2020).
-export const own = (o: object, key: string) =>
-  // biome-ignore lint/suspicious/noPrototypeBuiltins: no Object.hasOwn here
-  Object.prototype.hasOwnProperty.call(o, key);
-
-// --- JSON Pointer ---------------------------------------------------------------------
-
-const unescapeToken = (t: string) => t.replace(/~1/g, '/').replace(/~0/g, '~');
-
-// "/a/b~1c" -> ['a', 'b/c']. "" and "/" are the whole model.
-export function pointer(path: string): string[] {
-  if (path === '' || path === '/') return [];
-  return path.replace(/^\//, '').split('/').map(unescapeToken);
-}
-
-// A path as written in a component: absolute ("/x"), or relative to the item a template
-// is drawing (base).
-export function resolvePath(path: string, base: string[]): string[] {
-  if (path.startsWith('/')) return pointer(path);
-  if (path === '' || path === '.') return base;
-  return [...base, ...path.split('/').map(unescapeToken)];
-}
-
-export function getAt(data: unknown, tokens: string[]): unknown {
-  let at = data;
-  for (const t of tokens) {
-    if (Array.isArray(at)) {
-      if (!/^\d+$/.test(t)) return undefined;
-      at = at[Number(t)];
-    } else if (typeof at === 'object' && at !== null && own(at, t))
-      at = (at as Record<string, unknown>)[t];
-    else return undefined;
-  }
-  return at;
-}
-
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 
 // A copy of data with value at tokens; null or undefined deletes. Missing objects on the
@@ -108,8 +81,15 @@ export function setAt(
 
 // --- Dynamic values -------------------------------------------------------------------
 
-// A value as the component gave it, against the data model and the item being drawn.
-export function resolve(v: unknown, data: unknown, base: string[]): unknown {
+// A value as the component gave it, against the data model and the item being drawn. steps:
+// the drawing's, for a surface of the shino-1 catalog, whose functions are more.
+export function resolve(
+  v: unknown,
+  data: unknown,
+  base: string[],
+  steps?: Steps,
+): unknown {
+  if (steps) return evaluate(v, data, base, steps);
   const o = record(v);
   if (!o) return v;
   const path = o['@path'];
@@ -237,6 +217,7 @@ function applyMessage(
       components,
       data,
       version: 0,
+      ...(create.catalogId === SHINO_CATALOG_1 ? { ext: true } : {}),
     };
     return [...surfaces, made].slice(-MAX_SURFACES);
   }
@@ -288,6 +269,7 @@ export function actionOf(
   base: string[],
   label: string,
   at = new Date(),
+  steps?: Steps,
 ): { text: string; action: Action } | null {
   const event = record(record(button.action)?.event);
   if (!event || typeof event.name !== 'string' || !event.name) return null;
@@ -296,10 +278,12 @@ export function actionOf(
   if (given)
     for (const key of Object.keys(given)) {
       if (UNSAFE.has(key)) continue;
-      const v = resolve(given[key], surface.data, base);
+      const v = resolve(given[key], surface.data, base, steps);
       context[key] = v === undefined ? null : v;
     }
-  const said = asText(resolve(event.userMessage, surface.data, base)).trim();
+  const said = asText(
+    resolve(event.userMessage, surface.data, base, steps),
+  ).trim();
   return {
     text: said || label.trim() || event.name,
     action: {
@@ -312,11 +296,70 @@ export function actionOf(
   };
 }
 
+// --- A shino-1 button that does something here -----------------------------------------
+
+export const MAX_SET_MANY = 8;
+export type Write = { path: string[]; value: unknown };
+export type Press =
+  // Written into the surface's data model at once; the PC is not told.
+  | { kind: 'set'; writes: Write[] }
+  // A reminder, once the phone's own question is answered yes (src/state/remind.ts).
+  | { kind: 'remind'; text: string; at: string };
+
+// The function call of a shino-1 button: set, setMany or remind. null: none of those, or a
+// surface of another catalog (its function calls do nothing, as before).
+export function callOf(surface: Surface, button: Component): string | null {
+  if (!surface.ext) return null;
+  const call = record(record(button.action)?.functionCall)?.call;
+  return call === 'set' || call === 'setMany' || call === 'remind'
+    ? call
+    : null;
+}
+
+// What pressing it does, worked out against the data as it is now. null: nothing.
+export function pressOf(
+  surface: Surface,
+  button: Component,
+  base: string[],
+  steps?: Steps,
+): Press | null {
+  const call = callOf(surface, button);
+  if (!call) return null;
+  const args = record(record(record(button.action)?.functionCall)?.args) ?? {};
+  // All of them are worked out before any is written.
+  const write = (o: Record<string, unknown> | null): Write | null => {
+    if (!o || typeof o.path !== 'string') return null;
+    const value = resolve(o.value, surface.data, base, steps);
+    // What could not be worked out is not written (null is: it deletes).
+    return value === undefined
+      ? null
+      : { path: resolvePath(o.path, base), value };
+  };
+  if (call === 'remind')
+    return {
+      kind: 'remind',
+      text: asText(resolve(args.text, surface.data, base, steps)),
+      at: asText(resolve(args.at, surface.data, base, steps)),
+    };
+  const list = call === 'set' ? [args] : args.items;
+  if (!Array.isArray(list) || !list.length || list.length > MAX_SET_MANY)
+    return null;
+  const writes = list
+    .map((x) => write(record(x)))
+    .filter((w): w is Write => w !== null);
+  return writes.length ? { kind: 'set', writes } : null;
+}
+
 // The words a component shows, for a button's label: its own Text, or the first one
 // under it.
 // Each component is looked at once, and only so many: a graph that names the same ones
 // over and over does not make it long.
-export function labelOf(surface: Surface, id: unknown, base: string[]): string {
+export function labelOf(
+  surface: Surface,
+  id: unknown,
+  base: string[],
+  steps?: Steps,
+): string {
   const seen = new Set<string>();
   let left = LABEL_BUDGET;
   const walk = (id: unknown, depth: number): string => {
@@ -326,7 +369,7 @@ export function labelOf(surface: Surface, id: unknown, base: string[]): string {
     const c = surface.components.get(id);
     if (!c) return '';
     if (c.component === 'Text')
-      return plainText(asText(resolve(c.text, surface.data, base)));
+      return plainText(asText(resolve(c.text, surface.data, base, steps)));
     for (const child of childIds(c)) {
       const words = walk(child, depth + 1);
       if (words) return words;

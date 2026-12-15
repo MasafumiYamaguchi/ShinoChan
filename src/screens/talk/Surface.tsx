@@ -15,6 +15,7 @@ import {
 } from '@lynx-js/react';
 import type { CSSProperties, NodesRef } from '@lynx-js/types';
 
+import { freshSteps, type Steps } from '../../a2ui/functions.js';
 import {
   actionName,
   actionOf,
@@ -24,29 +25,35 @@ import {
   asTextList,
   boundPath,
   type Component,
+  callOf,
   getAt,
   isId,
   labelOf,
   lookUp,
   MAX_DEPTH,
   plainText,
+  pressOf,
   resolve,
   resolvePath,
   type Surface,
   str,
 } from '../../a2ui/model.js';
+import { apps } from '../../native/apps.js';
 import { act, canTalk, useChat } from '../../state/chat.js';
 import { useLink } from '../../state/link.js';
+import { remindFrom } from '../../state/remind.js';
 import {
   setSurfaceTyping,
   useSurfaces,
   writeData,
+  writeMany,
 } from '../../state/surfaces.js';
 import type { ColorToken } from '../../theme/colors.js';
 import { Icon } from '../../ui/Icon.js';
 import type { IconName } from '../../ui/icons.js';
 import { writeInputSoon } from '../../ui/writeInput.js';
 import styles from './Surface.module.css';
+import { ChartView, TimerView } from './SurfaceExt.js';
 
 // An A2UI surface under her reply: the basic catalog's components this app draws
 // (docs/connection.md, 「画面の部品」). What it does not know it leaves out: Image, Video and
@@ -64,6 +71,8 @@ type Ctx = {
   // She can be talked to: buttons work.
   can: boolean;
   budget: { left: number };
+  // A surface of the shino-1 catalog: its functions' steps in this drawing.
+  steps?: Steps;
 };
 type At = { base: string[]; depth: number; trail: string[]; tone: Tone };
 
@@ -171,6 +180,7 @@ function Drawn({ id }: { id: string }) {
     surface,
     can: canTalk({ phase }, { status, presence }),
     budget: { left: BUDGET },
+    ...(surface.ext ? { steps: freshSteps() } : {}),
   };
   const root = node(ctx, 'root', {
     base: [],
@@ -192,7 +202,13 @@ function useOwnBudget(ctx: Ctx): Ctx {
   const last = useRef<Ctx | null>(null);
   const alone = last.current === ctx;
   last.current = ctx;
-  return alone ? { ...ctx, budget: { left: BUDGET } } : ctx;
+  return alone
+    ? {
+        ...ctx,
+        budget: { left: BUDGET },
+        ...(ctx.steps ? { steps: freshSteps() } : {}),
+      }
+    : ctx;
 }
 
 // A component and what is under it. null: nothing to draw.
@@ -208,7 +224,8 @@ function node(ctx: Ctx, id: unknown, at: At): ReactNode | null {
   if (!c) return null;
   ctx.budget.left--;
   const inner: At = { ...at, depth: at.depth + 1, trail: [...at.trail, id] };
-  const value = (v: unknown) => resolve(v, ctx.surface.data, at.base);
+  const value = (v: unknown) =>
+    resolve(v, ctx.surface.data, at.base, ctx.steps);
   switch (c.component) {
     case 'Text': {
       const variant = str(c.variant);
@@ -283,6 +300,24 @@ function node(ctx: Ctx, id: unknown, at: At): ReactNode | null {
       return <ChoicePicker ctx={ctx} c={c} at={at} />;
     case 'Slider':
       return <Slider ctx={ctx} c={c} at={at} />;
+    // The shino-1 catalog's own.
+    case 'Chart':
+      return ctx.surface.ext ? (
+        <ChartView
+          kind={value(c.kind)}
+          items={value(c.items)}
+          unit={asText(value(c.unit))}
+          max={value(c.max)}
+        />
+      ) : null;
+    case 'Timer':
+      return ctx.surface.ext ? (
+        <TimerView
+          mode={value(c.mode) === 'stopwatch' ? 'stopwatch' : 'countdown'}
+          seconds={asNumber(value(c.seconds), 0)}
+          label={plainText(asText(value(c.label)))}
+        />
+      ) : null;
     default:
       // Image, Video, AudioPlayer, and what this app does not know.
       return null;
@@ -383,7 +418,7 @@ function Tabs({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
       <view className={styles.tabBar}>
         {tabs.map((t, j) => {
           const title = plainText(
-            asText(resolve(t.title, ctx.surface.data, at.base)),
+            asText(resolve(t.title, ctx.surface.data, at.base, ctx.steps)),
           );
           return (
             <view
@@ -469,11 +504,16 @@ function Button({
   const variant = str(c.variant);
   const primary = variant === 'primary';
   const borderless = variant === 'borderless';
-  const off = !opens && !ctx.can;
+  // A shino-1 button that does something here: it works whatever she is doing; a reminder
+  // only where the phone can ask first.
+  const call = opens ? null : callOf(ctx.surface, c);
+  const off = call
+    ? call === 'remind' && !apps.canConfirm()
+    : !opens && !ctx.can;
   const tone: Tone = off ? 'muted' : primary ? 'on-primary' : 'ink';
   const content = node(ctx, c.child, { ...at, tone });
   // An icon alone: its action's name, for the screen reader only.
-  const words = labelOf(ctx.surface, c.child, at.base);
+  const words = labelOf(ctx.surface, c.child, at.base, ctx.steps);
   const label = words || actionName(c) || 'ボタン';
   const look = borderless
     ? styles.borderless
@@ -497,7 +537,16 @@ function Button({
               const now = useSurfaces
                 .getState()
                 .surfaces.find((s) => s.id === ctx.surface.id);
-              const sent = now && actionOf(now, c, at.base, label);
+              if (!now) return;
+              const steps = now.ext ? freshSteps() : undefined;
+              if (call) {
+                const press = pressOf(now, c, at.base, steps);
+                if (press?.kind === 'set') writeMany(now.id, press.writes);
+                else if (press?.kind === 'remind')
+                  void remindFrom(now.id, press.text, press.at);
+                return;
+              }
+              const sent = actionOf(now, c, at.base, label, undefined, steps);
               if (sent) act(sent.text, sent.action);
             })
       }
@@ -512,7 +561,7 @@ function Button({
 function useBound(ctx: Ctx, c: Component, at: At) {
   const path = boundPath(c.value, at.base);
   const [own, setOwn] = useState<unknown>(() =>
-    resolve(c.value, ctx.surface.data, at.base),
+    resolve(c.value, ctx.surface.data, at.base, ctx.steps),
   );
   const value = path ? getAt(ctx.surface.data, path) : own;
   const set = (v: unknown) => {
@@ -528,7 +577,7 @@ function Label({ text }: { text: string }) {
 }
 
 const labelText = (ctx: Ctx, c: Component, at: At) =>
-  plainText(asText(resolve(c.label, ctx.surface.data, at.base)));
+  plainText(asText(resolve(c.label, ctx.surface.data, at.base, ctx.steps)));
 
 function Field({
   ctx,
@@ -574,7 +623,7 @@ function Field({
     labelText(ctx, c, at) ||
     (variant === 'dateTime' ? (time && !date ? '時刻' : '日付') : '');
   const placeholder =
-    asText(resolve(c.placeholder, ctx.surface.data, at.base)) ||
+    asText(resolve(c.placeholder, ctx.surface.data, at.base, ctx.steps)) ||
     (variant === 'dateTime'
       ? time && date
         ? 'YYYY-MM-DDTHH:MM'
@@ -665,7 +714,9 @@ function ChoicePicker({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
       const v = typeof o === 'object' && o !== null ? o : {};
       const { label, value: val } = v as Record<string, unknown>;
       return {
-        label: plainText(asText(resolve(label, ctx.surface.data, at.base))),
+        label: plainText(
+          asText(resolve(label, ctx.surface.data, at.base, ctx.steps)),
+        ),
         value: asText(val),
       };
     })
@@ -726,7 +777,7 @@ function ChoicePicker({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
 function Slider({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
   const [value, set] = useBound(ctx, c, at);
   const data = (v: unknown, d: number) =>
-    asNumber(resolve(v, ctx.surface.data, at.base), d);
+    asNumber(resolve(v, ctx.surface.data, at.base, ctx.steps), d);
   const min = data(c.min, 0);
   const max = Math.max(data(c.max, 100), min + 1e-9);
   const span = max - min;
