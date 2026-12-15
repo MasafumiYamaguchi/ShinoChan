@@ -130,7 +130,7 @@ export function AppSheet({
                   label="開く"
                   grow
                   onTap={() => {
-                    if (app) void openApp(app.id, app.name);
+                    if (app) void openApp(app.id);
                     close();
                   }}
                 />

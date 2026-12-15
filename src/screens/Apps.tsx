@@ -93,7 +93,7 @@ export function Apps() {
                   lines={1}
                   divider={i > 0}
                   dividerInset={16}
-                  onTap={() => void openApp(a.id, a.name)}
+                  onTap={() => void openApp(a.id)}
                   trailing={
                     <IconButton
                       icon="more"

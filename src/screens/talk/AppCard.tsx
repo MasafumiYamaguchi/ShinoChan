@@ -26,7 +26,7 @@ export const AppCardView = memo(function AppCardView({
   let act: { label: string; onTap: () => void } | null = null;
   const open = (appId: string) => ({
     label: opening === appId ? '開いています' : '開く',
-    onTap: () => void openApp(appId, card.name),
+    onTap: () => void openApp(appId),
   });
   if (card.op === 'open' && card.appId) act = open(card.appId);
   else if (job === 'unknown') {

@@ -136,3 +136,25 @@ class NotifyModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun clearExcept(ids: ReadableArray) =
         Notices.clearExcept(mContext, (0 until ids.size()).map { ids.getString(it) }.toSet())
 }
+
+class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
+    class Calls(val host: AppHost, val remind: RemindAsk)
+
+    private val calls = param as Calls
+
+    // This phone can open apps: its WebView is new enough.
+    @LynxMethod
+    fun can(): Boolean = AppView.supported(mContext)
+
+    @LynxMethod
+    fun open(id: String, theme: String, done: Callback) = calls.host.open(id, theme) { done.invoke(it) }
+
+    @LynxMethod
+    fun confirmRemind(text: String, at: String, done: Callback) = calls.remind.ask(text, at) { done.invoke(it) }
+
+    @LynxMethod
+    fun answerSend(req: Double, result: String) = calls.host.answerSend(req.toInt(), result)
+
+    // The page went away (a reload): the app it opened goes too.
+    override fun destroy() = calls.host.close("page")
+}

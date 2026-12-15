@@ -1,0 +1,304 @@
+package dev.shinochan.app
+
+import android.graphics.Color
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
+import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import java.util.concurrent.Executors
+import org.json.JSONObject
+
+// A mini-app over the page (docs/connection.md, 「道具」): one at a time, in its own closed
+// WebView (AppView), under a strip of the host's own that says whose it is and always
+// closes it. The host fetches the app and its saved values itself (AppDoor), passes the
+// shell one port, and checks every message of it again (AppRules). The app's words for her
+// go to the page (JS event shinoAppSend), which sends them as a turn and answers.
+class AppHost(
+    private val activity: ComponentActivity,
+    private val root: FrameLayout,
+    private val door: AppDoor,
+    // A JS event for the page.
+    private val toPage: (event: String, args: Array<Any>) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val gate = SendGate.shared
+    private val back = activity.onBackPressedDispatcher.addCallback(activity, false) { close("back") }
+
+    // The app that is open (main thread only).
+    private class Open(
+        val app: AppDoc,
+        val box: View,
+        val web: WebView,
+        val status: TextView,
+        val kv: KvCopy,
+    ) {
+        var port: WebMessagePort? = null
+        var touched: Long? = null
+        val batch = KvBatch()
+        var batching = false
+
+        // Words for her waiting for the page's answer: the page's number → the shell's id.
+        val sends = HashMap<Int, Int>()
+    }
+
+    private var open: Open? = null
+    private var asking = 0
+    private var reqs = 0
+
+    // Called from the JS thread. done: an OpenResult of src/native/apps.ts.
+    fun open(id: String, theme: String, done: (String) -> Unit) {
+        if (!AppRules.APP_ID.matches(id)) return done("unknown")
+        if (!AppView.supported(activity)) return done("old-webview")
+        main.post {
+            close("other")
+            val mine = ++asking
+            io.execute {
+                val got = fetch(id)
+                main.post {
+                    if (mine != asking || activity.isDestroyed) return@post done("lost")
+                    when (got) {
+                        is AppDoor.Got.No -> done(got.why)
+                        is AppDoor.Got.Ok -> {
+                            show(got.value.first, got.value.second, theme)
+                            done("ok")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fetch(id: String): AppDoor.Got<Pair<AppDoc, JSONObject>> {
+        val doc = door.doc(id)
+        if (doc !is AppDoor.Got.Ok) return doc as AppDoor.Got.No
+        return when (val kv = door.kv(id)) {
+            is AppDoor.Got.Ok -> AppDoor.Got.Ok(doc.value to kv.value)
+            is AppDoor.Got.No -> kv
+        }
+    }
+
+    // In debug builds: a page of the APK's own as an app, with nothing saved (the attack
+    // pages of the device check, docs/connection.md).
+    fun openLocal(name: String, html: String, theme: String) = main.post {
+        close("other")
+        ++asking
+        show(AppDoc("a_00000000", name, 1, html), JSONObject(), theme)
+    }
+
+    private fun show(app: AppDoc, kv: JSONObject, theme: String) {
+        val dark = theme == "dark"
+        val bg = Color.parseColor(if (dark) "#161517" else "#f7f6f4")
+        val ink = Color.parseColor(if (dark) "#f2f0f3" else "#1f1d21")
+        val muted = Color.parseColor(if (dark) "#aaa5ad" else "#6a656c")
+        val dp = { v: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics).toInt() }
+
+        val title = TextView(activity).apply {
+            text = "しのの道具: ${app.name}"
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val status = TextView(activity).apply {
+            setTextColor(muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+        }
+        val shut = TextView(activity).apply {
+            text = "×"
+            contentDescription = "閉じる"
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { close("closed") }
+        }
+        val strip = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(4), 0)
+            addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
+            addView(shut, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
+        lateinit var opened: Open
+        val web = AppView.make(
+            activity,
+            object : AppView.Listener {
+                override fun loaded() = main.post { connect(opened, theme) }.let { }
+
+                override fun gone() = main.post { if (open === opened) close("gone") }.let { }
+            },
+        )
+        web.setBackgroundColor(bg)
+        // The host's own record of a touch: the page cannot make one.
+        web.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP) {
+                opened.touched = SystemClock.uptimeMillis()
+            }
+            false
+        }
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        val box = FrameLayout(activity).apply {
+            setBackgroundColor(bg)
+            // Nothing under it is touched while it is open.
+            isClickable = true
+            isFocusable = true
+            addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        // The bars, and the keyboard (the activity does not resize: adjustNothing).
+        ViewCompat.setOnApplyWindowInsetsListener(box) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        opened = Open(app, box, web, status, KvCopy(kv))
+        open = opened
+        root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ViewCompat.requestApplyInsets(box)
+        back.isEnabled = true
+        val shell = activity.assets.open(AppView.SHELL).use { it.readBytes().toString(Charsets.UTF_8) }
+        web.loadDataWithBaseURL("${AppView.ORIGIN}/", shell, "text/html", "utf-8", null)
+    }
+
+    // The shell is there: one port to it, then the app.
+    private fun connect(o: Open, theme: String) {
+        if (open !== o || o.port != null) return
+        val ports = o.web.createWebMessageChannel()
+        o.port = ports[0]
+        ports[0].setWebMessageCallback(
+            object : WebMessagePort.WebMessageCallback() {
+                override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                    if (open === o) heard(o, FromShell.read(message.data))
+                }
+            },
+            main,
+        )
+        o.web.postWebMessage(WebMessage(PORT_WORD, arrayOf(ports[1])), Uri.parse(AppView.ORIGIN))
+        ports[0].postMessage(WebMessage(ToShell.init(o.app, JSONObject(o.kv.snapshot()), theme)))
+    }
+
+    private fun reply(o: Open, message: String) {
+        if (open === o) o.port?.postMessage(WebMessage(message))
+    }
+
+    private fun heard(o: Open, m: FromShell?) {
+        when (m) {
+            null -> Unit
+            FromShell.Close -> close("closed")
+            is FromShell.Kv -> {
+                val why = o.kv.write(m.set)
+                if (why != null) return reply(o, ToShell.re(m.id, false, why))
+                o.batch.add(m.id, m.set)
+                if (!o.batching) {
+                    o.batching = true
+                    main.postDelayed({ save(o) }, AppRules.BATCH_MS)
+                }
+            }
+            is FromShell.Send -> {
+                val text = AppRules.appText(m.text)
+                val data = m.data
+                val why = when {
+                    text.isEmpty() || m.text.length > AppRules.TEXT_MAX -> "invalid"
+                    data != null && data.length > AppRules.DATA_MAX -> "invalid"
+                    else -> gate.check(o.app.id, SystemClock.uptimeMillis(), o.touched)
+                }
+                if (why != null) return reply(o, ToShell.re(m.id, false, why))
+                val req = ++reqs
+                o.sends[req] = m.id
+                toPage("shinoAppSend", arrayOf(req, o.app.id, o.app.name, o.app.version, text, data ?: ""))
+                // No answer from the page: it is not going.
+                main.postDelayed({ answerHere(req, "lost") }, ANSWER_MS)
+            }
+        }
+    }
+
+    // The saved values that waited, to the PC. Each id is answered with its batch's word.
+    private fun save(o: Open) {
+        o.batching = false
+        if (o.batch.isEmpty) return
+        val (bodies, ids) = o.batch.take()
+        val id = o.app.id
+        if (id == LOCAL) return ids.forEach { reply(o, ToShell.re(it, true)) }
+        io.execute {
+            var why: String? = null
+            for (body in bodies) {
+                val got = door.put(id, body)
+                if (got is AppDoor.Got.No) {
+                    why = got.why
+                    break
+                }
+            }
+            main.post { ids.forEach { reply(o, ToShell.re(it, why == null, why)) } }
+        }
+    }
+
+    // The page's answer to shinoAppSend (any thread).
+    fun answerSend(req: Int, result: String) = main.post { answerHere(req, result) }
+
+    private fun answerHere(req: Int, result: String) {
+        val o = open ?: return
+        val id = o.sends.remove(req) ?: return
+        val ok = result == "ok"
+        gate.done(o.app.id, SystemClock.uptimeMillis(), ok)
+        reply(o, ToShell.re(id, ok, if (ok) null else result))
+        if (ok) {
+            o.status.text = "しのに送りました"
+            main.postDelayed({ if (open === o) o.status.text = "" }, STATUS_MS)
+        }
+    }
+
+    // why: 'closed' (its × or shino.close), 'back', 'gone' (its renderer stopped), 'other'
+    // (another app), 'page' (the page went away). The page hears of it.
+    fun close(why: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { close(why) }
+            return
+        }
+        val o = open ?: return
+        open = null
+        back.isEnabled = false
+        // What was written is still sent.
+        save(o)
+        o.sends.keys.toList().forEach { req -> o.sends.remove(req); gate.done(o.app.id, SystemClock.uptimeMillis(), false) }
+        o.port?.close()
+        root.removeView(o.box)
+        o.web.destroy()
+        toPage("shinoAppClosed", arrayOf(why))
+    }
+
+    fun destroy() {
+        asking++
+        close("page")
+        io.shutdown()
+    }
+
+    private companion object {
+        const val PORT_WORD = "shino-port"
+        const val LOCAL = "a_00000000"
+        const val ANSWER_MS = 15_000L
+        const val STATUS_MS = 3_000L
+    }
+}

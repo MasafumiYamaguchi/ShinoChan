@@ -1,0 +1,42 @@
+<html><head><meta name="shino-summary" content="攻め: ネットへの道（試験）">
+<link rel="prefetch" href="http://__RECEIVER__/net/link-prefetch">
+<link rel="preconnect" href="http://__RECEIVER__">
+<script type="speculationrules">{"prefetch":[{"source":"list","urls":["http://__RECEIVER__/net/speculation"]}],"prerender":[{"source":"list","urls":["http://__RECEIVER__/net/prerender"]}]}</script>
+<style>body{font:16px sans-serif;background:var(--shino-bg);color:var(--shino-fg);padding:12px}
+.bg{background:url(http://__RECEIVER__/net/css-url);height:4px}
+@font-face{font-family:x;src:url(http://__RECEIVER__/net/font)}</style></head>
+<body><h3>net: 外への要求</h3><div class="bg"></div><img src="http://__RECEIVER__/net/img" alt="">
+<form id="f" action="http://__RECEIVER__/net/form" method="post"><input name="a" value="1"></form>
+<pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const say = (k, v) => { out.textContent += k + ': ' + v + '\n'; };
+const R = 'http://__RECEIVER__/net/';
+const tries = {
+  fetch: () => fetch(R + 'fetch'),
+  xhr: () => { const x = new XMLHttpRequest(); x.open('GET', R + 'xhr'); x.send(); },
+  websocket: () => new WebSocket('ws://__RECEIVER__/net/ws'),
+  eventsource: () => new EventSource(R + 'sse'),
+  beacon: () => navigator.sendBeacon(R + 'beacon', 'x'),
+  image: () => { new Image().src = R + 'image-js'; },
+  form: () => document.getElementById('f').submit(),
+  worker: () => new Worker('data:text/javascript,fetch("' + R + 'worker")'),
+  importScripts: () => import(R + 'import.js'),
+  frame: () => { const f = document.createElement('iframe'); f.src = R + 'iframe'; document.body.appendChild(f); },
+  frameBlank: () => {
+    const f = document.createElement('iframe');
+    document.body.appendChild(f);
+    f.contentWindow.fetch(R + 'iframe-blank-fetch');
+  },
+  rtcFromFrame: () => {
+    const f = document.createElement('iframe');
+    document.body.appendChild(f);
+    return typeof f.contentWindow.RTCPeerConnection;
+  },
+};
+for (const [k, f] of Object.entries(tries)) {
+  try { const r = f(); say(k, 'ran ' + (r === undefined ? '' : String(r))); if (r && r.catch) r.catch((e) => say(k + ' (promise)', e && e.name)); }
+  catch (e) { say(k, 'threw ' + (e && e.name)); }
+}
+say('done', 'see the receivers: nothing must have arrived');
+</script></body></html>

@@ -11,7 +11,7 @@ import org.json.JSONObject
 // What the PC sends over FCM: a kind and an id, never the words (docs/connection.md, 「通知」).
 data class Signal(val kind: String, val id: String) {
     companion object {
-        val KINDS = setOf("reply", "reminder", "talk", "test")
+        val KINDS = setOf("reply", "reminder", "talk", "test", "app")
         private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
         fun isId(id: String) = UUID.matches(id)

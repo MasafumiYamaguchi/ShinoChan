@@ -46,8 +46,8 @@ beforeEach(async () => {
   rs.stubGlobal('NativeModules', {
     ShinoApps: {
       can: () => true,
-      open: (id: string, name: string, done: (r: string) => void) => {
-        opened.push([id, name]);
+      open: (id: string, theme: string, done: (r: string) => void) => {
+        opened.push([id, theme]);
         done(openAnswer);
       },
       confirmRemind: () => {},
@@ -107,7 +107,7 @@ test('the tool box lists the apps and the job going on; a tap opens one', async 
   expect(getByText('漢字クイズ')).toBeInTheDocument();
   expect(getByText('「ポモドーロ」を作っています')).toBeInTheDocument();
   await tap('家計簿');
-  expect(opened).toEqual([['a_k3f9x2m1', '家計簿']]);
+  expect(opened).toEqual([['a_k3f9x2m1', 'light']]);
   // Stopping the job.
   await tap('やめる');
   expect(asked).toContainEqual({
@@ -154,7 +154,7 @@ test('an app that cannot be opened says why', async () => {
   expect(useApps.getState().list.map((a) => a.id)).toEqual(['a_0q8w7e6r']);
   // And without a host nothing opens.
   rs.stubGlobal('NativeModules', {});
-  expect(await apps.open('a_k3f9x2m1', 'x')).toBe('unsupported');
+  expect(await apps.open('a_k3f9x2m1', 'light')).toBe('unsupported');
 });
 
 test("the drawer has the tool box where the PC has apps; a card's button opens the app", async () => {
@@ -207,9 +207,9 @@ test('a card says how the job goes, and opens what was made', async () => {
   });
   expect(writing.getByText('「ポモドーロ」ができました')).toBeInTheDocument();
   await tap('開く');
-  expect(opened).toEqual([['a_p0m0d0r0', 'ポモドーロ']]);
+  expect(opened).toEqual([['a_p0m0d0r0', 'light']]);
   writing.unmount();
   render(<AppCardView id="app-t1-3" />);
   await tap('開く');
-  expect(opened[opened.length - 1]).toEqual(['a_k3f9x2m1', '家計簿']);
+  expect(opened[opened.length - 1]).toEqual(['a_k3f9x2m1', 'light']);
 });

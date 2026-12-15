@@ -1,5 +1,6 @@
 package dev.shinochan.app
 
+import android.content.Context
 import android.content.Intent
 import com.lynx.tasm.LynxView
 import com.lynx.tasm.LynxViewBuilder
@@ -12,4 +13,5 @@ object Dev {
     fun url(intent: Intent): String? = null
     fun load(builder: LynxViewBuilder) = Unit
     fun watch(view: LynxView) = Unit
+    fun app(context: Context, intent: Intent): Pair<String, String>? = null
 }

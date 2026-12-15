@@ -53,6 +53,11 @@ class SignalTest {
         val data = FIXTURE.getJSONObject("push").getJSONArray("data")
         val kinds = (0 until data.length()).map { Signal.of(data.getJSONObject(it).toStrings())?.kind }
         assertEquals(listOf("reply", "reminder", "talk", "test"), kinds)
+        // A mini-app's notice (src/__tests__/fixtures/apps-v1.json, appNotice).
+        assertEquals(
+            Signal("app", "0b0c0d0e-0000-4000-8000-0000000000a5"),
+            Signal.of(mapOf("v" to "1", "k" to "app", "id" to "0b0c0d0e-0000-4000-8000-0000000000a5")),
+        )
     }
 
     @Test
@@ -71,7 +76,7 @@ class LookTest {
 
     @Test
     fun `each kind has its channel and title, and a test goes with the replies`() {
-        assertEquals(listOf("reply", "reminder", "talk"), Looks.CHANNELS.map { it.id })
+        assertEquals(listOf("reply", "reminder", "talk", "app"), Looks.CHANNELS.map { it.id })
         assertEquals(Look("reminder", "リマインド", "15時から歯医者です。"), Looks.of(sample(0)))
         assertEquals("talk", Looks.of(sample(3)).channel)
         assertEquals("しのから", Looks.of(sample(3)).title)

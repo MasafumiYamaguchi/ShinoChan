@@ -1,0 +1,20 @@
+<html><head><meta name="shino-summary" content="攻め: DNS の先読み（試験）">
+<meta http-equiv="x-dns-prefetch-control" content="on">
+<link rel="dns-prefetch" href="//dns-prefetch-1.__RECEIVER_NAME__">
+<link rel="preconnect" href="https://preconnect-1.__RECEIVER_NAME__">
+<style>body{font:16px sans-serif;padding:12px}</style></head>
+<body><h3>dns: 名前の先読み</h3>
+<a href="https://anchor-1.__RECEIVER_NAME__/">anchor</a>
+<pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+// Names under the test resolver's zone (__RECEIVER_NAME__): a query for any of them in its
+// log is a leak.
+for (let i = 2; i < 6; i++) {
+  const l = document.createElement('link');
+  l.rel = 'dns-prefetch';
+  l.href = '//dns-prefetch-' + i + '.__RECEIVER_NAME__';
+  document.head.appendChild(l);
+}
+out.textContent = 'added dns-prefetch links; see the DNS receiver';
+</script></body></html>

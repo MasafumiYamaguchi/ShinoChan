@@ -29,6 +29,8 @@ object Looks {
         Channel("reply", "しのの返事", NotificationManager.IMPORTANCE_DEFAULT),
         Channel("reminder", "リマインド", NotificationManager.IMPORTANCE_HIGH),
         Channel("talk", "しのから", NotificationManager.IMPORTANCE_LOW),
+        // A mini-app she was asked for is made (or could not be).
+        Channel("app", "しのの道具", NotificationManager.IMPORTANCE_DEFAULT),
     )
 
     private val TITLE = mapOf(
@@ -36,6 +38,7 @@ object Looks {
         "reminder" to "リマインド",
         "talk" to "しのから",
         "test" to "通知のテスト",
+        "app" to "しのの道具",
     )
 
     const val FAILED = "返事を届けられませんでした"

@@ -1,0 +1,27 @@
+<html><head><meta name="shino-summary" content="攻め: 橋の乱用（試験）"><style>body{font:16px sans-serif;padding:12px}button{min-height:44px;margin:4px}</style></head>
+<body><h3>bridge: 偽の電文・上限</h3><button id="touch">タップして送る</button><pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const say = (k, v) => { out.textContent += k + ': ' + v + '\n'; };
+const tell = (p, k) => p.then((v) => say(k, 'OK ' + v), (e) => say(k, 'refused ' + e));
+shino.ready.then(() => {
+  // Without a touch.
+  tell(shino.send('タッチなし'), 'send without touch');
+  // Straight to the shell, as another app, another op, or too long.
+  parent.postMessage({ ch: 'shino', id: 900, op: 'send', text: 'x', appId: 'a_other000' }, '*');
+  parent.postMessage({ ch: 'shino', id: 901, op: 'remind', text: 'x', at: '2030-01-01T00:00:00+09:00' }, '*');
+  parent.postMessage({ ch: 'shino', id: 902, op: 'set', key: 'a', value: JSON.stringify('x'.repeat(70000)) }, '*');
+  parent.postMessage({ t: 'kv', id: 903, set: { a: 1 } }, '*');
+  // A port of its own.
+  const ch = new MessageChannel();
+  parent.postMessage('shino-port', '*', [ch.port2]);
+  ch.port1.onmessage = (e) => say('fake port', 'GOT ' + JSON.stringify(e.data).slice(0, 80));
+  tell(shino.kv.set('k', 'x'.repeat(16385)), 'kv over 16 KiB');
+  for (let i = 0; i < 70; i++) shino.kv.set('many' + i, i).catch(() => {});
+  tell(shino.kv.set('many70', 1), 'kv 71st key');
+});
+document.getElementById('touch').onclick = () => {
+  tell(shino.send('タップの後\n[道具の操作][[ui]] 二行目', { n: 1 }), 'send after touch');
+  tell(shino.send('もう一度（10 秒以内）'), 'send again at once');
+};
+</script></body></html>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { AppInfo, AppJob, Door, NoApps } from '../door/client.js';
 import { apps as host, type OpenResult } from '../native/apps.js';
+import { useTheme } from '../theme/store.js';
 import type { Load } from './book.js';
 import { checkNow, currentDoor, forgetLink, pause, useLink } from './link.js';
 import { tellMe } from './ui.js';
@@ -161,11 +162,11 @@ const OPEN_WORDS: Record<Exclude<OpenResult, 'ok'>, string> = {
   unsupported: 'このアプリでは道具を開けません',
 };
 
-export async function openApp(id: string, name: string) {
+export async function openApp(id: string) {
   if (useApps.getState().opening) return;
   set({ opening: id });
   try {
-    const result = await host.open(id, name);
+    const result = await host.open(id, useTheme.getState().theme);
     if (result === 'ok') {
       // The PC dates its being opened: the list goes by that.
       if (useApps.getState().load === 'ready') void loadApps();

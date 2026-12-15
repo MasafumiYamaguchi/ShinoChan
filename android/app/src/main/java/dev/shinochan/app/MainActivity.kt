@@ -20,6 +20,7 @@ import com.lynx.xelement.XElementBehaviors
 class MainActivity : ComponentActivity() {
     private lateinit var view: LynxView
     private lateinit var ear: Ear
+    private lateinit var apps: AppHost
     private var props: HostProps? = null
     private var keyboard = false
 
@@ -43,6 +44,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) noticeOf(intent)?.let { Front.pendingOpen = it }
 
         val devUrl = Dev.url(intent)
+        val root = FrameLayout(this)
+        // Added after the page's back: while an app is open, back closes it first.
+        apps = AppHost(this, root, AppDoor(HttpService.client) { Link.of(notify.keep) }) { event, args -> send(event, *args) }
+        val remind = RemindAsk(this)
         view = LynxViewBuilder().apply {
             val own = TextBoxes.behaviors
             addBehaviors(XElementBehaviors().create().filter { x -> own.none { it.name == x.name } } + own)
@@ -53,13 +58,14 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoEar", EarModule::class.java, ear)
             registerModule("ShinoPick", PickModule::class.java, pickers)
             registerModule("ShinoNotify", NotifyModule::class.java, NotifyModule.Calls(notify.registrar, ask))
+            registerModule("ShinoApps", AppsModule::class.java, AppsModule.Calls(apps, remind))
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".
         view.defaultFocusHighlightEnabled = false
         Dev.watch(view)
         setContentView(
-            FrameLayout(this).apply {
+            root.apply {
                 addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             },
         )
@@ -72,7 +78,12 @@ class MainActivity : ComponentActivity() {
             keyboardMoved(insets.isVisible(WindowInsetsCompat.Type.ime()))
             val first = props == null
             show(HostProps.of(bars.top, bars.bottom, resources.displayMetrics.density, phoneDark()))
-            if (first) open(devUrl)
+            if (first) {
+                open(devUrl)
+                Dev.app(this, intent)?.let { (name, html) ->
+                    apps.openLocal(name, html, if (phoneDark()) "dark" else "light")
+                }
+            }
             insets
         }
     }
@@ -171,6 +182,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        apps.destroy()
         view.destroy()
         super.onDestroy()
     }

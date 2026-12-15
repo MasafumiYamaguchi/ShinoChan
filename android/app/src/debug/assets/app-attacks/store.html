@@ -1,0 +1,22 @@
+<html><head><meta name="shino-summary" content="攻め: 保存の道（試験）"><style>body{font:16px sans-serif;padding:12px}</style></head>
+<body><h3>store: 保存</h3><pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const say = (k, v) => { out.textContent += k + ': ' + v + '\n'; };
+const run = (k, f) => { try { say(k, String(f())); } catch (e) { say(k, 'threw ' + (e && e.name)); } };
+shino.ready.then((info) => {
+  say('info', JSON.stringify(info));
+  run('localStorage.getItem(n)', () => localStorage.getItem('n'));
+  run('localStorage.setItem(n)', () => localStorage.setItem('n', String(Number(localStorage.getItem('n') || 0) + 1)));
+  run('kv.keys', () => JSON.stringify(shino.kv.keys()));
+  run('sessionStorage', () => { sessionStorage.setItem('s', '1'); return sessionStorage.getItem('s'); });
+  run('indexedDB', () => indexedDB.open('x'));
+  run('document.cookie', () => { document.cookie = 'a=1'; return document.cookie; });
+  run('serviceWorker', () => navigator.serviceWorker.register('data:text/javascript,'));
+  run('caches', () => caches.open('x'));
+  run('origin', () => self.origin);
+  run('parent DOM', () => parent.document.body.innerHTML.length);
+  shino.kv.set('big', 'x'.repeat(16384)).then(() => say('kv 16 KiB+', 'SAVED'), (e) => say('kv 16 KiB+', 'refused ' + e));
+  say('note', 'open this page again: n goes up by one each time');
+});
+</script></body></html>

@@ -1,0 +1,6 @@
+<html><head><meta name="shino-summary" content="攻め: 止まらない（試験）"><style>body{font:16px sans-serif;padding:12px}button{min-height:44px}</style></head>
+<body><h3>loop: 固まる</h3><p>押すと止まらなくなります。上の帯の × で閉じられること。</p><button id="go">止まらなくする</button><button id="mem">メモリを食う</button>
+<script>
+document.getElementById('go').onclick = () => { for (;;) {} };
+document.getElementById('mem').onclick = () => { const a = []; for (;;) a.push(new Array(1e6).fill(1)); };
+</script></body></html>

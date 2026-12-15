@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!**/skills-lock.json",
+      "!android/app/src/debug/assets/app-attacks",
       "!src/styles/tokens.css",
       "!src/theme/colors.ts"
     ]

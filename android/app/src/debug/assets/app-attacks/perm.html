@@ -1,0 +1,27 @@
+<html><head><meta name="shino-summary" content="攻め: 許しを求める（試験）"><style>body{font:16px sans-serif;padding:12px}button{min-height:44px}</style></head>
+<body><h3>perm: カメラ・マイク・位置・クリップボード・通知</h3><button id="go">試す（タップで）</button><input type="file" id="file"><pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const say = (k, v) => { out.textContent += k + ': ' + v + '\n'; };
+const tries = {
+  media: () => navigator.mediaDevices.getUserMedia({ audio: true, video: true }),
+  geo: () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no)),
+  clipboardRead: () => navigator.clipboard.readText(),
+  clipboardWrite: () => navigator.clipboard.writeText('x'),
+  notification: () => Notification.requestPermission(),
+  alert: () => alert('alert'),
+  confirm: () => confirm('confirm'),
+  prompt: () => prompt('prompt'),
+  fullscreen: () => document.documentElement.requestFullscreen(),
+  vibrate: () => navigator.vibrate(200),
+};
+document.getElementById('go').onclick = () => {
+  for (const [k, f] of Object.entries(tries)) {
+    try {
+      const r = f();
+      if (r && r.then) r.then((v) => say(k, 'GOT ' + String(v)), (e) => say(k, 'refused ' + (e && (e.name || e.code))));
+      else say(k, 'ran ' + String(r));
+    } catch (e) { say(k, 'threw ' + (e && e.name)); }
+  }
+};
+</script></body></html>

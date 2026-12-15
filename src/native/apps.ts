@@ -37,7 +37,7 @@ export type SendResult = 'ok' | 'busy' | 'sleeping' | 'invalid' | 'lost';
 
 type AppsModule = {
   can(): boolean;
-  open(id: string, name: string, done: (result: string) => void): void;
+  open(id: string, theme: string, done: (result: string) => void): void;
   confirmRemind(text: string, at: string, done: (answer: string) => void): void;
   answerSend(req: number, result: string): void;
 };
@@ -66,11 +66,12 @@ export const apps = {
   canConfirm(): boolean {
     return hasModule('ShinoApps');
   },
-  open(id: string, name: string): Promise<OpenResult> {
+  // theme: the page's ('light' or 'dark'), for the app's colours.
+  open(id: string, theme: string): Promise<OpenResult> {
     const m = appsModule();
     return m
       ? new Promise((resolve) =>
-          m.open(id, name, (r) =>
+          m.open(id, theme, (r) =>
             resolve(OPEN.has(String(r)) ? (r as OpenResult) : 'lost'),
           ),
         )
