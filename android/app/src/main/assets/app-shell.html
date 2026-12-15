@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+iframe { display: block; border: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script>
+// The shell of a mini-app (docs/connection.md, 「道具」): fixed, from the APK, never made by
+// the PC. The host (AppView.kt) loads it with the base https://shino-app.invalid/ and hands it
+// one message port; the port's first message is the app (its HTML, its saved values, its
+// name). The app runs in a sandboxed iframe that may run scripts and nothing more (an opaque origin: no
+// storage, no cookies, no reach into this page), under the CSP below, with a prelude that
+// gives it the bridge `shino` (ready, kv, send, close) and a localStorage kept in shino.kv.
+// Every message is checked here and again in the host; the host knows which app is open,
+// and never takes the app's id from a message.
+const ShinoShell = (() => {
+  'use strict';
+
+  const CSP =
+    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; " +
+    'img-src data: blob:; font-src data:; media-src data: blob:; connect-src \'none\'; ' +
+    "frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+  // What the host's first message carries, with the port.
+  const PORT_WORD = 'shino-port';
+  // Messages longer than this are dropped (but the first, the app itself).
+  const MESSAGE_MAX = 65536;
+  const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+  const LIMITS = {
+    value: 16384,
+    keys: 64,
+    app: 262144,
+    text: 200,
+    data: 3000,
+  };
+  // The app's colours, as the phone's (src/theme/colors.ts).
+  const COLORS = {
+    light: { bg: '#f7f6f4', fg: '#1f1d21', accent: '#4f5f73', muted: '#6a656c', card: '#ffffff', line: '#e2e0dc' },
+    dark: { bg: '#161517', fg: '#f2f0f3', accent: '#a9b8cc', muted: '#aaa5ad', card: '#201f22', line: '#37353a' },
+  };
+
+  // Runs inside the app's frame, before its own scripts: its source is put into the frame,
+  // so it uses nothing from here but its argument.
+  function prelude(boot) {
+    // biome-ignore lint/suspicious/noRedundantUseStrict: put into the frame without the shell around it
+    'use strict';
+    const w = window;
+    const doc = document;
+    const up = w.parent;
+    const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+    const L = boot.limits;
+    const post = (m) => {
+      try {
+        up.postMessage(m, '*');
+      } catch (e) {}
+    };
+    const utf8 = (s) => new TextEncoder().encode(s).length;
+
+    // The saved values, as JSON text: read from here, written through to the host.
+    const store = new Map();
+    const kv0 = boot.kv && typeof boot.kv === 'object' ? boot.kv : {};
+    Object.keys(kv0).forEach((k) => {
+      if (KEY.test(k) && kv0[k] !== null && kv0[k] !== undefined) store.set(k, JSON.stringify(kv0[k]));
+    });
+    const weight = (k, s) => k.length + utf8(s);
+    const total = () => {
+      let n = 0;
+      store.forEach((s, k) => {
+        n += weight(k, s);
+      });
+      return n;
+    };
+
+    const waiting = new Map();
+    let next = 1;
+    const ask = (m) => new Promise((resolve, reject) => {
+        const id = next++;
+        waiting.set(id, [resolve, reject]);
+        m.ch = 'shino';
+        m.id = id;
+        post(m);
+      });
+    w.addEventListener(
+      'message',
+      (e) => {
+        const d = e.data;
+        if (e.source !== up || !d || d.ch !== 'shino' || typeof d.re !== 'number') return;
+        e.stopImmediatePropagation();
+        const p = waiting.get(d.re);
+        if (!p) return;
+        waiting.delete(d.re);
+        if (d.ok === true) p[0](d.v === undefined ? true : d.v);
+        else p[1](typeof d.v === 'string' ? d.v : 'lost');
+      },
+      true,
+    );
+    const no = (why) => Promise.reject(why);
+
+    // null when written here; else why not ('invalid', 'too_large').
+    const write = (key, s) => {
+      if (!KEY.test(key)) return 'invalid';
+      if (s === null) {
+        store.delete(key);
+        return null;
+      }
+      const was = store.get(key);
+      if (utf8(s) > L.value) return 'too_large';
+      if (was === undefined && store.size >= L.keys) return 'too_large';
+      if (total() - (was === undefined ? 0 : weight(key, was)) + weight(key, s) > L.app) return 'too_large';
+      store.set(key, s);
+      return null;
+    };
+    const set = (key, value) => {
+      key = String(key);
+      const s = value === null || value === undefined ? null : JSON.stringify(value);
+      if (s === undefined) return no('invalid');
+      const why = write(key, s);
+      return why ? no(why) : ask({ op: 'set', key: key, value: s });
+    };
+    const get = (key) => {
+      const s = store.get(String(key));
+      return s === undefined ? null : JSON.parse(s);
+    };
+    const keys = () => Array.from(store.keys());
+
+    // localStorage, kept in shino.kv: each key under 'ls.' and its UTF-8 in base64url.
+    const LS = 'ls.';
+    const lsKey = (k) => {
+      const b = new TextEncoder().encode(String(k));
+      let s = '';
+      for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+      return LS + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    };
+    const lsName = (key) => {
+      const s = atob(key.slice(LS.length).replace(/-/g, '+').replace(/_/g, '/'));
+      const b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+      return new TextDecoder().decode(b);
+    };
+    const lsKeys = () => keys().filter((k) => k.indexOf(LS) === 0);
+    const quiet = () => {};
+    const full = () => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    const storage = {
+      getItem: (k) => {
+        const v = get(lsKey(k));
+        return typeof v === 'string' ? v : null;
+      },
+      setItem: (k, v) => {
+        const key = lsKey(k);
+        const s = JSON.stringify(String(v));
+        if (key.length > 64 || write(key, s)) throw full();
+        ask({ op: 'set', key: key, value: s }).catch(quiet);
+      },
+      removeItem: (k) => {
+        const key = lsKey(k);
+        if (key.length > 64 || !store.has(key)) return;
+        write(key, null);
+        ask({ op: 'set', key: key, value: null }).catch(quiet);
+      },
+      clear: () => {
+        lsKeys().forEach((key) => {
+          write(key, null);
+          ask({ op: 'set', key: key, value: null }).catch(quiet);
+        });
+      },
+      key: (i) => {
+        const key = lsKeys()[i];
+        return key === undefined ? null : lsName(key);
+      },
+    };
+    // localStorage.foo as well as getItem('foo').
+    const asStorage = (base) => new Proxy(base, {
+        get: (t, p) => {
+          if (p === 'length') return t === storage ? lsKeys().length : t.length;
+          if (typeof p !== 'string' || p in t) return t[p];
+          const v = t.getItem(p);
+          return v === null ? undefined : v;
+        },
+        set: (t, p, v) => {
+          if (typeof p !== 'string' || p in t) return false;
+          t.setItem(p, v);
+          return true;
+        },
+        deleteProperty: (t, p) => {
+          if (typeof p === 'string' && !(p in t)) t.removeItem(p);
+          return true;
+        },
+      });
+    // sessionStorage: only while the app is open.
+    const session = new Map();
+    const sessionBase = {
+      getItem: (k) => {
+        const v = session.get(String(k));
+        return v === undefined ? null : v;
+      },
+      setItem: (k, v) => {
+        session.set(String(k), String(v));
+      },
+      removeItem: (k) => {
+        session.delete(String(k));
+      },
+      clear: () => {
+        session.clear();
+      },
+      key: (i) => {
+        const k = Array.from(session.keys())[i];
+        return k === undefined ? null : k;
+      },
+    };
+    Object.defineProperty(sessionBase, 'length', {
+      get: () => session.size,
+    });
+    const fix = (name, value) => {
+      try {
+        Object.defineProperty(w, name, { value: value, writable: false, configurable: false, enumerable: true });
+      } catch (e) {}
+    };
+    fix('localStorage', asStorage(storage));
+    fix('sessionStorage', asStorage(sessionBase));
+
+    // Ways out it has no use for. The network is closed anyway (the CSP, and the host
+    // refuses every request); a frame of its own could bring these back, so this is only a
+    // second fence.
+    [
+      'fetch',
+      'XMLHttpRequest',
+      'WebSocket',
+      'WebTransport',
+      'EventSource',
+      'Worker',
+      'SharedWorker',
+      'RTCPeerConnection',
+      'webkitRTCPeerConnection',
+      'RTCDataChannel',
+      'RTCIceCandidate',
+      'RTCSessionDescription',
+      'open',
+    ].forEach((name) => {
+      fix(name, undefined);
+    });
+    try {
+      if (typeof Navigator === 'function') Object.defineProperty(Navigator.prototype, 'sendBeacon', { value: undefined });
+    } catch (e) {}
+
+    // The phone's colours, over the app's own fallbacks.
+    const root = doc.documentElement;
+    if (root && boot.colors) {
+      Object.keys(boot.colors).forEach((k) => {
+        root.style.setProperty(`--shino-${k}`, boot.colors[k]);
+      });
+      root.style.setProperty('color-scheme', boot.theme === 'dark' ? 'dark' : 'light');
+    }
+
+    const info = Object.freeze({ theme: boot.theme, appId: boot.appId, version: boot.version, name: boot.name });
+    const ready = new Promise((resolve) => {
+      if (doc.readyState === 'loading')
+        doc.addEventListener(
+          'DOMContentLoaded',
+          () => {
+            resolve(info);
+          },
+          { once: true },
+        );
+      else resolve(info);
+    });
+    const shino = Object.freeze({
+      ready: ready,
+      kv: Object.freeze({ get: get, set: set, keys: keys }),
+      send: (text, data) => {
+        text = String(text);
+        let d;
+        if (data !== undefined) {
+          d = JSON.stringify(data);
+          if (d === undefined || d.length > L.data) return no('invalid');
+        }
+        if (text.length > L.text) return no('invalid');
+        return ask({ op: 'send', text: text, data: d });
+      },
+      close: () => {
+        post({ ch: 'shino', op: 'close' });
+      },
+    });
+    fix('shino', shino);
+  }
+
+  // The app as the frame gets it: the shell's head, the prelude with the app's values,
+  // then the app (its doctype taken off; its own CSP may stay: the stricter wins).
+  function srcdocOf(init) {
+    const theme = init.theme === 'dark' ? 'dark' : 'light';
+    const boot = {
+      kv: init.kv,
+      theme: theme,
+      appId: init.appId,
+      version: init.version,
+      name: init.name,
+      colors: COLORS[theme],
+      limits: LIMITS,
+    };
+    const json = JSON.stringify(boot)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+    const html = String(init.html).replace(/^\uFEFF?\s*<!doctype[^>]*>/i, '');
+    return (
+      '<!doctype html><meta charset="utf-8">' +
+      '<meta http-equiv="x-dns-prefetch-control" content="off">' +
+      '<meta http-equiv="Content-Security-Policy" content="' + CSP + '">' +
+      '<meta name="referrer" content="no-referrer">' +
+      '<script>(' + prelude.toString() + ')(' + json + ');</' + 'script>' +
+      html
+    );
+  }
+
+  const isInit = (d) => (
+      d &&
+      d.t === 'init' &&
+      typeof d.html === 'string' &&
+      d.kv !== null &&
+      typeof d.kv === 'object' &&
+      !Array.isArray(d.kv) &&
+      typeof d.appId === 'string' &&
+      typeof d.version === 'number' &&
+      typeof d.name === 'string'
+    );
+  const parse = (s) => {
+    try {
+      return JSON.parse(s);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  const isId = (id) => typeof id === 'number' && id >= 1 && id === Math.floor(id);
+
+  // What the app's frame asked, as the host is told: {host} to pass on, {re} to answer the
+  // app at once, or null to drop. touched: the user's activation on the page now.
+  function fromTool(d, touched) {
+    if (!d || typeof d !== 'object' || d.ch !== 'shino') return null;
+    let size;
+    try {
+      size = JSON.stringify(d).length;
+    } catch (e) {
+      return null;
+    }
+    if (size > MESSAGE_MAX) return null;
+    const refuse = (why) => isId(d.id) ? { re: { ch: 'shino', re: d.id, ok: false, v: why } } : null;
+    if (d.op === 'close') return { host: { t: 'close' } };
+    if (!isId(d.id)) return null;
+    if (d.op === 'set') {
+      if (typeof d.key !== 'string' || !KEY.test(d.key)) return refuse('invalid');
+      const set = Object.create(null);
+      if (d.value === null) set[d.key] = null;
+      else {
+        if (typeof d.value !== 'string') return refuse('invalid');
+        if (new TextEncoder().encode(d.value).length > LIMITS.value) return refuse('too_large');
+        const v = parse(d.value);
+        if (v === undefined || v === null) return refuse('invalid');
+        set[d.key] = v;
+      }
+      return { host: { t: 'kv', id: d.id, set: set } };
+    }
+    if (d.op === 'send') {
+      if (typeof d.text !== 'string' || d.text.length > LIMITS.text) return refuse('invalid');
+      let data;
+      if (d.data !== undefined) {
+        if (typeof d.data !== 'string' || d.data.length > LIMITS.data) return refuse('invalid');
+        data = parse(d.data);
+        if (data === undefined) return refuse('invalid');
+      }
+      if (!touched) return refuse('no_touch');
+      const m = { t: 'send', id: d.id, text: d.text };
+      if (data !== undefined) m.data = data;
+      return { host: m };
+    }
+    return null;
+  }
+
+  // What the host said, for the app's frame; null to drop.
+  function fromHost(s) {
+    if (typeof s !== 'string' || s.length > MESSAGE_MAX) return null;
+    const d = parse(s);
+    if (d?.t !== 're' || !isId(d.id)) return null;
+    const m = { ch: 'shino', re: d.id, ok: d.ok === true };
+    if (typeof d.v === 'string' || typeof d.v === 'number' || typeof d.v === 'boolean') m.v = d.v;
+    return m;
+  }
+
+  function start(win) {
+    const doc = win.document;
+    let port = null;
+    let frame = null;
+    const toHost = (m) => {
+      const s = JSON.stringify(m);
+      if (s.length > MESSAGE_MAX) return false;
+      port.postMessage(s);
+      return true;
+    };
+    const toTool = (m) => {
+      if (frame?.contentWindow) frame.contentWindow.postMessage(m, '*');
+    };
+    const open = (init) => {
+      const theme = init.theme === 'dark' ? 'dark' : 'light';
+      doc.documentElement.style.background = COLORS[theme].bg;
+      frame = doc.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('title', init.name);
+      frame.srcdoc = srcdocOf(init);
+      doc.body.appendChild(frame);
+    };
+    const fromPort = (e) => {
+      if (!frame) {
+        const init = typeof e.data === 'string' ? parse(e.data) : undefined;
+        if (isInit(init)) open(init);
+        return;
+      }
+      const m = fromHost(e.data);
+      if (m) toTool(m);
+    };
+    win.addEventListener('message', (e) => {
+      // The host's port: the first, from no page, and only that one.
+      if (e.source === null) {
+        if (port || e.data !== PORT_WORD || !e.ports || e.ports.length !== 1) return;
+        port = e.ports[0];
+        port.onmessage = fromPort;
+        return;
+      }
+      if (!frame || !port || e.source !== frame.contentWindow) return;
+      const ua = win.navigator.userActivation;
+      const out = fromTool(e.data, ua ? ua.isActive === true : true);
+      if (!out) return;
+      if (out.re) return toTool(out.re);
+      if (!toHost(out.host) && isId(e.data.id)) toTool({ ch: 'shino', re: e.data.id, ok: false, v: 'too_large' });
+    });
+  }
+
+  return {
+    CSP: CSP,
+    PORT_WORD: PORT_WORD,
+    MESSAGE_MAX: MESSAGE_MAX,
+    LIMITS: LIMITS,
+    COLORS: COLORS,
+    prelude: prelude,
+    srcdocOf: srcdocOf,
+    fromTool: fromTool,
+    fromHost: fromHost,
+    start: start,
+  };
+})();
+ShinoShell.start(window);
+</script>
+</body>
+</html>
