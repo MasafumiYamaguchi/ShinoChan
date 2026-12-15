@@ -22,6 +22,8 @@ const base: Notice = {
   reason: null,
   sub: null,
   seen: false,
+  appId: null,
+  job: null,
 };
 let status: string;
 let enabled: [boolean, string, string][];

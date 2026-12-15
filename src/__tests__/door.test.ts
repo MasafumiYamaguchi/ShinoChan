@@ -105,6 +105,7 @@ test('how she is', async () => {
       // A PC without notifications says nothing of them.
       notices: 0,
       push: null,
+      apps: null,
     });
   }
   const pushes = fixture.statesWithNotices.map((s) => s.push);

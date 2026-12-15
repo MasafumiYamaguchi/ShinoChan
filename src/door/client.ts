@@ -1,6 +1,86 @@
 // The connection's contract (docs/connection.md), one function per route. Every answer is
 // a value: nothing here throws, and nothing retries (src/state does).
 
+// --- Mini-apps (docs/connection.md, 「道具」) -------------------------------------------
+// The same numbers as the PC's contract.
+export const PHONE_APP_HTML_MAX = 64 * 1024; // UTF-8 bytes
+export const PHONE_APP_SEND_TEXT_MAX = 200;
+export const PHONE_APP_DATA_MAX = 3_000; // characters of data as JSON
+export const PHONE_KV_VALUE_MAX = 16 * 1024;
+export const PHONE_KV_KEYS_MAX = 64;
+export const PHONE_KV_APP_MAX = 256 * 1024;
+export const PHONE_REMIND_TEXT_MAX = 100;
+export const SHINO_CATALOG_1 = 'urn:shinochan:a2ui:catalog:shino-1';
+export const APP_ID = /^a_[0-9a-z]{8}$/;
+// A job's name goes into a URL: letters, digits, _ and - only.
+const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+// What this phone can draw and open: sent with every turn (an older PC drops it), and as the
+// X-Shino-Can header of GET /v1/state and /v1/notices (the PC keeps it in memory only).
+export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1 };
+export const canHeader = (can: Can): string =>
+  [can.ui ? `ui=${can.ui}` : '', can.apps ? 'apps=1' : '']
+    .filter((x) => x)
+    .join(';');
+
+// A turn sent from a mini-app: its words are the turn's text (made one line); the PC shows
+// them as 「<name>から: …」.
+export type AppSend = { id: string; version: number; data?: unknown };
+
+export type AppInfo = {
+  id: string;
+  name: string;
+  // The app's own line about itself: data, not her words.
+  summary: string;
+  version: number;
+  previous: number | null;
+  at: number;
+  opened: number | null;
+  bytes: number;
+  kvBytes: number;
+};
+export type AppWhy =
+  | 'size'
+  | 'shape'
+  | 'url'
+  | 'script'
+  | 'timeout'
+  | 'budget'
+  | 'limit'
+  | 'full'
+  | 'stopped'
+  | 'cancelled'
+  | 'writer';
+export type AppJob = {
+  job: string;
+  op: 'new' | 'revise';
+  name: string;
+  id: string | null;
+  state: 'writing' | 'done' | 'failed';
+  why: AppWhy | null;
+  at: number;
+  turnId: string;
+};
+export type Apps = { apps: AppInfo[]; job: AppJob | null };
+// 'none': the PC has no apps (turned off, or older); 'no-memory': her memory is off.
+export type NoApps = 'none' | 'no-memory' | 'starting' | Broken;
+export type RemindAsk = {
+  requestId: string;
+  text: string;
+  // With its offset (2026-12-17T15:00:00+09:00).
+  at: string;
+  surface: string;
+};
+export type RemindAnswer =
+  | { at: number }
+  | 'past'
+  | 'limit'
+  | 'keeper'
+  | 'invalid'
+  | 'none'
+  | 'starting'
+  | Broken;
+
 export type Presence =
   | { state: 'ready' | 'busy' | 'starting' }
   | { state: 'sleeping'; until?: string };
@@ -17,6 +97,8 @@ export type StateAnswer = {
   // Whether the PC can wake this phone. null: a PC without notifications (or with them
   // off): nothing about them is shown.
   push: PushState | null;
+  // Mini-apps: null when the PC has none (off, older, or her memory is off).
+  apps: { writing: boolean } | null;
 };
 
 export type PushReason = 'no_key' | 'unhealthy';
@@ -24,7 +106,7 @@ export type PushState = { on: true } | { on: false; reason: PushReason | null };
 
 // Something the PC kept for the phone: the reply to a turn it did not see, a reminder, a
 // word from her, a test.
-export type NoticeKind = 'reply' | 'reminder' | 'talk' | 'test';
+export type NoticeKind = 'reply' | 'reminder' | 'talk' | 'test' | 'app';
 export type Notice = {
   id: string;
   kind: NoticeKind;
@@ -36,6 +118,9 @@ export type Notice = {
   reason: 'stop' | 'failed' | null;
   sub: string | null;
   seen: boolean;
+  // An app's ('app'): the app it is about, and the job that made it.
+  appId: string | null;
+  job: string | null;
 };
 export type NoticePage = {
   notices: Notice[];
@@ -59,6 +144,15 @@ export type TurnEvent =
   | { n: number; type: 'forgotten'; turnId: string | null }
   // A2UI v1.0 messages, applied in order (src/a2ui/model.ts checks what is in them).
   | { n: number; type: 'ui'; messages: unknown[] }
+  // She asked for a mini-app to be made, mended or opened (the thread's card for it).
+  | {
+      n: number;
+      type: 'app';
+      op: 'new' | 'revise' | 'open';
+      name: string;
+      id: string | null;
+      job: string | null;
+    }
   | { n: number; type: 'done'; reason: 'stop' | 'cancelled' | 'failed' };
 
 // 'lost': no answer from her side (no signal, the PC is off). The request may have arrived.
@@ -142,6 +236,7 @@ async function call(
   body?: unknown,
   method: Method = 'POST',
   giveUpMs = GIVE_UP_MS,
+  more: Record<string, string> = {},
 ): Promise<Raw> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Raw>((resolve) => {
@@ -154,6 +249,7 @@ async function call(
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...more,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -219,6 +315,17 @@ function readEvent(e: unknown): TurnEvent | null {
     };
   if (v.type === 'ui' && Array.isArray(v.messages))
     return { n, type: 'ui', messages: v.messages };
+  if (
+    v.type === 'app' &&
+    (v.op === 'new' || v.op === 'revise' || v.op === 'open') &&
+    typeof v.name === 'string'
+  ) {
+    const id = typeof v.id === 'string' && APP_ID.test(v.id) ? v.id : null;
+    const job = typeof v.job === 'string' && JOB_ID.test(v.job) ? v.job : null;
+    // Nothing to show: an app to open with no id, or one being made with no job.
+    if (v.op === 'open' ? !id : !job) return null;
+    return { n, type: 'app', op: v.op, name: oneLine(v.name, 40), id, job };
+  }
   if (v.type === 'done')
     return {
       n,
@@ -269,7 +376,7 @@ const readMemory = (o: Record<string, unknown>): Memory | null =>
   typeof o.id === 'string' && typeof o.text === 'string'
     ? { id: o.id, text: o.text, at: time(o.at) }
     : null;
-const KINDS = new Set(['reply', 'reminder', 'talk', 'test']);
+const KINDS = new Set(['reply', 'reminder', 'talk', 'test', 'app']);
 // A notice's id: a UUID (it goes into a URL).
 export const NOTICE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -293,8 +400,89 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
     reason: o.reason === 'stop' || o.reason === 'failed' ? o.reason : null,
     sub: typeof o.sub === 'string' ? o.sub : null,
     seen: o.seen === true,
+    appId: typeof o.appId === 'string' && APP_ID.test(o.appId) ? o.appId : null,
+    job: typeof o.job === 'string' && JOB_ID.test(o.job) ? o.job : null,
   };
 };
+
+const count = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+const readAppInfo = (o: Record<string, unknown>): AppInfo | null => {
+  const at = time(o.at);
+  const version = count(o.version);
+  if (
+    typeof o.id !== 'string' ||
+    !APP_ID.test(o.id) ||
+    typeof o.name !== 'string' ||
+    at === null ||
+    version < 1
+  )
+    return null;
+  const previous = count(o.previous);
+  return {
+    id: o.id,
+    name: oneLine(o.name, 40),
+    summary: typeof o.summary === 'string' ? oneLine(o.summary, 80) : '',
+    version,
+    previous: previous >= 1 ? previous : null,
+    at,
+    opened: time(o.opened),
+    bytes: count(o.bytes),
+    kvBytes: count(o.kvBytes),
+  };
+};
+const WHYS = new Set([
+  'size',
+  'shape',
+  'url',
+  'script',
+  'timeout',
+  'budget',
+  'limit',
+  'full',
+  'stopped',
+  'cancelled',
+  'writer',
+]);
+const readJob = (o: Record<string, unknown>): AppJob | null => {
+  const at = time(o.at);
+  if (
+    typeof o.job !== 'string' ||
+    !JOB_ID.test(o.job) ||
+    (o.op !== 'new' && o.op !== 'revise') ||
+    typeof o.name !== 'string' ||
+    (o.state !== 'writing' && o.state !== 'done' && o.state !== 'failed') ||
+    at === null
+  )
+    return null;
+  return {
+    job: o.job,
+    op: o.op,
+    name: oneLine(o.name, 40),
+    id: typeof o.id === 'string' && APP_ID.test(o.id) ? o.id : null,
+    state: o.state,
+    why: WHYS.has(String(o.why)) ? (o.why as AppWhy) : null,
+    at,
+    turnId: typeof o.turnId === 'string' ? o.turnId : '',
+  };
+};
+
+// Text that came from elsewhere, for one line on the screen: no line breaks, no control or
+// direction marks, and no longer than max (UTF-16 units, never half a pair).
+export function oneLine(text: string, max: number): string {
+  const flat = text
+    .replace(BIDI, '')
+    .replace(CONTROL, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+// The marks that turn the direction of text (a line that reads otherwise than it is).
+export const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: what it is for
+const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g;
 
 const readReason = (v: unknown): PushReason | null =>
   v === 'no_key' || v === 'unhealthy' ? v : null;
@@ -332,15 +520,37 @@ function noBook(r: Raw): NoBook {
   return 'lost';
 }
 
+// Why an apps route gave nothing.
+function noApps(r: Raw): NoApps {
+  if (removed(r)) return 'removed';
+  if (r.status === 404 && r.body.error === 'no_memory') return 'no-memory';
+  if (r.status === 404 && r.body.error === 'no_route') return 'none';
+  if (r.status === 503 && r.body.error === 'starting') return 'starting';
+  return 'lost';
+}
+const unknownApp = (r: Raw) => r.status === 404 && r.body.error === 'unknown';
+
 export type Door = ReturnType<typeof openDoor>;
 
-export function openDoor(fetch: Fetch, base: string, token: string) {
+// can: what this phone can draw and open (null: nothing is said, as an older app).
+export function openDoor(
+  fetch: Fetch,
+  base: string,
+  token: string,
+  can: Can | null = null,
+) {
   const turn = (id: string) => `${base}/v1/turns/${encodeURIComponent(id)}`;
-  const get = (path: string) =>
-    call(fetch, `${base}${path}`, token, undefined, 'GET');
+  const said = can ? canHeader(can) : '';
+  const canHeaders: Record<string, string> = said
+    ? { 'X-Shino-Can': said }
+    : {};
+  const get = (path: string, more: Record<string, string> = {}) =>
+    call(fetch, `${base}${path}`, token, undefined, 'GET', GIVE_UP_MS, more);
+  const app = (id: string) => `/v1/apps/${encodeURIComponent(id)}`;
+  const job = (id: string) => `/v1/apps/jobs/${encodeURIComponent(id)}`;
   return {
     async state(): Promise<StateAnswer | Broken> {
-      const r = await get('/v1/state');
+      const r = await get('/v1/state', canHeaders);
       const answer = (presence: Presence): StateAnswer => ({
         presence,
         pictures: r.body.pictures === true,
@@ -351,6 +561,10 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
             ? Math.floor(r.body.notices)
             : 0,
         push: readPush(r.body.push, r.body.pushReason),
+        apps:
+          typeof r.body.apps === 'object' && r.body.apps !== null
+            ? { writing: record(r.body.apps).writing === true }
+            : null,
       });
       if (removed(r)) return 'removed';
       if (r.status === 503 && r.body.error === 'starting')
@@ -366,12 +580,14 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
     },
 
     // picture: a JPEG in base64. With one, there may be no text. action: a button of a
-    // surface was pressed (src/a2ui/model.ts); a PC older than that answers 400.
+    // surface was pressed (src/a2ui/model.ts); a PC older than that answers 400. app: a
+    // mini-app sent the words (never with a picture or an action).
     async post(
       clientTurnId: string,
       text: string,
       picture?: string,
       action?: object,
+      app?: AppSend,
     ): Promise<PostAnswer> {
       const r = await call(
         fetch,
@@ -382,6 +598,8 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
           text,
           ...(picture ? { picture } : {}),
           ...(action ? { action } : {}),
+          ...(app ? { app } : {}),
+          ...(can ? { can } : {}),
         },
         'POST',
         picture ? PICTURE_GIVE_UP_MS : GIVE_UP_MS,
@@ -504,7 +722,7 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
         .join('&');
-      const r = await get(`/v1/notices${query ? `?${query}` : ''}`);
+      const r = await get(`/v1/notices${query ? `?${query}` : ''}`, canHeaders);
       if (r.status !== 200) return noBook(r);
       return {
         notices: listOf(r.body.notices, readNotice),
@@ -576,6 +794,75 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
         return { off: readReason(r.body.reason) };
       if (r.status === 409 && r.body.error === 'no_token') return 'no-token';
       return noPush(r);
+    },
+
+    // The mini-apps on the PC, the one opened last first, and the job going on (or the last
+    // one of a day).
+    async apps(): Promise<Apps | NoApps> {
+      const r = await get('/v1/apps');
+      if (r.status !== 200) return noApps(r);
+      const job = readJob(record(r.body.job));
+      return { apps: listOf(r.body.apps, readAppInfo), job };
+    },
+
+    async deleteApp(id: string): Promise<'done' | 'unknown' | NoApps> {
+      const r = await call(
+        fetch,
+        `${base}${app(id)}`,
+        token,
+        undefined,
+        'DELETE',
+      );
+      if (r.status === 200) return 'done';
+      return unknownApp(r) ? 'unknown' : noApps(r);
+    },
+
+    // The version before becomes the one opened, and this one the one before.
+    async previousApp(
+      id: string,
+    ): Promise<AppInfo | 'unknown' | 'no-previous' | NoApps> {
+      const r = await call(fetch, `${base}${app(id)}/previous`, token);
+      if (r.status === 200) return readAppInfo(r.body) ?? 'lost';
+      if (r.status === 409 && r.body.error === 'no_previous')
+        return 'no-previous';
+      return unknownApp(r) ? 'unknown' : noApps(r);
+    },
+
+    async job(id: string): Promise<AppJob | 'unknown' | NoApps> {
+      const r = await get(job(id));
+      if (r.status === 200) return readJob(r.body) ?? 'lost';
+      return r.status === 404 && r.body.error === 'unknown'
+        ? 'unknown'
+        : noApps(r);
+    },
+
+    // Done too when it was over already.
+    async cancelJob(id: string): Promise<boolean> {
+      const r = await call(fetch, `${base}${job(id)}/cancel`, token);
+      return r.status === 200;
+    },
+
+    // A reminder from a surface's button, once the phone's own question was answered yes.
+    // The same requestId again is the same reminder.
+    async remind(ask: RemindAsk): Promise<RemindAnswer> {
+      const r = await call(fetch, `${base}/v1/reminders`, token, {
+        requestId: ask.requestId,
+        text: ask.text,
+        at: ask.at,
+        from: { surface: ask.surface },
+      });
+      if (r.status === 201 || r.status === 200) {
+        const at = time(r.body.at);
+        return at === null ? 'lost' : { at };
+      }
+      if (removed(r)) return 'removed';
+      if (r.status === 409 && r.body.error === 'past') return 'past';
+      if (r.status === 429) return 'limit';
+      if (r.status === 503 && r.body.error === 'starting') return 'starting';
+      if (r.status === 503) return 'keeper';
+      if (r.status === 404 && hasError(r)) return 'none';
+      if (r.status === 400) return 'invalid';
+      return 'lost';
     },
 
     async usage(): Promise<Usage | NoBook> {

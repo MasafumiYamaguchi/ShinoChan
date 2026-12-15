@@ -100,6 +100,7 @@ export const NOTICE_TAG: Record<Notice['kind'], string | null> = {
   reminder: 'リマインド',
   talk: 'しのから',
   test: '通知のテスト',
+  app: '道具',
 };
 
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();

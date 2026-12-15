@@ -32,6 +32,8 @@ const notice = (over: Partial<Notice>): Notice => ({
   reason: null,
   sub: null,
   seen: false,
+  appId: null,
+  job: null,
   ...over,
 });
 const mine = (id: string, at: number, turnId: string, note = null) =>
