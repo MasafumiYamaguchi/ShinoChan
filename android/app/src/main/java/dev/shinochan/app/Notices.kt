@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -38,7 +39,6 @@ object Looks {
     )
 
     const val FAILED = "返事を届けられませんでした"
-    const val STOPPED = "（返事は途中で止まりました）"
     const val CONTENTLESS = "しのからお知らせがあります（開くと読めます）"
 
     // On the lock screen: that there is one, not what it says.
@@ -47,12 +47,7 @@ object Looks {
     fun channelOf(kind: String) = if (kind == "test") "reply" else kind
 
     fun of(notice: Notice): Look {
-        val text = when {
-            notice.text == null -> FAILED
-            notice.reason == "stop" -> "${notice.text}\n$STOPPED"
-            else -> notice.text
-        }
-        return Look(channelOf(notice.kind), TITLE[notice.kind] ?: PUBLIC, text)
+        return Look(channelOf(notice.kind), TITLE[notice.kind] ?: PUBLIC, notice.text ?: FAILED)
     }
 
     fun contentless(signal: Signal) = Look(channelOf(signal.kind), TITLE[signal.kind] ?: PUBLIC, CONTENTLESS)
@@ -78,10 +73,12 @@ object Notices {
     fun show(context: Context, id: String, look: Look) {
         if (!allowed(context)) return
         channels(context)
+        // One intent per notice: its own data, so that Android does not take one for another.
         val open = PendingIntent.getActivity(
             context,
-            id.hashCode(),
+            0,
             Intent(context, MainActivity::class.java)
+                .setData(Uri.parse("shinochan://notice/$id"))
                 .putExtra(MainActivity.NOTICE, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

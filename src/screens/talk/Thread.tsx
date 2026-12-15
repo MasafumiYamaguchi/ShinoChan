@@ -76,6 +76,27 @@ function itemsOf(
 
 const noticeKey = (id: string) => `n-${id}`;
 
+// Where the tapped notice is in the list: its own row, or the reply it was not shown
+// twice for (same turn, or the same words). -1: not here (yet).
+function openAt(items: Item[], notices: Notice[], open: string): number {
+  const own = items.findIndex((m) => m.id === noticeKey(open));
+  if (own >= 0) return own;
+  const n = notices.find((x) => x.id === open);
+  if (!n) return -1;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const m = items[i];
+    if (m?.role !== 'shino' && m?.role !== 'me') continue;
+    if (n.turnId !== null && m.turnId === n.turnId) return i;
+    if (
+      m.role === 'shino' &&
+      n.text !== null &&
+      m.text.trim() === n.text.trim()
+    )
+      return i;
+  }
+  return -1;
+}
+
 const placed = (key: string): Placed[] =>
   key
     ? key.split('\n').map((line) => {
@@ -136,8 +157,9 @@ export function Thread({
     list.current?.scrollTo(true, 'bottom', count - 1, 0);
   }, [count, messages, surfaceKey]);
 
-  // A notification was tapped: its notice is shown, once it is here.
-  const at = open ? items.findIndex((m) => m.id === noticeKey(open)) : -1;
+  // A notification was tapped: its notice is shown, once it is here. A reply the
+  // conversation has already is shown where it is.
+  const at = open ? openAt(items, notices, open) : -1;
   useEffect(() => {
     if (at < 0) return;
     const timer = setTimeout(() => {
@@ -196,7 +218,7 @@ export function Thread({
             ) : m.role === 'notice' ? (
               <ShinoMessage
                 text={noticeText(m.notice)}
-                stopped={m.notice.reason === 'stop'}
+                stopped={false}
                 tag={NOTICE_TAG[m.notice.kind]}
                 muted={m.notice.text === null}
                 onTap={() =>

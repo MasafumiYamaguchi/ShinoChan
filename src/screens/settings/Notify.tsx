@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
-
 import type { PushReason, PushTest } from '../../door/client.js';
+import { onShown } from '../../native/host.js';
 import {
   type NotifyStatus,
   notify,
@@ -40,9 +40,16 @@ export function NotifyGroup() {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
-    void notify.status().then((s) => alive.current && setStatus(s));
+    const read = () =>
+      void notify.status().then((s) => alive.current && setStatus(s));
+    read();
+    // Back from the phone's settings (where notifications may have been allowed).
+    const stop = onShown((on) => {
+      if (on) read();
+    });
     return () => {
       alive.current = false;
+      stop();
     };
   }, []);
 

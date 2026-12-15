@@ -36,10 +36,16 @@ export async function loadNotices() {
   const page = await door.notices({ limit: PAGE });
   if (me !== reading || door !== currentDoor()) return;
   if (page === 'removed') return forgetLink(door);
-  // An older PC, or none for now: nothing changes.
+  // A PC without notices: a tapped one cannot be shown.
+  if (page === 'none') useNotices.setState({ open: null });
+  // None for now: nothing changes.
   if (typeof page === 'string') return;
+  const list = [...page.notices].sort((a, b) => a.at - b.at);
+  const { open } = useNotices.getState();
+  // A tapped one that is no longer there (withdrawn, forgotten): nothing to go to.
   useNotices.setState({
-    list: [...page.notices].sort((a, b) => a.at - b.at),
+    list,
+    open: open && list.some((n) => n.id === open) ? open : null,
   });
   // The phone's own notifications of what was seen elsewhere, or withdrawn, go.
   notify.clearExcept(unseen().map((n) => n.id));
@@ -71,7 +77,8 @@ export function seeIfLooking() {
   });
 }
 
-// A notification was tapped: the conversation shows that notice.
+// A notification was tapped: the conversation shows that notice (src/screens/talk/Thread.tsx),
+// once the list from the PC has it.
 export function openNotice(id: string) {
   useNotices.setState({ open: id });
   void loadNotices();

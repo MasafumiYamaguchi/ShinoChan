@@ -525,9 +525,11 @@ export function createDoor({
     const end = turn.events.at(-1);
     if (end?.reason === 'cancelled') return;
     const failed = end?.reason === 'failed';
-    addNotice('reply', failed || !hers ? null : hers, {
+    // She said nothing (or only a screen, which is not kept): nothing to tell.
+    if (!failed && !hers) return;
+    addNotice('reply', failed ? null : hers, {
       turnId: turn.id,
-      ...(failed ? { reason: 'failed' } : {}),
+      reason: failed ? 'failed' : 'stop',
     });
   };
 

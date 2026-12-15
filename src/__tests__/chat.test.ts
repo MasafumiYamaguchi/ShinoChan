@@ -876,3 +876,18 @@ test('forgotten through the history: its surface goes with the line', async () =
   await settle();
   expect(surfaces()).toEqual([]);
 });
+
+test('a reply read while the app is out of sight says so', async () => {
+  setShown(false);
+  follow('t1');
+  await settle();
+  // Asked while out of sight; then the app is in front again.
+  setShown(true);
+  answer('events', events([text(1, 'おかえりなさい。')], 1));
+  await settle();
+  answer('events', events([done(2)], 2, true));
+  await settle(TICK_MS * 30);
+  expect(
+    asked.filter((a) => a.route === 'events').map((a) => a.url.split('?')[1]),
+  ).toEqual(['after=0&shown=0', 'after=1']);
+});

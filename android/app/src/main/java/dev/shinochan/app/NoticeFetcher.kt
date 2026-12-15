@@ -31,7 +31,7 @@ data class Notice(
     val id: String,
     val kind: String,
     val text: String?,
-    // A reply's: "stop" cut short, "failed" none (text null).
+    // A reply's: "stop" she said it (the usual end), "failed" there is none (text null).
     val reason: String?,
     val seen: Boolean,
 ) {
@@ -63,8 +63,8 @@ sealed interface Taken {
     // No answer (no signal, the PC asleep or off, Tailscale not connected).
     data object Failed : Taken
 
-    // Not asked for: the phone would not show it (notifications are not allowed). Left on the
-    // PC, which says it there in time.
+    // Not asked for: the phone would not show it (notifications are off, or not allowed).
+    // Left on the PC, which says it there in time.
     data object Left : Taken
 }
 
@@ -86,16 +86,18 @@ class NoticeFetcher(
     client: OkHttpClient,
     private val link: () -> Link?,
     private val out: NoticeOutput,
+    // Notifications are on in the settings: off, a late signal shows nothing.
+    private val on: () -> Boolean = { true },
 ) {
     private val client = client.newBuilder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build()
 
     fun handle(signal: Signal): Taken {
-        if (!out.inFront() && !out.canShow()) return Taken.Left
+        if (!on() || (!out.inFront() && !out.canShow())) return Taken.Left
         val taken = take(signal.id)
         when (taken) {
             is Taken.Got -> when {
-                // Seen already (on the PC, or here a moment ago).
-                taken.notice.seen -> Unit
+                // Seen already (on the PC, or here a moment ago), or not the one asked for.
+                taken.notice.seen || taken.notice.id != signal.id -> Unit
                 out.inFront() -> out.passToApp(taken.notice.id)
                 else -> out.show(taken.notice)
             }
@@ -133,7 +135,7 @@ class NoticeFetcher(
     }
 
     companion object {
-        // Below FCM's time for a message (about 20 s), as the app's own requests.
+        // Below FCM's time for a message (about 10 s), as the app's own requests.
         const val CALL_TIMEOUT_S = 8L
     }
 }

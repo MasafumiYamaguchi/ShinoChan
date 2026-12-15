@@ -306,6 +306,8 @@ try {
   assert.equal(list.notices.length, 1);
   assert.equal(list.notices[0].kind, 'reply');
   assert.equal(list.notices[0].turnId, hidden.body.turnId);
+  // 'stop' is how a reply ends as usual.
+  assert.equal(list.notices[0].reason, 'stop');
   assert.equal(
     list.notices[0].text,
     'おかえりなさい。今日もお疲れさまでした。',

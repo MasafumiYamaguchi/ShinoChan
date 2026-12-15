@@ -111,8 +111,10 @@ class MainActivity : ComponentActivity() {
         if (props != null) send("shinoNotice", id)
     }
 
+    // Not when the app is opened again from the recent apps: that intent is the old one.
     private fun noticeOf(intent: Intent?): String? =
-        intent?.getStringExtra(NOTICE)?.takeIf(Signal::isId)
+        intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+            ?.getStringExtra(NOTICE)?.takeIf(Signal::isId)
 
     // For the page to stop asking the PC while nobody looks. Before there is a page nobody
     // needs to know.

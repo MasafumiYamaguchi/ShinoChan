@@ -80,9 +80,13 @@ class LookTest {
     }
 
     @Test
-    fun `a failed reply, a stopped one, and one whose words did not come`() {
+    fun `a reply as she said it, a failed one, and one whose words did not come`() {
         assertEquals(Looks.FAILED, Looks.of(sample(2)).text)
-        assertTrue(Looks.of(sample(1)).text.endsWith(Looks.STOPPED))
+        // 'stop' is the usual end: her words as they are.
+        assertEquals(
+            Look("reply", "しのの返事", "考えてみたんですけど、まずは週末に一度試してみるのがいいと思います。"),
+            Looks.of(sample(1)),
+        )
         val look = Looks.contentless(Signal("reminder", "0b0c0d0e-0000-4000-8000-000000000021"))
         assertEquals(Look("reminder", "リマインド", "しのからお知らせがあります（開くと読めます）"), look)
     }

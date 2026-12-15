@@ -32,7 +32,7 @@ export type Notice = {
   // null: a reply that failed.
   text: string | null;
   turnId: string | null;
-  // A reply's: 'stop' cut short, 'failed' no reply (text null).
+  // A reply's: 'stop' she said it (the usual end), 'failed' there is none (text null).
   reason: 'stop' | 'failed' | null;
   sub: string | null;
   seen: boolean;

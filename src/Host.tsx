@@ -43,6 +43,9 @@ export function Host() {
         if (on) {
           void loadNotices();
           seeIfLooking();
+          // The token may have changed, or notifications been allowed in the phone's
+          // settings meanwhile: the PC is told anew (nothing is done while they are off).
+          notify.register();
         }
       }),
       // Came while the app was in front: the phone showed nothing.

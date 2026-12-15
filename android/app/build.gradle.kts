@@ -18,11 +18,14 @@ val repo: Directory = rootProject.layout.projectDirectory.dir("..")
 // google-services plugin, which would also bring analytics' settings: what the app needs
 // goes into BuildConfig, and App.kt starts Firebase with it. Without the file all four are
 // empty, and the app has no notifications.
+// Read through providers, so that the configuration cache knows of the file.
+val googleServices: String? =
+    providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull
+
 fun firebaseOf(appId: String): Map<String, String> {
-    val file = layout.projectDirectory.file("google-services.json").asFile
     val none = mapOf("FCM_APP_ID" to "", "FCM_API_KEY" to "", "FCM_PROJECT_ID" to "", "FCM_SENDER_ID" to "")
-    if (!file.exists()) return none
-    val json = JsonSlurper().parse(file) as Map<*, *>
+    val text = googleServices ?: return none
+    val json = JsonSlurper().parseText(text) as Map<*, *>
     val project = json["project_info"] as? Map<*, *> ?: return none
     val client = (json["client"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.firstOrNull {
         val info = it["client_info"] as? Map<*, *>

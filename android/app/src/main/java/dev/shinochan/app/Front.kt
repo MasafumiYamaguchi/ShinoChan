@@ -34,6 +34,6 @@ class PhoneOutput(context: Context) : NoticeOutput {
 // The parts notifications need, one of each for the app (the page and FCM's service share them).
 class NotifyParts(context: Context) {
     val keep = Keep(context)
-    val registrar = Registrar(context, keep, HttpService.client)
-    val fetcher = NoticeFetcher(HttpService.client, { Link.of(keep) }, PhoneOutput(context))
+    val registrar = Registrar(AndroidPushPhone(context, keep), PushDoor(HttpService.client))
+    val fetcher = NoticeFetcher(HttpService.client, { Link.of(keep) }, PhoneOutput(context), { registrar.enabled })
 }

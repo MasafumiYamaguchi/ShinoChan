@@ -233,3 +233,15 @@ test('a tapped notification opens its notice; a forgotten one goes', async () =>
   // A notice is not in the book: nothing else is asked again.
   expect(asked.some((a) => a.path.startsWith('/v1/days'))).toBe(false);
 });
+
+test('a tapped notice that is no longer on the PC opens nothing', async () => {
+  await link();
+  openNotice('0b0c0d0e-0000-4000-8000-0000000000ff');
+  await settle();
+  expect(useNotices.getState().open).toBeNull();
+  openNotice('0b0c0d0e-0000-4000-8000-000000000021');
+  await settle();
+  expect(useNotices.getState().open).toBe(
+    '0b0c0d0e-0000-4000-8000-000000000021',
+  );
+});
