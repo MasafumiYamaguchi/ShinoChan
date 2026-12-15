@@ -46,6 +46,11 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 | `clip.ts` | `copy` | |
 | `ear.ts` | 聞き取り。`state`・`askPermission`・`download`・`start`・`stop`・`cancel`・`on` | 下を見る |
 | `pick.ts` | `pickText`・`pickImage` | 文は 64 KB まで、UTF-8 だけ。写真は長い辺 1280 px・600 KB までの JPEG に描き直す（向きは直す。場所や機種の情報は残らない） |
+| `apps.ts` | `canOpen`・`open(id, theme)`・`confirmRemind(text, at)`・`onSend`・`answerSend`・`onClosed` | 道具（`docs/connection.md` の「道具」）。`canOpen` は WebView（Chromium）が 110 以上のとき。開いた道具はページの上の overlay で、ページは道具の HTML もトークンも持たない |
+
+### 道具の overlay
+
+`MainActivity` の `FrameLayout` に、`LynxView` の上へ `AppHost` が足す。1 度に 1 つ、閉じれば WebView を `destroy()`。上の帯（「しのの道具: <名前>」と ×）は WebView の外で、道具が何を描いても隠せない。戻る（`OnBackPressedCallback` を開いている間だけ有効にする。ページの戻るより先）で閉じる。activity は `adjustNothing` なので、overlay が IME とバーの insets を受けて下を空ける。道具からの送る頼みは JS の事象 `shinoAppSend`（番号・id・名前・版・文・data の JSON）でページへ行き、ページがターンを送って `answerSend` で答える（15 秒答えが無ければ `lost`）。閉じると `shinoAppClosed`（`closed`・`back`・`gone`・`other`・`page`）。
 
 ### 戻る
 
@@ -91,6 +96,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 ## まだ確かめていないこと
 
 - **本物のスマホでは一度も動かしていない。**
+- 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。
 - Android 13 以上の、写真を選ぶ画面。
 - HTTPS（Tailscale Serve 越し）。エミュレーターからは `127.0.0.1` の HTTP だけ。

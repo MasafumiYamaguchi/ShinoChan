@@ -51,8 +51,8 @@ android {
         applicationId = "dev.shinochan.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         // Phones. Lynx's svg and markdown renderers have no x86_64 build, so the emulator
         // takes this one too (its images from Android 11 on translate arm64).
         ndk { abiFilters += "arm64-v8a" }

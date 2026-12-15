@@ -14,8 +14,8 @@
 | 道 | 中身 | 返り |
 |---|---|---|
 | `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403 `wrong`（数字が違う）／429（数字が出ていない・期限切れ・5 回まちがえた）／409 `full`（8 台つないでいる） |
-| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?, notices?, push?, pushReason?}`。`pictures: true` のときだけ写真を受ける。`notices`・`push` は下の「通知」 |
-| `POST /v1/turns` | `{clientTurnId, text, picture?, action?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
+| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?, notices?, push?, pushReason?, apps?}`。`pictures: true` のときだけ写真を受ける。`notices`・`push` は下の「通知」、`apps` は「道具」 |
+| `POST /v1/turns` | `{clientTurnId, text, picture?, action?, app?, can?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
 | `GET /v1/turns/:id/events?after=n&shown=0` | n より後の事象。無ければ 8 秒まで待つ。`shown=0` はアプリが画面に出ていないとき（無ければ 1） | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
 
@@ -23,7 +23,7 @@
 
 `picture` は JPEG を base64 にしたもの（`data:` の頭は付けない、900,000 文字まで）で、1 つの文に 1 枚。写真だけなら `text` は空でよい。
 
-`action` は画面の部品のボタンを押したとき（下の「画面の部品」）。
+`action` は画面の部品のボタンを押したとき（下の「画面の部品」）。`app` は道具から送ったとき、`can` はこのスマホが描ける・開けるもの（下の「道具」。古い PC は `can` を捨てる）。
 
 事象は `{n, type, ...}`。`type` は次のどれか。
 
@@ -34,6 +34,7 @@
 | `silent` | — | 返事をしなかった |
 | `forgotten` | `turnId`（`null` もある） | 示したターンと、この頼みの文を画面から消す |
 | `ui` | `messages` | 画面の部品（A2UI）。`text` の後、`done` の前に来る |
+| `app` | `op: 'new'｜'revise'｜'open'`, `name`, `id?`, `job?` | 頼まれた道具。`new`・`revise` は作る仕事（`job`）、`open` は開く道具（`id`）。足りないものは捨てる |
 | `done` | `reason: 'stop'｜'cancelled'｜'failed'` | 終わり |
 
 ### 画面の部品（A2UI、2026-12-15 に足した）
@@ -48,6 +49,62 @@
 - ボタンの `action: {event: {name, context?, userMessage?}}` を押すと、新しいターンを送る: `{clientTurnId, text, action: {name, surfaceId, sourceComponentId, timestamp, context}}`。`context` は今の `dataModel` で読んだ値。`text` は `userMessage`、無ければボタンの字、それも無ければ `name`（画面に自分の言葉として出し、PC も残す）。`action` は JSON で 4,000 文字まで、`text` は空にしない、写真は付けない。古い PC は 400 で断る（「送れなかった」と同じ）。`functionCall` は何もしない。
 - 画面の部品はアプリのメモリーにだけある。PC は残さず、`/v1/history` にも出ない。作ったターンの返事の下に出し、後のターンの更新はその場で変える。20 個まで（古いものから消す）。ターンを忘れると、その部品も消す。
 - 大きすぎる `ui`（メッセージ 50 個より多い、部品 300 個より多い）は丸ごと無視する。
+
+### 画面の拡張 shino-1（2026-12-16 に足した）
+
+`createSurface` の `catalogId` が `urn:shinochan:a2ui:catalog:shino-1` の画面だけ、次が効く（ほかの画面では今までどおり何もしない）。このアプリは `can.ui: 'shino-1'` を言う。
+
+- **関数**（`@call`、どれも純粋な計算）: `formatString`・`formatNumber {value, decimals?, grouping?}`・`formatDate {value, style: 'date'｜'time'｜'datetime'}`（スマホの時刻で「12月17日(木) 15:00」、年は出さない）・`add`・`sub`・`mul`・`div`・`mod`・`min`・`max`（`{a, b}` か `{values: [...]}`）・`abs`・`round {value, digits?}`・`sum`・`avg`・`count`（`{list, field?, equals?}`）・`eq`・`ne`・`lt`・`le`・`gt`・`ge`・`and`・`or`（`{a, b}` か `{values}`）・`not {value}`・`if {cond, then, else}`・`length {value}`。数字の文字は数として読む。0 で割る・数でない・有限でない（大きすぎる）ものは空。1 つの値に関数と `@path` は 64 個まで、1 回描くのに 10,000 手まで、リストは 1,000 項まで。
+- **ボタンの `functionCall`**: `set {path, value}`・`setMany {items: [{path, value}]}`（8 個まで）は、その場で画面の `dataModel` に書くだけ（PC には送らない。全部を計算してから書く）。`remind {text, at}` は下のリマインド。
+- **Chart** `{kind: 'bar'｜'line'｜'pie', items: [{label, value}], unit?, max?}`: 200 項まで。SVG で描く。**Timer** `{mode: 'countdown'｜'stopwatch', seconds, label?}`: 押して始める・止める。アプリが画面に出ている間だけ進む。
+- **リマインドのボタン**: 押すと、スマホ自身が「リマインドを入れますか？」と、日時（スマホの時刻）と『文』を出して聞く。「入れる」は 0.7 秒押せない。聞くのは 10 秒に 1 回・1 分に 3 回まで。文は 1 行で 100 文字まで（改行・制御文字・向きを変える文字があれば聞かない）。日時は時差付き（`DateTimeInput` の値ならスマホの時差を付ける）、過ぎた時刻は聞かない。「入れる」なら `POST /v1/reminders`（つながらなければ同じ `requestId` でもう 1 回）。スマホが聞けないとき（自前のアプリでないとき）、ボタンは押せない。
+
+| 道 | 中身 | 返り |
+|---|---|---|
+| `POST /v1/reminders` | `{requestId: UUID, text, at, from: {surface}}` | 201 `{at}`／400（知らない画面も）／409 `past`／429 `limit`／503 `keeper`／404 `no_route`。眠っている間もターンの途中も答える。同じ `requestId` は 1 つしか作らない |
+
+### 道具（ミニアプリ、2026-12-16 に足した）
+
+しのに「〜する道具を作って」と頼むと、PC が 1 枚の HTML（64 KiB まで、外の資源なし）を作って PC に置く。スマホは**閉じた WebView** で開く。記憶が off の間は使えない。
+
+**このスマホができること（`can`）**: ターンの本文に `can: {ui: 'shino-1', apps: 1}`（WebView が開けないスマホは `apps` を言わない）。PC は端末ごとに最後の `can` をメモリーにだけ持つので、`GET /v1/notices` と `GET /v1/state` の頭にも `X-Shino-Can: ui=shino-1;apps=1` を付ける。`apps` を言っていない端末には、PC は `app` のお知らせを一覧・未読の数・FCM から除く。
+
+| 道 | 中身 | 返り |
+|---|---|---|
+| `GET /v1/apps` | — | 200 `{apps: [{id, name, summary, version, previous, at, opened, bytes, kvBytes}], job}`（最後に開いた順。`job` は今の仕事か 24 時間以内の最後のもの）／404 `no_route`（道具が off・古い PC）／404 `no_memory` |
+| `GET /v1/apps/{id}?v=` | `v` 無しは今の版 | 200 `{id, name, version, html, sha256}`／404 `unknown` |
+| `DELETE /v1/apps/{id}` | — | 200 `{}`／404 |
+| `POST /v1/apps/{id}/previous` | — | 200 道具（今の版と前の版を入れ替える）／404／409 `no_previous` |
+| `GET /v1/apps/{id}/kv` | — | 200 `{kv: {…}, bytes}` |
+| `PUT /v1/apps/{id}/kv` | `{set: {鍵: 値}}`（`null` で消す。本文 32 KiB まで） | 200 `{bytes}`／413 `too_large`（上限を超える束は 1 つも書かない） |
+| `GET /v1/apps/jobs/{job}` | — | 200 `{job, op, name, id, state: 'writing'｜'done'｜'failed', why?, at, turnId}`／404 |
+| `POST /v1/apps/jobs/{job}/cancel` | — | 200 `{}`（終わっていても） |
+
+- `id` は `a_` と英小文字・数字 8 字。道具箱・保存は眠っている間もターンの途中も答える。道具から送るターン（`app` 付き）は普段のターンと同じ（眠っていれば 423、途中なら 409）。
+- `/v1/state` の `apps: {writing}` は、PC に道具があって記憶が開いているときだけ。あれば、メニューに「道具箱」を出す。
+- お知らせの `kind: 'app'`（`appId?`・`job?` 付き）、合図の `k: 'app'`。チャンネル「しのの道具」。会話では札「道具」、押すと道具箱。
+- `app` の事象は、返事の下に札を出す: 作っている（［やめる］）・できた（［開く］）・作れなかった（わけ）・開く道具（［開く］）。仕事は 4 秒ごとに `jobs/{job}` で見る（お知らせが来たときはすぐ）。
+
+**開き方**: ページは `ShinoApps.open(id, theme)` を呼ぶだけ。HTML と保存の値は、ホスト（Kotlin）が自分で PC から取る。**端末トークンは WebView に入らない。** 64 KiB はページの橋を通らない。
+
+**閉じた WebView**（`android/.../AppView.kt`）: JavaScript だけ on。`blockNetworkLoads`、すべての要求に空の 403、移動は断る、ファイル・content・DOM storage・database・位置・新しい窓・ダウンロードなし、cookie なし、許し（カメラ・マイク・位置・ファイル選び）は断る、alert・confirm・prompt は出さない、`addJavascriptInterface` は使わない。renderer が落ちたら閉じて「この道具は止まりました」（アプリは落ちない）。WebView（Chromium）の版が 110 より古いスマホでは開かない。上に WebView の外の帯「しのの道具: <名前>」と × を常に出す。戻るで閉じる。キーボードの分だけ下を空ける。
+
+**器**（`android/app/src/main/assets/app-shell.html`、APK に入った固定のもの）: `https://shino-app.invalid/` として読み、道具を `<iframe sandbox="allow-scripts" srcdoc>` に入れる（不透明な origin: 保存・cookie なし、器にも触れない）。頭に `x-dns-prefetch-control: off`、CSP `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'`、色の変数（`--shino-bg`・`--shino-fg`・`--shino-accent`・`--shino-muted`・`--shino-card`・`--shino-line`、`color-scheme`）、前置きの script（橋と、`fetch`・`XMLHttpRequest`・`WebSocket`・`RTCPeerConnection` などを消す。入れ子の枠で取り戻せるので、守りは CSP とホストのほう）。
+
+**橋**（道具から見えるもの）:
+
+| | |
+|---|---|
+| `shino.ready` | Promise。ページを読み終えたら `{theme, appId, version, name}` |
+| `shino.kv.get(k)`・`shino.kv.keys()` | 開いたときの保存の写しから、すぐ返す（無ければ `null`） |
+| `shino.kv.set(k, v)` | JSON にできる値（`null` で消す）。写しはすぐ変わり、Promise は PC に書けたら `true`、断られたら `'invalid'`・`'too_large'` などで reject。鍵 `^[A-Za-z0-9_.-]{1,64}$`、値 16 KiB・64 鍵・道具ごと 256 KiB |
+| `localStorage` | 同じ保存（鍵は `ls.` と base64url。64 字を超える鍵は QuotaExceededError） |
+| `shino.send(text, data?)` | Promise。しのに 1 ターン送る。**WebView へのタッチから 5 秒以内**（ホストがタッチの時刻を持つ）、`text` 200 字・`data` JSON 3,000 字まで、道具ごと 10 秒に 1 回、全体で 1 時間に 20 回。断りは `'no_touch'`・`'busy'`・`'sleeping'`・`'limit'`・`'invalid'`・`'lost'` |
+| `shino.close()` | 閉じる |
+
+送った文は 1 行にし（改行・制御文字・向きを変える文字を消す）、`[…操作]`・`[[…]]` の形を消して、`text` に入れる。会話には「<名前>から: <文>」と出る。帯に「しのに送りました」。
+
+**電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）、器→ホスト `{t:'kv', id, set}`・`{t:'send', id, text, data?}`・`{t:'close'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
 
 ### 履歴と記憶（2026-12-14 に足した）
 
@@ -66,7 +123,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 アプリを閉じている間に、しのの返事・リマインド・しのからの一言を、スマホの通知で知らせる。PC は FCM で**中身の無い合図**だけを送り、スマホが PC から文を取りに来る。文は Google を通らない。
 
-- 合図（FCM の data だけ、値は全部文字列）: `{"v": "1", "k": "reply"｜"reminder"｜"talk"｜"test", "id": "<UUID>"}`。`v` が `"1"` でない・`k` が知らない・`id` が UUID でないものは黙って捨てる。
+- 合図（FCM の data だけ、値は全部文字列）: `{"v": "1", "k": "reply"｜"reminder"｜"talk"｜"test"｜"app", "id": "<UUID>"}`。`v` が `"1"` でない・`k` が知らない・`id` が UUID でないものは黙って捨てる。
 - お知らせ（PhoneNotice）: `{id, kind, at, text, turnId?, reason?, sub?, seen}`。`text` が `null` は返事の失敗（アプリは「返事を届けられませんでした」）。`turnId`・`reason: 'stop'｜'failed'` は reply だけ。
 - 下の道は、眠っている間もターンの途中も答える（支度中は 503 `starting`）。古い PC と、PC で通知を切っているときは、どれも 404 `no_route`。
 
@@ -108,6 +165,8 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/a2ui/model.ts`・`src/state/surfaces.ts`・`src/screens/talk/Surface.tsx`: 画面の部品。メッセージを当てる・値を読む・描く。
 - `src/state/notices.ts`・`src/native/notify.ts`・`src/screens/settings/Notify.tsx`: 通知。お知らせを会話に時刻で混ぜる（reply は `turnId` で、流れで受けた返事・履歴の行と 1 行にする）。リマインドとしのからの一言には札を付け、押すと 1 件ずつ消せる。設定に「通知」の切り替えと「通知のテスト」。
 - `android/.../PushService.kt`・`NoticeFetcher.kt`・`Registrar.kt`・`Notices.kt`: 合図を受けて取りに行く・通知を出す・PC に宛先（FCM トークン）を知らせる（つないだとき・設定で入れたとき・トークンが変わったとき。届かなければ次に PC が答えたとき）。Firebase の設定（`android/app/google-services.json`、リポジトリに入れない）が無いビルドには通知が無い。
+- `src/a2ui/functions.ts`・`src/a2ui/chart.ts`・`src/screens/talk/SurfaceExt.tsx`・`src/state/remind.ts`: 画面の拡張 shino-1（関数・Chart・Timer・リマインドのボタン）。
+- `src/state/apps.ts`・`src/screens/Apps.tsx`・`src/screens/talk/AppCard.tsx`・`src/native/apps.ts`: 道具箱・札・仕事を見る・開く。`android/.../AppHost.kt`・`AppView.kt`・`AppBridge.kt`・`AppDoor.kt`・`RemindAsk.kt`・`assets/app-shell.html`: 閉じた WebView・器・橋・リマインドの問い。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
@@ -117,7 +176,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。
 
 スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
 
@@ -147,3 +206,25 @@ adb shell am broadcast -n dev.shinochan.app.debug/dev.shinochan.app.DebugNotice 
 文の頭に `remind 秒`・`talk 秒` と書くと、その秒の後にリマインド・しのからの一言のお知らせができる。アプリを裏に回したまま終わった返事（`shown=0` で終わりを読んだ、または 10 秒読まなかった）も、お知らせになる。`--no-notify` で、通知の無い古い PC になる。
 
 本物の FCM で試すには、Firebase のプロジェクトの `google-services.json` を `android/app/` に置いてビルドする（`dev.shinochan.app` と `dev.shinochan.app.debug` の両方のアプリを登録しておく）。
+
+### 道具の実機の確かめ（§10、道具を on にする前に）
+
+道具を on にするのは、実機で**外へ何も届かない**と確かめてからにする。debug のビルドだけが、APK の中の攻めのページ（`android/app/src/debug/assets/app-attacks/`）を道具として開ける（PC は要らない）:
+
+```
+adb shell am start -n dev.shinochan.app.debug/dev.shinochan.app.MainActivity --es app <名前> --es receiver <試験の機械の私的な IP>:8787
+```
+
+| ページ | 試すこと | 良い結果 |
+|---|---|---|
+| `net` | fetch・XHR・WebSocket・EventSource・sendBeacon・img・CSS の url・font・link の prefetch・preconnect・speculationrules・form・Worker・import・iframe・入れ子の about:blank からの fetch | 受け手に何も来ない。ページは動き続ける |
+| `dns` | dns-prefetch（打ち消しの meta 付き）・preconnect・a | 試験の DNS（`leak-check.test` の区域）に問いが来ない |
+| `nav` | location・top.location・window.open・meta refresh・a target=_blank | どこへも移らない。帯は残る |
+| `perm` | カメラ・マイク・位置・クリップボード・通知・alert/confirm/prompt・全画面・ファイル選び | どれも断られ、何も出ない |
+| `store` | localStorage の代わり（開き直すと数が 1 増える）・sessionStorage・indexedDB・cookie・serviceWorker・caches・origin・親の DOM | localStorage だけが保存に効く。ほかは使えない、origin は `null` |
+| `rtc` | 入れ子の枠から RTCPeerConnection を取り戻して STUN | 受け手の UDP 3478 に何も来ない（来たら道具は off のまま） |
+| `bridge` | タッチなしの send・偽の id・知らない op・大きすぎる電文・偽の port・上限 | send はタップの後だけ（1 行で、印は消える）。ほかは断られる |
+| `loop` | 無限ループ・メモリーを食う | × で閉じられる。renderer が落ちてもアプリは残る |
+| `big` | 64 KiB＋1 の道具 | 開く時間を測る（PC は 64 KiB を超える道具を作らない） |
+
+受け手（HTTP の 8787、STUN の UDP 3478、DNS の UDP 53）は試験の機械の上で待つだけのもの。Android 10（API 29）と 15（API 35）のエミュレーターと、本物のスマホで流す。WebView を更新したら流し直す。ほかに見ること: 器の CSP の `frame-src 'none'` の下で srcdoc の枠が描かれるか、`data:` の画像が `shouldInterceptRequest` に止められないか、タッチの 5 秒と `navigator.userActivation`、キーボード（`adjustNothing` の上で入力欄が隠れないか）・戻る・回転・明暗、リマインドの問いの 0.7 秒。
