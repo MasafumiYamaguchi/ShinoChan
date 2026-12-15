@@ -8,6 +8,7 @@ import com.lynx.jsbridge.LynxMethod
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
 import com.lynx.react.bridge.JavaOnlyMap
+import com.lynx.react.bridge.ReadableArray
 
 // What JS calls (NativeModules.<name>, wrapped by src/native/*.ts). Lynx makes these itself,
 // from the class and the object given in MainActivity, and calls them on the JS thread: they
@@ -104,4 +105,34 @@ class PickModule(context: Context, param: Any?) : LynxModule(context, param) {
             refusal,
         )
     }
+}
+
+class NotifyModule(context: Context, param: Any?) : LynxModule(context, param) {
+    class Calls(val registrar: Registrar, val ask: NotifyAsk)
+
+    private val calls = param as Calls
+
+    @LynxMethod
+    fun status(done: Callback) = done.invoke(calls.registrar.status())
+
+    // On: the phone's permission first (when it can show nothing, nothing is registered).
+    @LynxMethod
+    fun enable(on: Boolean, done: Callback) {
+        val answer = { status: String, pc: String -> done.invoke(status, pc) }
+        if (!on || !calls.registrar.supported) calls.registrar.enable(on, answer)
+        else calls.ask.ask { calls.registrar.enable(true, answer) }
+    }
+
+    @LynxMethod
+    fun register() = calls.registrar.register()
+
+    @LynxMethod
+    fun retry() = calls.registrar.retry()
+
+    @LynxMethod
+    fun pendingOpen(): String? = Front.takePending()
+
+    @LynxMethod
+    fun clearExcept(ids: ReadableArray) =
+        Notices.clearExcept(mContext, (0 until ids.size()).map { ids.getString(it) }.toSet())
 }

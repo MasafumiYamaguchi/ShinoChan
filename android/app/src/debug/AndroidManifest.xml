@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: notifications without FCM. What the PC would send is sent by hand with
+     adb (docs/connection.md, 「通知を試す」, has the command). DUMP is the shell's and no
+     app's: nothing else on the phone can send it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".DebugNotice"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

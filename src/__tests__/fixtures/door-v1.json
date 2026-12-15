@@ -186,5 +186,150 @@
       "app": { "used": 12.5, "limit": 1000 },
       "credit": { "used": 18.8, "limit": 95 }
     }
+  },
+  "push": {
+    "register": {
+      "request": {
+        "service": "fcm",
+        "token": "fAkEtOkEn0000000000:APA91bFakeFakeFakeFake_-.0"
+      },
+      "response": { "push": "on" },
+      "off": [
+        { "push": "off", "reason": "no_key" },
+        { "push": "off", "reason": "unhealthy" }
+      ],
+      "notOffered": { "status": 404, "body": { "error": "no_route" } }
+    },
+    "unregister": {
+      "response": {},
+      "notOffered": { "status": 404, "body": { "error": "no_route" } }
+    },
+    "test": {
+      "response": { "sent": 1 },
+      "off": {
+        "status": 409,
+        "body": { "error": "push_off", "push": "off", "reason": "no_key" }
+      },
+      "noToken": { "status": 409, "body": { "error": "no_token" } },
+      "notOffered": { "status": 404, "body": { "error": "no_route" } },
+      "notice": {
+        "id": "0b0c0d0e-0000-4000-8000-000000000023",
+        "kind": "test",
+        "at": "2026-12-15T07:00:00.000Z",
+        "text": "通知のテストです",
+        "seen": false
+      }
+    },
+    "data": [
+      { "v": "1", "k": "reply", "id": "0b0c0d0e-0000-4000-8000-000000000020" },
+      {
+        "v": "1",
+        "k": "reminder",
+        "id": "0b0c0d0e-0000-4000-8000-000000000021"
+      },
+      { "v": "1", "k": "talk", "id": "0b0c0d0e-0000-4000-8000-000000000022" },
+      { "v": "1", "k": "test", "id": "0b0c0d0e-0000-4000-8000-000000000023" }
+    ],
+    "dataRejected": [
+      { "v": "2", "k": "reply", "id": "0b0c0d0e-0000-4000-8000-000000000020" },
+      { "v": "1", "k": "news", "id": "0b0c0d0e-0000-4000-8000-000000000020" },
+      { "v": "1", "k": "reply", "id": "../v1/state" }
+    ]
+  },
+  "statesWithNotices": [
+    { "state": "ready", "notices": 2, "push": "on" },
+    {
+      "state": "busy",
+      "activeTurnId": "0b0c0d0e-0000-4000-8000-000000000002",
+      "notices": 0,
+      "push": "off",
+      "pushReason": "no_key"
+    },
+    {
+      "state": "ready",
+      "notices": 0,
+      "push": "off",
+      "pushReason": "unhealthy"
+    },
+    {
+      "state": "sleeping",
+      "until": "2026-12-15T23:00:00.000Z",
+      "notices": 1,
+      "push": "on"
+    }
+  ],
+  "eventsShown": { "query": "after=2&shown=0" },
+  "notices": {
+    "list": {
+      "response": {
+        "notices": [
+          {
+            "id": "0b0c0d0e-0000-4000-8000-000000000021",
+            "kind": "reminder",
+            "at": "2026-12-15T06:00:00.000Z",
+            "text": "15時から歯医者です。",
+            "sub": "late",
+            "seen": false
+          },
+          {
+            "id": "0b0c0d0e-0000-4000-8000-000000000020",
+            "kind": "reply",
+            "at": "2026-12-15T05:40:00.000Z",
+            "text": "考えてみたんですけど、まずは週末に一度試してみるのがいいと思います。",
+            "turnId": "0b0c0d0e-0000-4000-8000-000000000002",
+            "reason": "stop",
+            "seen": false
+          },
+          {
+            "id": "0b0c0d0e-0000-4000-8000-000000000024",
+            "kind": "reply",
+            "at": "2026-12-15T05:10:00.000Z",
+            "text": null,
+            "turnId": "0b0c0d0e-0000-4000-8000-000000000003",
+            "reason": "failed",
+            "seen": true
+          },
+          {
+            "id": "0b0c0d0e-0000-4000-8000-000000000022",
+            "kind": "talk",
+            "at": "2026-12-15T03:00:00.000Z",
+            "text": "お昼、ちゃんと食べましたか？",
+            "sub": "meal",
+            "seen": true
+          }
+        ],
+        "before": "1797310200000.4",
+        "unseen": 2
+      }
+    },
+    "take": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-000000000021",
+        "kind": "reminder",
+        "at": "2026-12-15T06:00:00.000Z",
+        "text": "15時から歯医者です。",
+        "sub": "late",
+        "seen": false
+      },
+      "withdrawn": { "status": 410, "body": { "error": "withdrawn" } },
+      "unknown": { "status": 404, "body": { "error": "unknown" } }
+    },
+    "seen": {
+      "request": {
+        "ids": [
+          "0b0c0d0e-0000-4000-8000-000000000021",
+          "0b0c0d0e-0000-4000-8000-000000000020"
+        ]
+      },
+      "response": { "unseen": 0 }
+    },
+    "forget": {
+      "request": { "notice": "0b0c0d0e-0000-4000-8000-000000000022" },
+      "response": { "done": true, "lines": [], "memories": 0 },
+      "whileAsleep": 200,
+      "whileBusy": 200,
+      "unknown": { "status": 404, "body": { "error": "unknown" } },
+      "oldPc": { "status": 400, "body": { "error": "bad_request" } }
+    }
   }
 }

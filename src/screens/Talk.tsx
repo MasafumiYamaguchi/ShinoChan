@@ -1,9 +1,11 @@
-import { useState } from '@lynx-js/react';
+import { useEffect, useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import { AddSheet } from '../overlays/AddSheet.js';
+import { ForgetSheet, type Pressed } from '../overlays/ForgetSheet.js';
 import { useChat } from '../state/chat.js';
 import { checkNow, type LinkPresence, useLink } from '../state/link.js';
+import { setLooking, useNotices } from '../state/notices.js';
 import { useUi } from '../state/ui.js';
 import { wakeTime } from '../state/words.js';
 import { Button } from '../ui/Button.js';
@@ -26,7 +28,17 @@ const GAP = 8;
 export function Talk() {
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
-  const empty = useChat((s) => s.messages.length === 0 && !s.streaming);
+  const noNotices = useNotices((s) => s.list.length === 0);
+  const empty =
+    useChat((s) => s.messages.length === 0 && !s.streaming) && noNotices;
+  // A notice pressed: it can be forgotten. Kept while the sheet goes down.
+  const [asked, setAsked] = useState<Pressed | null>(null);
+  const [forgetting, setForgetting] = useState(false);
+  // What the PC kept for the phone is seen while this screen is up.
+  useEffect(() => {
+    setLooking(true);
+    return () => setLooking(false);
+  }, []);
   const said = useUi((s) => s.said);
   const lift = useDockLift();
   const [dock, setDock] = useState(DOCK_HEIGHT);
@@ -37,7 +49,16 @@ export function Talk() {
     <>
       <Screen bottom={DOCK_BOTTOM + dock + (empty ? 0 : GAP + lift)}>
         <StatusHeader />
-        {empty ? <Hero presence={presence} lift={lift} /> : <Thread />}
+        {empty ? (
+          <Hero presence={presence} lift={lift} />
+        ) : (
+          <Thread
+            onNotice={(pressed) => {
+              setAsked(pressed);
+              setForgetting(true);
+            }}
+          />
+        )}
         <Dock lift={lift} onHeight={setDock}>
           {said ? (
             <Notice icon="chat" title={said} />
@@ -48,6 +69,11 @@ export function Talk() {
         </Dock>
       </Screen>
       <AddSheet />
+      <ForgetSheet
+        open={forgetting}
+        asked={asked}
+        onClose={() => setForgetting(false)}
+      />
     </>
   );
 }

@@ -151,3 +151,16 @@
   flex-direction: row;
   margin: 0 0 -14px 2px;
 }
+
+/* A notice's kind, over its bubble: リマインド, しのから. */
+.tag {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--accent);
+  margin: 0 0 4px 4px;
+}
+
+.mutedText {
+  color: var(--ink-muted);
+}

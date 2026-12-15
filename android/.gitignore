@@ -3,6 +3,8 @@ build/
 .gradle/
 .kotlin/
 local.properties
+# The Firebase project's settings (app/build.gradle.kts reads them when they are there).
+google-services.json
 *.apk
 *.aab
 *.hprof

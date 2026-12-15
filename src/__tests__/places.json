@@ -1,0 +1,25 @@
+{
+  "about": "What the phone may be pointed at, and the base it makes of it. Read by src/__tests__/door.test.ts and by the Android host's PlaceTest.kt: the two must agree. The hosts are made up.",
+  "cases": [
+    [" My-PC.example.ts.net ", "https://my-pc.example.ts.net"],
+    ["https://my-pc.example.ts.net/", "https://my-pc.example.ts.net"],
+    ["https://my-pc.example.ts.net///", "https://my-pc.example.ts.net"],
+    ["my-pc.example.ts.net:8443", "https://my-pc.example.ts.net:8443"],
+    ["my-pc.example.ts.net:08443", "https://my-pc.example.ts.net:8443"],
+    ["HTTPS://my-pc.example.ts.net", "https://my-pc.example.ts.net"],
+    ["http://127.0.0.1:47100", "http://127.0.0.1:47100"],
+    ["127.0.0.1:47100", "https://127.0.0.1:47100"],
+    ["http://localhost:47100", "http://localhost:47100"],
+    ["http://my-pc.example.ts.net", null],
+    ["my-pc", null],
+    ["my-pc.example.ts.net/path", null],
+    ["user@my-pc.example.ts.net", null],
+    ["my-pc.example.ts.net:65536", null],
+    ["my-pc.example.ts.net:", null],
+    ["-my-pc.example.ts.net", null],
+    ["my-pc.example.ts.net-", null],
+    ["ftp://my-pc.example.ts.net", null],
+    ["my pc.example.ts.net", null],
+    ["", null]
+  ]
+}

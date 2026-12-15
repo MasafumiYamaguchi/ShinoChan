@@ -286,6 +286,8 @@ function bookPc() {
             credit: { used: 1.5, limit: 95 },
           },
         ];
+      // A PC without notifications.
+      if (path.startsWith('/v1/notices')) return [404, { error: 'no_route' }];
       if (forget) return forget;
       lines = [];
       return [200, { done: true, lines: ['a', 'b'], memories: 1 }];

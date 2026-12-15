@@ -14,7 +14,11 @@ import styles from './AskSheet.module.css';
 import { FIT, useFloatingSurface } from './floating.js';
 
 // What was pressed: a line of the history, or one of the things she keeps.
-export type Pressed = { kind: 'line' | 'memory'; id: string; text: string };
+export type Pressed = {
+  kind: 'line' | 'memory' | 'notice';
+  id: string;
+  text: string;
+};
 
 const WHY: Record<Exclude<ForgetAnswer, 'done'>, string> = {
   busy: '返事の途中です。終わってから、もう一度押してください。',
@@ -31,6 +35,10 @@ const WHAT = {
   line: {
     title: 'これを忘れさせますか？',
     sub: 'この言葉と、その相手の言葉が、しのの記憶から消えます。元には戻せません。同じ回の会話から覚えたことも一度全部消え、次の夜に、残りの会話から作り直します。',
+  },
+  notice: {
+    title: 'このお知らせを消しますか？',
+    sub: 'PC に置いてあるお知らせから、この 1 件が消えます。元には戻せません。',
   },
   memory: {
     title: 'この 1 件を忘れさせますか？',
@@ -59,7 +67,12 @@ export function ForgetSheet({
   now.current = open ? asked : null;
   const mine = went && went.id === asked?.id ? went : null;
   const busy = mine?.answer === null;
-  const why = mine?.answer && mine.answer !== 'done' ? WHY[mine.answer] : null;
+  const why =
+    mine?.answer === 'none' && asked?.kind === 'notice'
+      ? 'いまの PC では、お知らせを消せません。'
+      : mine?.answer && mine.answer !== 'done'
+        ? WHY[mine.answer]
+        : null;
   // Pressing again would change nothing.
   const over = mine?.answer === 'unsure' || mine?.answer === 'unknown';
   const what = WHAT[asked?.kind ?? 'line'];
@@ -73,7 +86,11 @@ export function ForgetSheet({
     const { id, kind } = asked;
     setWent({ id, answer: null });
     const answer = await forget(
-      kind === 'line' ? { line: id } : { memory: id },
+      kind === 'line'
+        ? { line: id }
+        : kind === 'notice'
+          ? { notice: id }
+          : { memory: id },
     );
     if (now.current?.id !== id) return;
     if (answer === 'done') close();

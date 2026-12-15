@@ -1,7 +1,7 @@
 // A stand-in for the backend the app talks to: the same HTTP contract, canned replies.
 // For building the client and for trying the network path from a phone (spikes/door).
 //
-//   node scripts/fake-door.mjs [--port 47100] [--trial]
+//   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -15,6 +15,11 @@
 //   GET  /v1/history?limit&before&day, GET /v1/days, POST /v1/search {text},
 //   GET  /v1/memories, POST /v1/forget {line} or {memory}, GET /v1/usage: what was said here, after
 //   a small made-up past
+//   PUT/DELETE /v1/push, POST /v1/push/test, GET /v1/notices, POST /v1/notices/:id/take,
+//   POST /v1/notices/seen, POST /v1/forget {notice}: notifications (docs/connection.md). There
+//   is no FCM here: what would be sent is printed (`would send {"v":"1",...}`), for the debug
+//   build's stand-in (docs/connection.md, 「通知を試す」). With --no-notify the routes are not
+//   there, as on an older PC.
 //
 // Words that make something else happen than the usual reply (start the text with one):
 //   wait N    she thinks for N seconds
@@ -25,6 +30,10 @@
 //             app is starting, or a turn runs on the PC: texts are refused
 //   unpair    this phone is removed after the reply
 //   ui        a short reply and a 'ui' event: an A2UI surface with a small form
+//   remind N, talk N   after N seconds (10 if none) a reminder, or a word from her, is kept
+//             for the phone as a notice
+// A reply whose end the phone did not read on screen (events read with shown=0, or none
+// read within 10 s) is kept as a notice too.
 // A turn with an action (a surface's button) is answered with its name, and the surface
 // is marked 「送りました」.
 //
@@ -55,6 +64,11 @@ const MAX_CODE_TRIES = 5;
 const CODE_MS = 5 * 60_000;
 const CLIENT_TURN_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const ROOT = join(import.meta.dirname, '..');
+
+const NOTICE_ID = /^[0-9a-f-]{36}$/;
+const CURSOR = /^\d{1,15}\.\d{1,6}$/;
+const FCM_TOKEN = /^[A-Za-z0-9_:.-]{20,4096}$/;
+const UNSEEN_REPLY_MS = 10_000;
 
 const digest = (s) => createHash('sha256').update(s).digest();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -430,6 +444,10 @@ export function createDoor({
   // Below 10 s: Lynx on Android gives up on a silent request then (docs/connection.md).
   holdMs = 8_000,
   trial = false,
+  // false: an older PC, with no notifications.
+  notify = true,
+  // How long a reply waits to be read on screen before it is kept as a notice.
+  unseenReplyMs = UNSEEN_REPLY_MS,
   log = console.log,
 } = {}) {
   const code = String(randomInt(0, 100_000_000)).padStart(8, '0');
@@ -444,6 +462,33 @@ export function createDoor({
   let last = null;
   // Why she takes no text right now, other than a turn of the phone's.
   let mood = null; // {state, until: ms}
+  // Notifications: where each phone wants its signals, and what is kept for them.
+  const pushTokens = new Map(); // deviceId -> FCM token
+  const notices = []; // oldest first: {id, kind, at, text, turnId?, reason?, sub?, seen, n}
+  let noticeN = 0;
+  const unseen = () => notices.filter((x) => !x.seen).length;
+  const shape = ({ n, ...notice }) => ({
+    ...notice,
+    at: new Date(notice.at).toISOString(),
+  });
+  function addNotice(kind, text, more = {}) {
+    const notice = {
+      id: randomUUID(),
+      kind,
+      at: Date.now(),
+      text,
+      ...more,
+      seen: false,
+      n: ++noticeN,
+    };
+    notices.push(notice);
+    // The data of the FCM message; the words are taken from here, never sent.
+    const data = { v: '1', k: kind, id: notice.id };
+    if (pushTokens.size)
+      log(`would send ${JSON.stringify(data)} to ${pushTokens.size} phone(s)`);
+    else log(`notice ${notice.id} (${kind}): no phone to send it to`);
+    return notice;
+  }
 
   const moodNow = () => {
     if (mood && Date.now() > mood.until) mood = null;
@@ -458,13 +503,41 @@ export function createDoor({
         until: Date.now() + (n ? Number(n) : 20) * 1000,
       };
     if (word === 'unpair') devices.clear();
+    if (notify && (word === 'remind' || word === 'talk'))
+      setTimeout(
+        () =>
+          word === 'remind'
+            ? addNotice('reminder', '15時から歯医者です。', { sub: 'late' })
+            : addNotice('talk', 'お昼、ちゃんと食べましたか？', {
+                sub: 'meal',
+              }),
+        (n ? Number(n) : 10) * 1000,
+      );
+  };
+  // A reply the phone did not read on screen is kept for it.
+  const keepIfUnseen = (turn) => {
+    if (!notify || turn.shownDone || turn.noticed) return;
+    turn.noticed = true;
+    const hers = turn
+      .after(0)
+      .map((e) => e.text ?? '')
+      .join('');
+    const end = turn.events.at(-1);
+    if (end?.reason === 'cancelled') return;
+    const failed = end?.reason === 'failed';
+    addNotice('reply', failed || !hers ? null : hers, {
+      turnId: turn.id,
+      ...(failed ? { reason: 'failed' } : {}),
+    });
   };
 
-  const authorized = (header) => {
+  // The phone the request is from, or null.
+  const deviceOf = (header) => {
     if (typeof header !== 'string' || !header.startsWith('Bearer '))
-      return false;
+      return null;
     const got = digest(header.slice(7));
-    return [...devices.values()].some((want) => timingSafeEqual(want, got));
+    for (const [id, want] of devices) if (timingSafeEqual(want, got)) return id;
+    return null;
   };
   const turnOf = (id) => {
     const turn = turns.get(id);
@@ -497,8 +570,8 @@ export function createDoor({
       devices.set(deviceId, digest(token));
       return [200, { token, deviceId }];
     }
-    if (!authorized(req.headers.authorization))
-      throw new HttpError(401, 'unauthorized');
+    const device = deviceOf(req.headers.authorization);
+    if (!device) throw new HttpError(401, 'unauthorized');
 
     if (key === 'GET /v1/state')
       return [
@@ -510,6 +583,7 @@ export function createDoor({
               ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
               : { state: mood?.state ?? 'ready' }),
           pictures: true,
+          ...(notify ? { notices: unseen(), push: 'on' } : {}),
         },
       ];
 
@@ -568,6 +642,7 @@ export function createDoor({
             hers,
           );
         afterwards(text);
+        setTimeout(() => keepIfUnseen(turn), unseenReplyMs).unref?.();
       });
       last = turn;
       return [202, { turnId: turn.id }];
@@ -619,9 +694,22 @@ export function createDoor({
         .lines.filter((l) => fold(l.text).includes(fold(text.trim())));
       return [200, { lines: lines.slice(0, 50) }];
     }
+    if (notify) {
+      const answer = await notices_(req, url, key, device);
+      if (answer) return answer;
+    }
     if (key === 'POST /v1/forget') {
-      const { line, memory } = (await readJson(req)) ?? {};
+      const { line, memory, notice } = (await readJson(req)) ?? {};
       const one = (v) => typeof v === 'string' && v !== '';
+      if (notice !== undefined) {
+        // Asleep or not, mid-turn or not.
+        if (!notify || one(line) || one(memory) || !NOTICE_ID.test(notice))
+          throw new HttpError(400, 'bad_request');
+        const at = notices.findIndex((x) => x.id === notice);
+        if (at < 0) throw new HttpError(404, 'unknown');
+        notices.splice(at, 1);
+        return [200, { done: true, lines: [], memories: 0 }];
+      }
       if (one(line) === one(memory)) throw new HttpError(400, 'bad_request');
       if (active) throw new HttpError(409, 'busy');
       if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
@@ -634,8 +722,16 @@ export function createDoor({
     if (events && req.method === 'GET') {
       const turn = turnOf(events[1]);
       const after = Number(url.searchParams.get('after') ?? 0) || 0;
+      const shown = url.searchParams.get('shown') ?? '1';
+      if (shown !== '0' && shown !== '1')
+        throw new HttpError(400, 'bad_request');
       if (!turn.after(after).length && !turn.done) await turn.wait(holdMs);
       const list = turn.after(after);
+      // Its end was read on screen: no notice for it. Read out of sight, there will be.
+      if (turn.done && list.some((e) => e.type === 'done')) {
+        if (shown === '1') turn.shownDone = true;
+        else keepIfUnseen(turn);
+      }
       return [
         200,
         { events: list, next: list.at(-1)?.n ?? after, done: turn.done },
@@ -671,6 +767,76 @@ export function createDoor({
       return [204, null];
     }
     throw new HttpError(404, 'no_route');
+  }
+
+  // The notifications' routes. They answer while she sleeps or talks.
+  async function notices_(req, url, key, device) {
+    const q = url.searchParams;
+    if (key === 'PUT /v1/push') {
+      const body = (await readJson(req)) ?? {};
+      if (
+        Object.keys(body).some((k) => k !== 'service' && k !== 'token') ||
+        body.service !== 'fcm' ||
+        typeof body.token !== 'string' ||
+        !FCM_TOKEN.test(body.token)
+      )
+        throw new HttpError(400, 'bad_request');
+      pushTokens.set(device, body.token);
+      return [200, { push: 'on' }];
+    }
+    if (key === 'DELETE /v1/push') {
+      pushTokens.delete(device);
+      return [200, {}];
+    }
+    if (key === 'POST /v1/push/test') {
+      if (!pushTokens.has(device)) throw new HttpError(409, 'no_token');
+      addNotice('test', '通知のテストです');
+      return [200, { sent: 1 }];
+    }
+    if (key === 'GET /v1/notices') {
+      const limit = Number(q.get('limit') ?? 50);
+      const before = q.get('before') ?? undefined;
+      if (
+        !(Number.isInteger(limit) && limit >= 1 && limit <= 100) ||
+        (before !== undefined && !CURSOR.test(before))
+      )
+        throw new HttpError(400, 'bad_request');
+      const n = before
+        ? Number(before.split('.')[1])
+        : Number.POSITIVE_INFINITY;
+      const older = notices.filter((x) => x.n < n).reverse();
+      const page = older.slice(0, limit);
+      const last = page.at(-1);
+      return [
+        200,
+        {
+          notices: page.map(shape),
+          before: older.length > limit && last ? `${last.at}.${last.n}` : null,
+          unseen: unseen(),
+        },
+      ];
+    }
+    if (key === 'POST /v1/notices/seen') {
+      const ids = (await readJson(req))?.ids;
+      if (
+        !Array.isArray(ids) ||
+        ids.length < 1 ||
+        ids.length > 100 ||
+        !ids.every((id) => typeof id === 'string' && NOTICE_ID.test(id))
+      )
+        throw new HttpError(400, 'bad_request');
+      for (const x of notices) if (ids.includes(x.id)) x.seen = true;
+      return [200, { unseen: unseen() }];
+    }
+    const take = /^\/v1\/notices\/([^/]+)\/take$/.exec(url.pathname);
+    if (take && req.method === 'POST') {
+      if (!NOTICE_ID.test(take[1])) throw new HttpError(400, 'bad_request');
+      req.resume();
+      const notice = notices.find((x) => x.id === take[1]);
+      if (!notice) throw new HttpError(404, 'unknown');
+      return [200, shape(notice)];
+    }
+    return null;
   }
 
   const server = createServer(async (req, res) => {
@@ -719,7 +885,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const at = process.argv.indexOf('--port');
   const port = at > 0 ? Number(process.argv[at + 1]) : 47_100;
   const trial = process.argv.includes('--trial');
-  const { server, code } = createDoor({ trial });
+  const notify = !process.argv.includes('--no-notify');
+  const { server, code } = createDoor({ trial, notify });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
     console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);

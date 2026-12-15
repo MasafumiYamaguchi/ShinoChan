@@ -12,6 +12,7 @@ import type {
 } from '../door/client.js';
 import { resume } from './chat.js';
 import { currentDoor, forgetLink, useLink } from './link.js';
+import { dropNotice } from './notices.js';
 import { dropSurfaces } from './surfaces.js';
 
 // What the PC keeps: the days there were conversations, one day's lines, what a search
@@ -157,6 +158,13 @@ export async function forget(what: ToForget): Promise<ForgetAnswer> {
   // Nothing was done.
   if (answer === 'busy' || answer === 'sleeping' || answer === 'starting')
     return answer;
+  // A notice is not in the book: only it goes.
+  if ('notice' in what) {
+    if (typeof answer !== 'string' || answer === 'unknown')
+      dropNotice(what.notice);
+    if (typeof answer === 'string') return answer;
+    return answer.done ? 'done' : 'unsure';
+  }
   if (typeof answer !== 'string') {
     const gone = new Set(answer.lines);
     const left = (l: Line) => !gone.has(l.id);

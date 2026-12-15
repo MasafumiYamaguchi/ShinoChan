@@ -97,6 +97,8 @@ export const ShinoMessage = memo(function ShinoMessage({
   stopped,
   probeName,
   acts = false,
+  tag,
+  muted = false,
   onTap,
 }: {
   text: string;
@@ -104,6 +106,10 @@ export const ShinoMessage = memo(function ShinoMessage({
   probeName?: string;
   // Copy, where the phone can.
   acts?: boolean;
+  // Over the bubble: what kind of notice it is (src/state/notices.ts).
+  tag?: string | null;
+  // Not her words: what became of them.
+  muted?: boolean;
   onTap?: () => void;
 }) {
   return (
@@ -111,13 +117,14 @@ export const ShinoMessage = memo(function ShinoMessage({
       <view {...probe(probeName)} className={styles.ai}>
         <Avatar size={28} />
         <view className={styles.aiBody}>
+          {tag ? <text className={styles.tag}>{tag}</text> : null}
           <view
             {...probe(probeName && `${probeName}.bubble`)}
             className={styles.aiBubble}
             bindtap={onTap}
           >
             <text
-              className={styles.aiText}
+              className={`${styles.aiText} ${muted ? styles.mutedText : ''}`}
               text-selection={true}
               flatten={false}
             >

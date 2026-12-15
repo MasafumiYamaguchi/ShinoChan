@@ -2,9 +2,11 @@ import { useEffect, useRef } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { onBack, onHostProps, onShown } from './native/host.js';
+import { notify } from './native/notify.js';
 import { follow, resume } from './state/chat.js';
 import { readInsets } from './state/insets.js';
 import { restoreLink, setShown, useLink } from './state/link.js';
+import { loadNotices, openNotice, seeIfLooking } from './state/notices.js';
 import { useUi } from './state/ui.js';
 import { followPhone, restoreTheme } from './theme/store.js';
 
@@ -20,11 +22,32 @@ export function Host() {
   const state = useLink((s) => s.presence.state);
   const stray = useLink((s) => s.strayTurn);
 
+  // The conversation, at that notice.
+  const goToNotice = (id: string) => {
+    openNotice(id);
+    const { nav, pathname } = here.current;
+    useUi.getState().setDrawer(false);
+    useUi.getState().setSheet(null);
+    if (pathname !== '/') nav('/', { replace: true });
+  };
+
   useEffect(() => {
     void restoreTheme();
     void restoreLink();
+    // The app was started by tapping a notification.
+    const pending = notify.pendingOpen();
+    if (pending) goToNotice(pending);
     const stops = [
-      onShown(setShown),
+      onShown((on) => {
+        setShown(on);
+        if (on) {
+          void loadNotices();
+          seeIfLooking();
+        }
+      }),
+      // Came while the app was in front: the phone showed nothing.
+      notify.onNotice(() => void loadNotices()),
+      notify.onOpen(goToNotice),
       onHostProps(() => {
         readInsets();
         followPhone();

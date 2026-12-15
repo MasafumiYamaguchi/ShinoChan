@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
@@ -12,6 +13,33 @@ plugins {
 
 val repo: Directory = rootProject.layout.projectDirectory.dir("..")
 
+// The Firebase project's settings for one app id, from google-services.json when it is there
+// (the Firebase console gives it; it is not in the repository). Read here rather than by the
+// google-services plugin, which would also bring analytics' settings: what the app needs
+// goes into BuildConfig, and App.kt starts Firebase with it. Without the file all four are
+// empty, and the app has no notifications.
+fun firebaseOf(appId: String): Map<String, String> {
+    val file = layout.projectDirectory.file("google-services.json").asFile
+    val none = mapOf("FCM_APP_ID" to "", "FCM_API_KEY" to "", "FCM_PROJECT_ID" to "", "FCM_SENDER_ID" to "")
+    if (!file.exists()) return none
+    val json = JsonSlurper().parse(file) as Map<*, *>
+    val project = json["project_info"] as? Map<*, *> ?: return none
+    val client = (json["client"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.firstOrNull {
+        val info = it["client_info"] as? Map<*, *>
+        (info?.get("android_client_info") as? Map<*, *>)?.get("package_name") == appId
+    } ?: return none.also { logger.warn("google-services.json has no app $appId: no notifications") }
+    val info = client["client_info"] as Map<*, *>
+    val key = (client["api_key"] as? List<*>)?.firstOrNull() as? Map<*, *>
+    val found = mapOf(
+        "FCM_APP_ID" to info["mobilesdk_app_id"],
+        "FCM_API_KEY" to key?.get("current_key"),
+        "FCM_PROJECT_ID" to project["project_id"],
+        "FCM_SENDER_ID" to project["project_number"],
+    ).mapValues { (_, v) -> v?.toString().orEmpty() }
+    found.forEach { (k, v) -> require(Regex("[A-Za-z0-9:._-]*").matches(v)) { "google-services.json: $k" } }
+    return found
+}
+
 android {
     namespace = "dev.shinochan.app"
     compileSdk = 35
@@ -20,8 +48,8 @@ android {
         applicationId = "dev.shinochan.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Phones. Lynx's svg and markdown renderers have no x86_64 build, so the emulator
         // takes this one too (its images from Android 11 on translate arm64).
         ndk { abiFilters += "arm64-v8a" }
@@ -40,8 +68,14 @@ android {
             val devUrl = providers.gradleProperty("shinochan.devUrl").getOrElse("")
             require(Regex("""(https?://[^\s"\\$]+)?""").matches(devUrl)) { "shinochan.devUrl: $devUrl" }
             buildConfigField("String", "DEV_URL", "\"$devUrl\"")
+            for ((name, value) in firebaseOf("dev.shinochan.app.debug")) {
+                buildConfigField("String", name, "\"$value\"")
+            }
         }
         release {
+            for ((name, value) in firebaseOf("dev.shinochan.app")) {
+                buildConfigField("String", name, "\"$value\"")
+            }
             // For installing by hand, not for a store: signed with this PC's debug key.
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
@@ -89,12 +123,16 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     debugImplementation(libs.lynx.devtool)
     debugImplementation(libs.lynx.service.devtool)
     debugImplementation(libs.lynx.service.log)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.org.json)
 }
 
 // Builds the page (`rsbuild build`) into the APK's assets: lynx/main.lynx.bundle, and its

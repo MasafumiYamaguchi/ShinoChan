@@ -12,7 +12,46 @@ export type StateAnswer = {
   pictures: boolean;
   // A phone's turn is going on: its events can be read.
   activeTurnId: string | null;
+  // Notices not seen yet (docs/connection.md, 「通知」). 0 from a PC without them.
+  notices: number;
+  // Whether the PC can wake this phone. null: a PC without notifications (or with them
+  // off): nothing about them is shown.
+  push: PushState | null;
 };
+
+export type PushReason = 'no_key' | 'unhealthy';
+export type PushState = { on: true } | { on: false; reason: PushReason | null };
+
+// Something the PC kept for the phone: the reply to a turn it did not see, a reminder, a
+// word from her, a test.
+export type NoticeKind = 'reply' | 'reminder' | 'talk' | 'test';
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  at: number;
+  // null: a reply that failed.
+  text: string | null;
+  turnId: string | null;
+  // A reply's: 'stop' cut short, 'failed' no reply (text null).
+  reason: 'stop' | 'failed' | null;
+  sub: string | null;
+  seen: boolean;
+};
+export type NoticePage = {
+  notices: Notice[];
+  before: string | null;
+  unseen: number;
+};
+// 'gone': withdrawn, or never known.
+export type TakeAnswer = Notice | 'gone' | Broken;
+// 'none': a PC without notifications (or with them off).
+export type PushAnswer = PushState | 'none' | Broken;
+export type PushTest =
+  | { sent: number }
+  | { off: PushReason | null }
+  | 'no-token'
+  | 'none'
+  | Broken;
 
 export type TurnEvent =
   | { n: number; type: 'thinking' | 'silent' }
@@ -68,13 +107,17 @@ export type Usage = { month: string; app: Cost | null; credit: Cost | null };
 // 'none': her memory is off, or the PC's app is older than these routes.
 export type NoBook = 'none' | 'starting' | Broken;
 // What to forget: a line (and the exchange it is in), or one of the things she keeps.
-export type ToForget = { line: string } | { memory: string };
+export type ToForget =
+  | { line: string }
+  | { memory: string }
+  | { notice: string };
 // done false: it is gone, but the PC has not finished checking that nothing of it is left.
 export type Forgotten = { done: boolean; lines: string[]; memories: number };
 export type NoForget = 'busy' | 'sleeping' | 'unknown' | NoBook;
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 type Init = {
-  method: 'GET' | 'POST';
+  method: Method;
   headers: Record<string, string>;
   body?: string;
 };
@@ -97,7 +140,7 @@ async function call(
   url: string,
   token: string | null,
   body?: unknown,
-  method: 'GET' | 'POST' = 'POST',
+  method: Method = 'POST',
   giveUpMs = GIVE_UP_MS,
 ): Promise<Raw> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -226,6 +269,41 @@ const readMemory = (o: Record<string, unknown>): Memory | null =>
   typeof o.id === 'string' && typeof o.text === 'string'
     ? { id: o.id, text: o.text, at: time(o.at) }
     : null;
+const KINDS = new Set(['reply', 'reminder', 'talk', 'test']);
+// A notice's id: a UUID (it goes into a URL).
+export const NOTICE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const readNotice = (o: Record<string, unknown>): Notice | null => {
+  const at = time(o.at);
+  if (
+    typeof o.id !== 'string' ||
+    !NOTICE_ID.test(o.id) ||
+    !KINDS.has(String(o.kind)) ||
+    at === null ||
+    (o.text !== null && typeof o.text !== 'string')
+  )
+    return null;
+  return {
+    id: o.id,
+    kind: o.kind as NoticeKind,
+    at,
+    text: o.text,
+    turnId: typeof o.turnId === 'string' ? o.turnId : null,
+    reason: o.reason === 'stop' || o.reason === 'failed' ? o.reason : null,
+    sub: typeof o.sub === 'string' ? o.sub : null,
+    seen: o.seen === true,
+  };
+};
+
+const readReason = (v: unknown): PushReason | null =>
+  v === 'no_key' || v === 'unhealthy' ? v : null;
+function readPush(push: unknown, reason: unknown): PushState | null {
+  if (push === 'on') return { on: true };
+  if (push === 'off') return { on: false, reason: readReason(reason) };
+  return null;
+}
+
 const readCost = (v: unknown): Cost | null => {
   const { used, limit } = record(v);
   return typeof used === 'number' && typeof limit === 'number'
@@ -235,6 +313,16 @@ const readCost = (v: unknown): Cost | null => {
 
 // The PC's own words that it does not know the token. A 401 of something in between is not.
 const removed = (r: Raw) => r.status === 401 && r.body.error === 'unauthorized';
+
+const hasError = (r: Raw) => typeof r.body.error === 'string';
+
+// Why a push route gave nothing.
+function noPush(r: Raw): 'none' | Broken {
+  if (removed(r)) return 'removed';
+  // The PC's own words: no such route (an older PC, or notifications off there).
+  if (r.status === 404 && hasError(r)) return 'none';
+  return 'lost';
+}
 
 // Why a book route gave nothing.
 function noBook(r: Raw): NoBook {
@@ -258,6 +346,11 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
         pictures: r.body.pictures === true,
         activeTurnId:
           typeof r.body.activeTurnId === 'string' ? r.body.activeTurnId : null,
+        notices:
+          typeof r.body.notices === 'number' && r.body.notices > 0
+            ? Math.floor(r.body.notices)
+            : 0,
+        push: readPush(r.body.push, r.body.pushReason),
       });
       if (removed(r)) return 'removed';
       if (r.status === 503 && r.body.error === 'starting')
@@ -308,10 +401,17 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
       return 'lost';
     },
 
-    async events(turnId: string, after: number): Promise<EventsAnswer> {
+    // shown: the app is on the screen. Read while it is not, the reply is not seen, and the
+    // PC may keep it as a notice. Said only when not (1 is the default, and older PCs know no
+    // other).
+    async events(
+      turnId: string,
+      after: number,
+      shown = true,
+    ): Promise<EventsAnswer> {
       const r = await call(
         fetch,
-        `${turn(turnId)}/events?after=${after}`,
+        `${turn(turnId)}/events?after=${after}${shown ? '' : '&shown=0'}`,
         token,
         undefined,
         'GET',
@@ -391,7 +491,91 @@ export function openDoor(fetch: Fetch, base: string, token: string) {
       if (r.status === 409) return 'busy';
       if (r.status === 423) return 'sleeping';
       if (r.status === 404 && r.body.error === 'unknown') return 'unknown';
+      // A PC that knows no notices does not know what is asked.
+      if ('notice' in what && r.status === 400 && hasError(r)) return 'none';
       return noBook(r);
+    },
+
+    // Newest first. before: what the page before this one gave.
+    async notices(
+      ask: { limit?: number; before?: string } = {},
+    ): Promise<NoticePage | NoBook> {
+      const query = Object.entries(ask)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+        .join('&');
+      const r = await get(`/v1/notices${query ? `?${query}` : ''}`);
+      if (r.status !== 200) return noBook(r);
+      return {
+        notices: listOf(r.body.notices, readNotice),
+        before: typeof r.body.before === 'string' ? r.body.before : null,
+        unseen: Number(r.body.unseen) || 0,
+      };
+    },
+
+    async take(id: string): Promise<TakeAnswer> {
+      const r = await call(
+        fetch,
+        `${base}/v1/notices/${encodeURIComponent(id)}/take`,
+        token,
+      );
+      if (removed(r)) return 'removed';
+      if (r.status === 200) return readNotice(r.body) ?? 'lost';
+      if (
+        (r.status === 404 || r.status === 410) &&
+        typeof r.body.error === 'string'
+      )
+        return 'gone';
+      return 'lost';
+    },
+
+    // Returns how many are left unseen, or null when the PC did not say.
+    async seen(ids: string[]): Promise<number | null> {
+      if (!ids.length) return null;
+      const r = await call(fetch, `${base}/v1/notices/seen`, token, {
+        ids: ids.slice(0, 100),
+      });
+      return r.status === 200 && typeof r.body.unseen === 'number'
+        ? r.body.unseen
+        : null;
+    },
+
+    // This phone's FCM token: where the PC sends its wake-up signals. Done by the Android
+    // host itself (Registrar.kt); here for the tests and other hosts.
+    async register(fcmToken: string): Promise<PushAnswer> {
+      const r = await call(
+        fetch,
+        `${base}/v1/push`,
+        token,
+        { service: 'fcm', token: fcmToken },
+        'PUT',
+      );
+      if (r.status === 200)
+        return readPush(r.body.push, r.body.reason) ?? 'lost';
+      return noPush(r);
+    },
+
+    // No more signals to this phone. Done, too, when the PC never had any.
+    async unregister(): Promise<boolean> {
+      const r = await call(
+        fetch,
+        `${base}/v1/push`,
+        token,
+        undefined,
+        'DELETE',
+      );
+      return r.status === 200 || (r.status === 404 && hasError(r));
+    },
+
+    // The PC sends this phone a test notice.
+    async testPush(): Promise<PushTest> {
+      const r = await call(fetch, `${base}/v1/push/test`, token);
+      if (r.status === 200 && typeof r.body.sent === 'number')
+        return { sent: r.body.sent };
+      if (r.status === 409 && r.body.error === 'push_off')
+        return { off: readReason(r.body.reason) };
+      if (r.status === 409 && r.body.error === 'no_token') return 'no-token';
+      return noPush(r);
     },
 
     async usage(): Promise<Usage | NoBook> {

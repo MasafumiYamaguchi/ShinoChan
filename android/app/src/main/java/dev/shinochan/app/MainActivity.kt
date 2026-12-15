@@ -1,5 +1,6 @@
 package dev.shinochan.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ViewGroup
@@ -36,6 +37,10 @@ class MainActivity : ComponentActivity() {
             if (value == null) send("shinoEar", type, round) else send("shinoEar", type, round, value)
         }
         val pickers = PickModule.Pickers(TextPicker(this), ImagePicker(this))
+        val notify = App.notify(this)
+        val ask = NotifyAsk(this)
+        // Started by tapping a notification: the page takes the notice once it is there.
+        if (savedInstanceState == null) noticeOf(intent)?.let { Front.pendingOpen = it }
 
         val devUrl = Dev.url(intent)
         view = LynxViewBuilder().apply {
@@ -43,10 +48,11 @@ class MainActivity : ComponentActivity() {
             addBehaviors(XElementBehaviors().create().filter { x -> own.none { it.name == x.name } } + own)
             setFontLoader(Page.Fonts())
             registerModule("ShinoHost", HostModule::class.java, HostModule.Calls(back, ::setBars))
-            registerModule("ShinoKeep", KeepModule::class.java, Keep(applicationContext))
+            registerModule("ShinoKeep", KeepModule::class.java, notify.keep)
             registerModule("ShinoClip", ClipModule::class.java)
             registerModule("ShinoEar", EarModule::class.java, ear)
             registerModule("ShinoPick", PickModule::class.java, pickers)
+            registerModule("ShinoNotify", NotifyModule::class.java, NotifyModule.Calls(notify.registrar, ask))
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".
@@ -92,6 +98,22 @@ class MainActivity : ComponentActivity() {
     private fun send(event: String, vararg args: Any) =
         view.sendGlobalEvent(event, JavaOnlyArray.of(*args))
 
+    // A notification was tapped while the app was running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val id = noticeOf(intent) ?: return
+        if (props != null) send("shinoOpenNotice", id) else Front.pendingOpen = id
+    }
+
+    // A notice came while the app was in front (PhoneOutput): the page shows it.
+    fun noticeCame(id: String) {
+        if (props != null) send("shinoNotice", id)
+    }
+
+    private fun noticeOf(intent: Intent?): String? =
+        intent?.getStringExtra(NOTICE)?.takeIf(Signal::isId)
+
     // For the page to stop asking the PC while nobody looks. Before there is a page nobody
     // needs to know.
     private fun shown(on: Boolean) {
@@ -133,12 +155,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         view.onEnterForeground()
+        Front.activity = this
         shown(true)
     }
 
     override fun onStop() {
         // The microphone is never on while the app is out of sight.
         ear.cancel()
+        if (Front.activity === this) Front.activity = null
         shown(false)
         view.onEnterBackground()
         super.onStop()
@@ -147,5 +171,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         view.destroy()
         super.onDestroy()
+    }
+
+    companion object {
+        // The extra of a notification's intent: its notice's id.
+        const val NOTICE = "notice"
     }
 }

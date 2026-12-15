@@ -7,9 +7,11 @@ import {
   openDoor,
   type PairFailure,
   type Presence,
+  type PushState,
   pair,
 } from '../door/client.js';
 import { keep } from '../native/keep.js';
+import { notify } from '../native/notify.js';
 
 // The link to the PC she lives on: whether there is one, and how she is right now.
 // In our own host app the token is kept in the phone's key store (src/native/keep); in
@@ -31,6 +33,10 @@ type LinkState = {
   pictures: boolean;
   // A turn of a phone's that this app is not following.
   strayTurn: string | null;
+  // Notices the PC has that this phone has not seen.
+  notices: number;
+  // Whether the PC can wake the phone; null: it has no notifications.
+  push: PushState | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -92,6 +98,8 @@ export const useLink = create<LinkState>((set) => ({
   unkept: false,
   pictures: false,
   strayTurn: null,
+  notices: 0,
+  push: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -101,9 +109,10 @@ export const useLink = create<LinkState>((set) => ({
     const answer = await pair(fetchLynx, base, code, deviceName);
     if (typeof answer === 'string') return answer;
     const kept: Kept = { place: place.trim(), token: answer.token };
-    open(base, kept, true);
+    // Kept first: the host reads it from there to tell the PC where to send notifications.
     // Without our own host app nothing is ever kept, and nobody expects it.
     const ok = !keep.available || (await keep.set(KEPT, JSON.stringify(kept)));
+    open(base, kept, true);
     set({ unkept: !ok });
     return null;
   },
@@ -125,10 +134,14 @@ function open(base: string, { place, token }: Kept, welcome: boolean) {
     unkept: false,
     pictures: false,
     strayTurn: null,
+    notices: 0,
+    push: null,
     welcome,
     presence: { state: 'ready' },
   }));
   void keepWatch(++watch);
+  // Kept before this, so the host reads the new link (when notifications are on).
+  notify.register();
 }
 
 // At the start of the app: the link of the last time, if the phone kept one.
@@ -196,6 +209,7 @@ export function setShown(on: boolean) {
   shown = on;
   if (on) checkNow();
 }
+export const isShown = () => shown;
 
 async function keepWatch(mine: number) {
   while (mine === watch) {
@@ -212,11 +226,22 @@ async function keepWatch(mine: number) {
         if (answer === 'removed') return forgetLink(door);
         if (answer === 'lost') wait = missed();
         else {
-          const { presence, pictures, activeTurnId } = answer;
+          const { presence, pictures, activeTurnId, notices, push } = answer;
           reached(presence);
+          if (push) notify.retry();
           const now = useLink.getState();
-          if (now.pictures !== pictures || now.strayTurn !== activeTurnId)
-            useLink.setState({ pictures, strayTurn: activeTurnId });
+          if (
+            now.pictures !== pictures ||
+            now.strayTurn !== activeTurnId ||
+            now.notices !== notices ||
+            JSON.stringify(now.push) !== JSON.stringify(push)
+          )
+            useLink.setState({
+              pictures,
+              strayTurn: activeTurnId,
+              notices,
+              push,
+            });
           wait =
             presence.state === 'ready'
               ? READY_MS

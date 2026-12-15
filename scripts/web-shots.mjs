@@ -24,8 +24,8 @@ import { createRsbuild } from '@rsbuild/core';
 import { chromium } from 'playwright-core';
 
 import { artDefine } from './art.mjs';
-import { versionDefine } from './version.mjs';
 import { createDoor } from './fake-door.mjs';
+import { versionDefine } from './version.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, '.maestro-out', 'web');

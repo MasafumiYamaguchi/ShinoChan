@@ -4,7 +4,15 @@ import assert from 'node:assert/strict';
 
 import { createDoor } from './fake-door.mjs';
 
-const { server, code } = createDoor({ holdMs: 300, log: () => {} });
+const sends = [];
+const { server, code } = createDoor({
+  holdMs: 300,
+  unseenReplyMs: 300,
+  log: (line) => {
+    if (line.startsWith('would send '))
+      sends.push(JSON.parse(line.slice(11).split(' to ')[0]));
+  },
+});
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 let token = '';
@@ -55,6 +63,8 @@ try {
   assert.deepEqual((await call('GET', '/v1/state')).body, {
     state: 'ready',
     pictures: true,
+    notices: 0,
+    push: 'on',
   });
 
   const sent = { clientTurnId: 'check-0001', text: 'ただいま' };
@@ -238,6 +248,135 @@ try {
   });
   assert.equal(page.status, 403);
   await assert.rejects(call('GET', '/__spike/drop'));
+
+  // Notifications (docs/connection.md, 「通知」).
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  assert.deepEqual((await call('POST', '/v1/push/test')).body, {
+    error: 'no_token',
+  });
+  const fcm = { service: 'fcm', token: 'fAkEtOkEn0000000000:APA91bFake_-.0' };
+  assert.equal((await call('PUT', '/v1/push', { ...fcm, x: 1 })).status, 400);
+  assert.equal(
+    (await call('PUT', '/v1/push', { ...fcm, token: 'short' })).status,
+    400,
+  );
+  assert.deepEqual((await call('PUT', '/v1/push', fcm)).body, { push: 'on' });
+  const before = (await call('GET', '/v1/notices')).body.unseen;
+  assert.deepEqual((await call('POST', '/v1/push/test')).body, { sent: 1 });
+  const test = sends.at(-1);
+  assert.equal(test.v, '1');
+  assert.equal(test.k, 'test');
+  assert.match(test.id, UUID);
+  assert.equal((await call('GET', '/v1/state')).body.notices, before + 1);
+  const taken = await call('POST', `/v1/notices/${test.id}/take`);
+  assert.equal(taken.status, 200);
+  assert.equal(taken.body.text, '通知のテストです');
+  assert.equal(taken.body.seen, false);
+  assert.ok(!Number.isNaN(Date.parse(taken.body.at)));
+  assert.equal((await call('POST', '/v1/notices/../take')).status, 404);
+  assert.equal(
+    (await call('POST', `/v1/notices/${'0'.repeat(36)}/take`)).status,
+    404,
+  );
+  // A reply read out of sight is kept for the phone, and says so.
+  const hidden = await call('POST', '/v1/turns', {
+    clientTurnId: 'check-hidden',
+    text: 'ただいま',
+  });
+  let next = 0;
+  for (;;) {
+    const r = await call(
+      'GET',
+      `/v1/turns/${hidden.body.turnId}/events?after=${next}&shown=0`,
+    );
+    assert.equal(r.status, 200);
+    next = r.body.next;
+    if (r.body.done) break;
+  }
+  assert.equal(
+    (
+      await call(
+        'GET',
+        `/v1/turns/${hidden.body.turnId}/events?after=0&shown=2`,
+      )
+    ).status,
+    400,
+  );
+  const list = (await call('GET', '/v1/notices?limit=1')).body;
+  assert.equal(list.notices.length, 1);
+  assert.equal(list.notices[0].kind, 'reply');
+  assert.equal(list.notices[0].turnId, hidden.body.turnId);
+  assert.equal(
+    list.notices[0].text,
+    'おかえりなさい。今日もお疲れさまでした。',
+  );
+  assert.match(list.before, /^\d{1,15}\.\d{1,6}$/);
+  const rest = (await call('GET', `/v1/notices?before=${list.before}`)).body;
+  assert.ok(rest.notices.some((n) => n.id === test.id));
+  assert.equal(rest.before, null);
+  assert.equal((await call('GET', '/v1/notices?limit=101')).status, 400);
+  const ids = [list.notices[0].id, test.id];
+  assert.deepEqual((await call('POST', '/v1/notices/seen', { ids })).body, {
+    unseen: 0,
+  });
+  assert.equal(
+    (await call('POST', '/v1/notices/seen', { ids: [] })).status,
+    400,
+  );
+  // Forgotten while she sleeps; the second time it is unknown.
+  await say(6, 'sleep 1');
+  assert.deepEqual(
+    (await call('POST', '/v1/forget', { notice: test.id })).body,
+    { done: true, lines: [], memories: 0 },
+  );
+  assert.equal(
+    (await call('POST', '/v1/forget', { notice: test.id })).status,
+    404,
+  );
+  assert.equal((await call('POST', `/v1/notices/${test.id}/take`)).status, 404);
+  assert.deepEqual((await call('DELETE', '/v1/push')).body, {});
+  assert.equal((await call('POST', '/v1/push/test')).status, 409);
+
+  // An older PC: none of it.
+  const olderPc = createDoor({ notify: false, log: () => {} });
+  await new Promise((r) => olderPc.server.listen(0, '127.0.0.1', r));
+  const oldBase = `http://127.0.0.1:${olderPc.server.address().port}`;
+  try {
+    const paired = await (
+      await fetch(`${oldBase}/v1/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: olderPc.code, deviceName: 'old' }),
+      })
+    ).json();
+    const ask = (method, path, body) =>
+      fetch(oldBase + path, {
+        method,
+        headers: {
+          authorization: `Bearer ${paired.token}`,
+          ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    const state = await (await ask('GET', '/v1/state')).json();
+    assert.equal(state.push, undefined);
+    assert.equal(state.notices, undefined);
+    for (const [method, path, body] of [
+      ['PUT', '/v1/push', fcm],
+      ['DELETE', '/v1/push'],
+      ['POST', '/v1/push/test'],
+      ['GET', '/v1/notices'],
+    ]) {
+      const r = await ask(method, path, body);
+      assert.equal(r.status, 404);
+      assert.deepEqual(await r.json(), { error: 'no_route' });
+    }
+    const forget = await ask('POST', '/v1/forget', { notice: test.id });
+    assert.equal(forget.status, 400);
+  } finally {
+    olderPc.server.closeAllConnections();
+    olderPc.server.close();
+  }
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

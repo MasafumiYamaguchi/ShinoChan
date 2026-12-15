@@ -16,6 +16,7 @@ import { Screen } from '../ui/Screen.js';
 import { TopBar } from '../ui/TopBar.js';
 import { useBack } from '../ui/useBack.js';
 import styles from './Settings.module.css';
+import { NotifyGroup } from './settings/Notify.js';
 
 export function Settings() {
   const back = useBack('/');
@@ -93,6 +94,8 @@ export function Settings() {
               </Group>
             </>
           ) : null}
+
+          {status === 'linked' ? <NotifyGroup /> : null}
 
           <GroupLabel label="表示" probeName="glabel1" />
           <Group probeName="group1">

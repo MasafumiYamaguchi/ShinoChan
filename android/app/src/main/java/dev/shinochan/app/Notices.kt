@@ -1,0 +1,119 @@
+package dev.shinochan.app
+
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+
+// What a notification says, apart from Android: tested on its own (NoticesTest.kt).
+data class Look(
+    val channel: String,
+    val title: String,
+    val text: String,
+)
+
+object Looks {
+    // The phone's channels, one per kind (a test goes with the replies).
+    data class Channel(val id: String, val name: String, val importance: Int)
+
+    val CHANNELS = listOf(
+        Channel("reply", "しのの返事", NotificationManager.IMPORTANCE_DEFAULT),
+        Channel("reminder", "リマインド", NotificationManager.IMPORTANCE_HIGH),
+        Channel("talk", "しのから", NotificationManager.IMPORTANCE_LOW),
+    )
+
+    private val TITLE = mapOf(
+        "reply" to "しのの返事",
+        "reminder" to "リマインド",
+        "talk" to "しのから",
+        "test" to "通知のテスト",
+    )
+
+    const val FAILED = "返事を届けられませんでした"
+    const val STOPPED = "（返事は途中で止まりました）"
+    const val CONTENTLESS = "しのからお知らせがあります（開くと読めます）"
+
+    // On the lock screen: that there is one, not what it says.
+    const val PUBLIC = "しのからお知らせ"
+
+    fun channelOf(kind: String) = if (kind == "test") "reply" else kind
+
+    fun of(notice: Notice): Look {
+        val text = when {
+            notice.text == null -> FAILED
+            notice.reason == "stop" -> "${notice.text}\n$STOPPED"
+            else -> notice.text
+        }
+        return Look(channelOf(notice.kind), TITLE[notice.kind] ?: PUBLIC, text)
+    }
+
+    fun contentless(signal: Signal) = Look(channelOf(signal.kind), TITLE[signal.kind] ?: PUBLIC, CONTENTLESS)
+}
+
+// The phone's notifications of her notices. Each is tagged with its notice's id, so that it
+// can be replaced (the words came after all) and taken away (seen in the app).
+object Notices {
+    private const val ID = 1
+
+    fun channels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannels(
+            Looks.CHANNELS.map { NotificationChannel(it.id, it.name, it.importance) },
+        )
+    }
+
+    // Before Android 13 there is nothing to ask: only whether they were turned off.
+    fun allowed(context: Context): Boolean =
+        NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, POST_NOTIFICATIONS) == PERMISSION_GRANTED)
+
+    fun show(context: Context, id: String, look: Look) {
+        if (!allowed(context)) return
+        channels(context)
+        val open = PendingIntent.getActivity(
+            context,
+            id.hashCode(),
+            Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.NOTICE, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val hidden = NotificationCompat.Builder(context, look.channel)
+            .setSmallIcon(R.drawable.ic_notice)
+            .setContentTitle(Looks.PUBLIC)
+            .build()
+        val shown = NotificationCompat.Builder(context, look.channel)
+            .setSmallIcon(R.drawable.ic_notice)
+            .setContentTitle(look.title)
+            .setContentText(look.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(look.text))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(hidden)
+            .setCategory(if (look.channel == "reminder") Notification.CATEGORY_REMINDER else Notification.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(id, ID, shown)
+        } catch (e: SecurityException) {
+            // Taken away between the check and now.
+        }
+    }
+
+    // Takes away the app's notifications, all but these.
+    fun clearExcept(context: Context, keep: Set<String>) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        for (one in manager.activeNotifications) {
+            val tag = one.tag ?: continue
+            if (one.id == ID && tag !in keep) manager.cancel(tag, ID)
+        }
+    }
+}

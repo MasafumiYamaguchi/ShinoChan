@@ -1,7 +1,17 @@
 import { List, type ListRef } from '@lynx-js/lynx-ui';
 import { useEffect, useRef } from '@lynx-js/react';
 
+import type { Notice } from '../../door/client.js';
+import type { Pressed } from '../../overlays/ForgetSheet.js';
 import { type Message, useChat } from '../../state/chat.js';
+import {
+  NOTICE_TAG,
+  noticesAmong,
+  noticeText,
+  openDone,
+  useNotices,
+  withNotices,
+} from '../../state/notices.js';
 import { surfaceTyping, useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
 import {
@@ -18,7 +28,8 @@ type Item =
   | Message
   | { id: string; role: 'streaming' }
   | { id: string; role: 'date'; at: number }
-  | { id: string; role: 'surface'; surfaceId: string };
+  | { id: string; role: 'surface'; surfaceId: string }
+  | { id: string; role: 'notice'; at: number; notice: Notice };
 
 // Where a surface is shown: its id, her reply's id, and its turn's.
 type Placed = { id: string; anchor: string; turnId: string };
@@ -28,6 +39,7 @@ const NEW_TIME_MS = 60 * 60_000;
 
 function itemsOf(
   messages: Message[],
+  notices: Notice[],
   streamingId: string | null,
   surfaces: Placed[],
   answering: string | null,
@@ -46,7 +58,11 @@ function itemsOf(
   }
   const items: Item[] = [];
   let last = Number.NEGATIVE_INFINITY;
-  for (const m of messages) {
+  for (const one of withNotices(messages, noticesAmong(messages, notices))) {
+    const m: Message | Item =
+      'role' in one
+        ? one
+        : { id: noticeKey(one.id), role: 'notice', at: one.at, notice: one };
     if (m.at - last >= NEW_TIME_MS)
       items.push({ id: `at-${m.id}`, role: 'date', at: m.at });
     last = m.at;
@@ -58,6 +74,8 @@ function itemsOf(
   return items;
 }
 
+const noticeKey = (id: string) => `n-${id}`;
+
 const placed = (key: string): Placed[] =>
   key
     ? key.split('\n').map((line) => {
@@ -66,8 +84,15 @@ const placed = (key: string): Placed[] =>
       })
     : [];
 
-export function Thread() {
+// onNotice: a notice was pressed (to forget it).
+export function Thread({
+  onNotice,
+}: {
+  onNotice?: (pressed: Pressed) => void;
+} = {}) {
   const messages = useChat((s) => s.messages);
+  const notices = useNotices((s) => s.list);
+  const open = useNotices((s) => s.open);
   // Her cell appears with the dots or the first words, not when the turn is taken.
   const streamingId = useChat((s) =>
     s.streaming && (s.streaming.thinking || s.streaming.text)
@@ -80,7 +105,13 @@ export function Thread() {
     s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`).join('\n'),
   );
   const list = useRef<ListRef>(null);
-  const items = itemsOf(messages, streamingId, placed(surfaceKey), answering);
+  const items = itemsOf(
+    messages,
+    notices,
+    streamingId,
+    placed(surfaceKey),
+    answering,
+  );
   const count = items.length;
   // Probe names for the layout probe (dev builds): me0, ai0, me1, ai1… by kind.
   const seen = { me: 0, shino: 0 };
@@ -104,6 +135,17 @@ export function Thread() {
     }
     list.current?.scrollTo(true, 'bottom', count - 1, 0);
   }, [count, messages, surfaceKey]);
+
+  // A notification was tapped: its notice is shown, once it is here.
+  const at = open ? items.findIndex((m) => m.id === noticeKey(open)) : -1;
+  useEffect(() => {
+    if (at < 0) return;
+    const timer = setTimeout(() => {
+      list.current?.scrollTo(true, 'middle', at, 0);
+      openDone();
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [at]);
 
   // And when the keyboard, a notice or a longer draft takes room. A moment after the new
   // height is known: the native list does not have it yet when the event comes, and at its
@@ -151,6 +193,20 @@ export function Thread() {
               <StreamingMessage />
             ) : m.role === 'surface' ? (
               <SurfaceView id={m.surfaceId} />
+            ) : m.role === 'notice' ? (
+              <ShinoMessage
+                text={noticeText(m.notice)}
+                stopped={m.notice.reason === 'stop'}
+                tag={NOTICE_TAG[m.notice.kind]}
+                muted={m.notice.text === null}
+                onTap={() =>
+                  onNotice?.({
+                    kind: 'notice',
+                    id: m.notice.id,
+                    text: noticeText(m.notice),
+                  })
+                }
+              />
             ) : m.role === 'me' ? (
               <MyMessage message={m} probeName={probeNames[i]} />
             ) : (

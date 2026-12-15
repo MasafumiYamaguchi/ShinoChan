@@ -7,6 +7,7 @@ import {
   AWAY_MS,
   currentDoor,
   forgetLink,
+  isShown,
   missed,
   pause,
   reached,
@@ -528,7 +529,9 @@ async function listenTo(
   let after = 0;
   for (;;) {
     const asked = Date.now();
-    const answer = await door?.events(turnId, after);
+    // Read while the app is out of sight, the reply is not seen: the PC may keep it as a
+    // notice for the phone.
+    const answer = await door?.events(turnId, after, isShown());
     if (mine !== exchange) return;
     if (answer === undefined || answer === 'removed') {
       ending = { n: 0, type: 'done', reason: 'stop' };
