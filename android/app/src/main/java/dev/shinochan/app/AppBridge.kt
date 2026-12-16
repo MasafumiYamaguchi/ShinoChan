@@ -31,8 +31,9 @@ object AppRules {
     const val BATCH_MS = 500L
 
     // The shell's bucket passes at most 100 messages in any second (50 at once, 50 a second:
-    // app-shell.html); more than this from the shell is not the shell.
-    const val FLOOD_PER_S = 120
+    // app-shell.html), and 32 more for closing, once; more than this from the shell is not
+    // the shell.
+    const val FLOOD_PER_S = 150
 
     val KEY = Regex("^[A-Za-z0-9_.-]{1,64}$")
     val APP_ID = Regex("^a_[0-9a-z]{8}$")

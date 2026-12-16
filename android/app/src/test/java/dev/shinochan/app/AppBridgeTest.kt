@@ -206,8 +206,8 @@ class JsJsonTest {
 class FloodTest {
     @Test
     fun `more than so many a second is a flood`() {
-        // Above what the shell's bucket can let through in a second (50 at once, 50 a second).
-        assertTrue(AppRules.FLOOD_PER_S >= 50 + 50 + 10)
+        // Above what the shell can let through in a second (50 at once, 50 a second, 32 spare for closing).
+        assertTrue(AppRules.FLOOD_PER_S >= 50 + 50 + 32 + 10)
         val flood = Flood(60)
         for (i in 0 until 60) assertFalse(flood.hit(1_000L + i))
         assertTrue(flood.hit(1_500))

@@ -22,6 +22,7 @@ type Shell = {
   };
   BURST: number;
   PER_SECOND: number;
+  SPARE: number;
   bucket: (now: number) => (at: number) => boolean;
   COLORS: Record<'light' | 'dark', Record<string, string>>;
   prelude: (boot: unknown) => void;
@@ -491,16 +492,21 @@ test('closing sends the writes that wait first, from shino.close and when the ho
     one.posted.map((m) => [m.op, m.set && Object.keys(m.set as Msg)]),
   ).toEqual([
     ['set', [lsKeyOf('a')]],
-    ['set', [lsKeyOf('b'), 'c']],
+    // a has no answer yet: it goes again, in case it comes back refused too late.
+    ['set', [lsKeyOf('b'), 'c', lsKeyOf('a')]],
     ['close', undefined],
   ]);
+  expect(one.posted[1]?.last).toBe(true);
   const two = run({});
   void two.shino.kv.set('x', 1);
   void two.shino.kv.set('y', 2);
   two.send({ ch: 'shino', op: 'flush' });
   expect(two.posted.map((m) => m.op)).toEqual(['set', 'set', 'flushed']);
-  expect(two.posted[1]?.set).toEqual({ y: '2' });
-  // Nothing waiting: only the word.
+  expect(two.posted[1]?.set).toEqual({ y: '2', x: '1' });
+  // All answered, nothing waiting: only the word.
+  two.answer(1, true);
+  two.answer(2, true);
+  await flush();
   two.send({ ch: 'shino', op: 'flush' });
   expect(two.posted.map((m) => m.op)).toEqual([
     'set',
@@ -618,7 +624,7 @@ function floodHit(times: number[]) {
 
 test("what the shell's bucket lets through never makes the host close the app", () => {
   expect(FLOOD_PER_S).toBeGreaterThanOrEqual(
-    shell.BURST + shell.PER_SECOND + 10,
+    shell.BURST + shell.PER_SECOND + shell.SPARE + 10,
   );
   // As many as it takes, every millisecond, after quiet and again later.
   for (const start of [0, 37, 999]) {
@@ -627,6 +633,11 @@ test("what the shell's bucket lets through never makes the host close the app", 
     for (let t = start; t < start + 5000; t++) while (take(t)) out.push(t);
     expect(out.length).toBeGreaterThan(shell.BURST + 4 * shell.PER_SECOND);
     expect(floodHit(out)).toBe(false);
+    // And the spare ones for closing, all at the busiest moment.
+    const most = [...out, ...Array(shell.SPARE).fill(start + 500)].sort(
+      (a, b) => a - b,
+    );
+    expect(floodHit(most)).toBe(false);
   }
   // At random times.
   let seed = 7;
@@ -652,10 +663,12 @@ function joined(kv: Record<string, unknown> = {}) {
   const sh = shellWindow();
   load(sh.win);
   const written: Record<string, unknown> = {};
+  const heard: Msg[] = [];
   const port = {
     onmessage: null as Listener | null,
     postMessage: (s: string) => {
       const d = JSON.parse(s);
+      heard.push(d);
       if (d.t !== 'kv') return;
       Object.assign(written, d.set);
       queueMicrotask(() =>
@@ -670,7 +683,7 @@ function joined(kv: Record<string, unknown> = {}) {
   app.hook.to = (m) => sh.fire({ source: sh.frame.contentWindow, data: m });
   sh.deliver.to = (m) =>
     app.answer((m as Msg).re as number, (m as Msg).ok as boolean, (m as Msg).v);
-  return { ...app, written, toFrame: sh.toFrame };
+  return { ...app, written, heard, toFrame: sh.toFrame };
 }
 
 test('60 localStorage writes at once all reach the host, even with the bucket spent', async () => {
@@ -713,4 +726,30 @@ test('a large batch of writes goes in messages within the 64 KiB', async () => {
   expect(sets.length).toBeGreaterThan(1);
   for (const m of sets)
     expect(JSON.stringify(m).length).toBeLessThan(shell.MESSAGE_MAX);
+});
+
+test('with the bucket spent, closing still saves everything and closes at once', () => {
+  const { ls, shino, up, written, heard } = joined();
+  for (let i = 0; i < 120; i++)
+    up.postMessage({ ch: 'shino', id: 10_000 + i, op: 'nope' });
+  for (let i = 0; i < 20; i++) ls.setItem(`k${i}`, `v${i}`);
+  void shino.kv.set('total', 20);
+  // Nothing got through the bucket; on close all of it goes, and the close, now.
+  expect(Object.keys(written)).toHaveLength(0);
+  shino.close();
+  expect(Object.keys(written)).toHaveLength(21);
+  expect(written.total).toBe(20);
+  expect(heard[heard.length - 1]).toEqual({ t: 'close' });
+  // The host's flush too, and its word back.
+  const two = joined();
+  for (let i = 0; i < 120; i++)
+    two.up.postMessage({ ch: 'shino', id: 10_000 + i, op: 'nope' });
+  two.ls.setItem('a', '1');
+  two.send({ ch: 'shino', op: 'flush' });
+  expect(two.written).toEqual({ [lsKeyOf('a')]: '1' });
+  expect(two.heard[two.heard.length - 1]).toEqual({ t: 'flushed' });
+  // Spare ones are only for closing: other messages are still refused.
+  void two.shino.kv.set('b', 2).catch(() => {});
+  expect(two.toFrame[two.toFrame.length - 1]).toMatchObject({ v: 'limit' });
+  expect(two.written).not.toHaveProperty('b');
 });

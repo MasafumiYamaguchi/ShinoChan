@@ -50,7 +50,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 ### 道具の overlay
 
-`MainActivity` の `FrameLayout` に、`LynxView` の上へ `AppHost` が足す。1 度に 1 つ、閉じれば WebView を `destroy()`。上の帯（「しのの道具: <名前>」と ×）は WebView の外で、道具が何を描いても隠せない。戻る（`OnBackPressedCallback` を開いている間だけ有効にする。ページの戻るより先）で閉じる。activity は `adjustNothing` なので、overlay が IME とバーの insets を受けて下を空ける。道具からの送る頼みは JS の事象 `shinoAppSend`（番号・id・名前・版・文・data の JSON）でページへ行き、ページがターンを送って `answerSend` で答える（15 秒答えが無ければ `lost`）。閉じると `shinoAppClosed`（`closed`・`back`・`gone`・`other`・`page`・`flood`。`flood` は器からの電文が 1 秒に 120 を超えたとき（器の bucket はどの 1 秒にも 100 までしか通さない））。× と戻る（と別の道具を開くとき）は、帯ごとすぐ隠し、器に待っている保存を送らせてから（`flush`→`flushed`、150 ms まで）WebView を壊す。保存は PUT の本文ごとに答え、書けなかった本文の鍵はホストの写しで PC の値に戻す。答えを待つ送りは、閉じたときも 15 秒の `lost` のときも、送ったものとして数える。帯の名前の下に、送った文を「<名前>から: …」で 5 秒出す。開いている間は `LynxView` を読み上げから隠す。`cancelOpen()` は PC から取っている途中の開きをやめる（後から届いた答えは捨て、`open` は `cancelled` を返す）。
+`MainActivity` の `FrameLayout` に、`LynxView` の上へ `AppHost` が足す。1 度に 1 つ、閉じれば WebView を `destroy()`。上の帯（「しのの道具: <名前>」と ×）は WebView の外で、道具が何を描いても隠せない。戻る（`OnBackPressedCallback` を開いている間だけ有効にする。ページの戻るより先）で閉じる。activity は `adjustNothing` なので、overlay が IME とバーの insets を受けて下を空ける。道具からの送る頼みは JS の事象 `shinoAppSend`（番号・id・名前・版・文・data の JSON）でページへ行き、ページがターンを送って `answerSend` で答える（15 秒答えが無ければ `lost`）。閉じると `shinoAppClosed`（`closed`・`back`・`gone`・`other`・`page`・`flood`。`flood` は器からの電文が 1 秒に 150 を超えたとき（器はどの 1 秒にも 100 と、閉じるための 32 までしか通さない））。× と戻る（と別の道具を開くとき）は、帯ごとすぐ隠し、器に待っている保存を送らせてから（`flush`→`flushed`、150 ms まで）WebView を壊す。保存は PUT の本文ごとに答え、書けなかった本文の鍵はホストの写しで PC の値に戻す。答えを待つ送りは、閉じたときも 15 秒の `lost` のときも、送ったものとして数える。帯の名前の下に、送った文を「<名前>から: …」で 5 秒出す。開いている間は `LynxView` を読み上げから隠す。`cancelOpen()` は PC から取っている途中の開きをやめる（後から届いた答えは捨て、`open` は `cancelled` を返す）。
 
 ### 戻る
 

@@ -33,10 +33,14 @@ const ShinoShell = (() => {
   // Messages longer than this are dropped (but the first, the app itself).
   const MESSAGE_MAX = 65536;
   // What the app may say: so many messages at once, and so many more each second. In any
-  // one second at most BURST + PER_SECOND pass: the host closes the app above FLOOD_PER_S
-  // (AppBridge.kt), which is more.
+  // one second at most BURST + PER_SECOND (+ SPARE, once) pass: the host closes the app
+  // above FLOOD_PER_S (AppBridge.kt), which is more.
   const BURST = 50;
   const PER_SECOND = 50;
+  // Closing must not be refused for an empty bucket: the close, the word that the writes
+  // were sent, and the writes sent for closing (marked last) may use these as well, once
+  // each for the app's whole time (a flush is a few messages: 256 KiB in 60,000-character sets).
+  const SPARE = 32;
   const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
   const LIMITS = {
     value: 16384,
@@ -145,6 +149,8 @@ const ShinoShell = (() => {
     const savedAt = new Map();
     const version = new Map();
     let pending = new Map();
+    // Sent, not yet answered: key → [JSON text, its version].
+    const inflight = new Map();
     let waiters = [];
     let timer = null;
     const trail = () => {
@@ -162,10 +168,15 @@ const ShinoShell = (() => {
     const soon = () => {
       if (timer === null) timer = setTimeout(trail, TICK);
     };
+    // Closing: what waits, and what went but has no answer yet (it may come back refused
+    // for 'limit' when it is too late to send again), go now.
     const flushNow = () => {
       if (timer !== null) clearTimeout(timer);
       timer = null;
-      flushKv();
+      inflight.forEach((sent, k) => {
+        if (!pending.has(k) && sent[1] === version.get(k)) pending.set(k, sent[0]);
+      });
+      flushKv(true);
     };
     const queue = (key, s) =>
       new Promise((resolve, reject) => {
@@ -193,7 +204,7 @@ const ShinoShell = (() => {
       });
       return out;
     };
-    const flushKv = () => {
+    const flushKv = (last) => {
       if (pending.size === 0) return;
       const batch = pending;
       const mine = waiters;
@@ -203,8 +214,17 @@ const ShinoShell = (() => {
         const keysOf = Object.keys(set);
         const at = new Map(keysOf.map((k) => [k, version.get(k)]));
         const theirs = mine.filter((w) => Object.hasOwn(set, w[0]));
-        ask({ op: 'set', set: set }).then(
+        keysOf.forEach((k) => {
+          inflight.set(k, [set[k], at.get(k)]);
+        });
+        const answered = () => {
+          keysOf.forEach((k) => {
+            if (inflight.get(k)?.[1] === at.get(k)) inflight.delete(k);
+          });
+        };
+        ask(last ? { op: 'set', set: set, last: true } : { op: 'set', set: set }).then(
           () => {
+            answered();
             keysOf.forEach((k) => {
               if ((savedAt.get(k) || 0) > at.get(k)) return;
               savedAt.set(k, at.get(k));
@@ -216,9 +236,11 @@ const ShinoShell = (() => {
             });
           },
           (why) => {
+            answered();
             if (why === 'limit') {
+              // Again, unless a later write of the key came.
               keysOf.forEach((k) => {
-                if (!pending.has(k)) pending.set(k, set[k]);
+                if (!pending.has(k) && version.get(k) === at.get(k)) pending.set(k, set[k]);
               });
               waiters = waiters.concat(theirs);
               soon();
@@ -556,6 +578,9 @@ const ShinoShell = (() => {
   function start(win) {
     const doc = win.document;
     const take = bucket(Date.now());
+    let spare = SPARE;
+    const closing = (d) =>
+      !!d && d.ch === 'shino' && (d.op === 'close' || d.op === 'flushed' || (d.op === 'set' && d.last === true));
     let port = null;
     let frame = null;
     const toHost = (m) => {
@@ -597,8 +622,11 @@ const ShinoShell = (() => {
       if (!frame || !port || e.source !== frame.contentWindow) return;
       // Too many: refused here, and the host never hears of them.
       if (!take(Date.now())) {
-        if (e.data && isId(e.data.id)) toTool({ ch: 'shino', re: e.data.id, ok: false, v: 'limit' });
-        return;
+        if (closing(e.data) && spare > 0) spare--;
+        else {
+          if (e.data && isId(e.data.id)) toTool({ ch: 'shino', re: e.data.id, ok: false, v: 'limit' });
+          return;
+        }
       }
       const ua = win.navigator.userActivation;
       const out = fromTool(e.data, ua ? ua.isActive === true : true);
@@ -615,6 +643,7 @@ const ShinoShell = (() => {
     LIMITS: LIMITS,
     BURST: BURST,
     PER_SECOND: PER_SECOND,
+    SPARE: SPARE,
     bucket: bucket,
     COLORS: COLORS,
     prelude: prelude,
