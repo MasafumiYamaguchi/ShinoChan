@@ -334,7 +334,11 @@ function frameWindow() {
         stopImmediatePropagation: () => {},
       });
   };
-  return { w, doc, posted, style, answer, hook, up };
+  const send = (data: Msg) => {
+    for (const f of listeners)
+      f({ source: up, data, stopImmediatePropagation: () => {} });
+  };
+  return { w, doc, posted, style, answer, hook, up, send };
 }
 type Bridge = {
   ready: Promise<unknown>;
@@ -374,6 +378,12 @@ function run(kv: Record<string, unknown> = init.kv) {
   return { ...f, shino: f.w.shino as Bridge, ls: f.w.localStorage as Store };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
+// localStorage's key in shino.kv: 'ls.' and the name's UTF-8 in base64url.
+const lsKeyOf = (k: string) =>
+  `ls.${btoa(String.fromCharCode(...new TextEncoder().encode(k)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')}`;
 // The prelude's writes wait 100 ms to go together.
 const tick = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
@@ -407,21 +417,30 @@ test('shino.kv: read here at once, written through the host, within the limits',
   expect(shino.kv.get('none')).toBeNull();
   const saved = shino.kv.set('items', [{ what: 'パン', yen: 200 }]);
   const again = shino.kv.set('n', 1);
+  const more = shino.kv.set('m', 2);
   expect(shino.kv.get('items')).toEqual([{ what: 'パン', yen: 200 }]);
-  // Together, a moment later.
-  expect(posted).toEqual([]);
-  await tick();
+  // The first at once; the rest together, a moment later.
   expect(posted).toEqual([
     {
       ch: 'shino',
       id: 1,
       op: 'set',
-      set: { items: '[{"what":"パン","yen":200}]', n: '1' },
+      set: { items: '[{"what":"パン","yen":200}]' },
     },
   ]);
+  await tick();
+  expect(posted[1]).toEqual({
+    ch: 'shino',
+    id: 2,
+    op: 'set',
+    set: { n: '1', m: '2' },
+  });
   answer(1, true);
+  answer(2, true);
   expect(await saved).toBe(true);
   expect(await again).toBe(true);
+  expect(await more).toBe(true);
+  void shino.kv.set('m', null).catch(() => {});
   // null takes it away.
   void shino.kv.set('items', null).catch(() => {});
   expect(shino.kv.keys()).toEqual(['n']);
@@ -440,16 +459,65 @@ test('shino.kv: read here at once, written through the host, within the limits',
   await expect(heavy.shino.kv.set('h16', 'x'.repeat(16_000))).rejects.toBe(
     'too_large',
   );
-  // A refusal from the host comes back as its word, and the copy is as the host has it.
+  // A refusal from the host comes back as its word; too large: the copy is as the host has it.
+  await tick();
+  const before = posted.length;
   const late = shino.kv.set('n', 2);
   const gone = shino.kv.set('items', 5);
   await tick();
-  answer(posted[posted.length - 1]?.id as number, false, 'too_large');
+  for (const m of posted.slice(before))
+    answer(m.id as number, false, 'too_large');
   await expect(late).rejects.toBe('too_large');
   await expect(gone).rejects.toBe('too_large');
   expect(shino.kv.get('n')).toBe(1);
-  // items (taken away, then 5, in the refused message) is back as the host has it.
+  // items (taken away, then 5, both refused) is back as the host has it.
   expect(shino.kv.get('items')).toEqual([{ what: 'パン', yen: 200 }]);
+  // Lost on the way: refused, but it stays in the copy (it may well be on the PC).
+  await tick();
+  const lostAt = posted.length;
+  const lost = shino.kv.set('n', 3);
+  answer(posted[lostAt]?.id as number, false, 'lost');
+  await expect(lost).rejects.toBe('lost');
+  expect(shino.kv.get('n')).toBe(3);
+});
+
+test('closing sends the writes that wait first, from shino.close and when the host asks', async () => {
+  const one = run({});
+  one.ls.setItem('a', '1');
+  one.ls.setItem('b', '2');
+  void one.shino.kv.set('c', 3);
+  one.shino.close();
+  expect(
+    one.posted.map((m) => [m.op, m.set && Object.keys(m.set as Msg)]),
+  ).toEqual([
+    ['set', [lsKeyOf('a')]],
+    ['set', [lsKeyOf('b'), 'c']],
+    ['close', undefined],
+  ]);
+  const two = run({});
+  void two.shino.kv.set('x', 1);
+  void two.shino.kv.set('y', 2);
+  two.send({ ch: 'shino', op: 'flush' });
+  expect(two.posted.map((m) => m.op)).toEqual(['set', 'set', 'flushed']);
+  expect(two.posted[1]?.set).toEqual({ y: '2' });
+  // Nothing waiting: only the word.
+  two.send({ ch: 'shino', op: 'flush' });
+  expect(two.posted.map((m) => m.op)).toEqual([
+    'set',
+    'set',
+    'flushed',
+    'flushed',
+  ]);
+  await tick();
+  expect(two.posted).toHaveLength(4);
+  // The shell passes both ways.
+  expect(shell.fromHost(JSON.stringify({ t: 'flush' }))).toEqual({
+    ch: 'shino',
+    op: 'flush',
+  });
+  expect(shell.fromTool({ ch: 'shino', op: 'flushed' }, false)).toEqual({
+    host: { t: 'flushed' },
+  });
 });
 
 test('localStorage is kept in shino.kv', async () => {
@@ -463,10 +531,10 @@ test('localStorage is kept in shino.kv', async () => {
   expect(shino.kv.keys().every((k) => /^ls\.[A-Za-z0-9_-]+$/.test(k))).toBe(
     true,
   );
-  expect(posted).toHaveLength(0);
-  await tick();
   expect(posted).toHaveLength(1);
-  expect(Object.keys(posted[0]?.set as Msg)).toHaveLength(2);
+  await tick();
+  expect(posted).toHaveLength(2);
+  expect(Object.keys(posted[1]?.set as Msg)).toHaveLength(1);
   ls.removeItem('count');
   expect(ls.getItem('count')).toBeNull();
   expect(() => ls.setItem('x'.repeat(60), '1')).toThrow();

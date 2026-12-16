@@ -96,7 +96,15 @@ const ShinoShell = (() => {
       'message',
       (e) => {
         const d = e.data;
-        if (e.source !== up || !d || d.ch !== 'shino' || typeof d.re !== 'number') return;
+        if (e.source !== up || !d || d.ch !== 'shino') return;
+        // The host is closing the app: what waits goes now.
+        if (d.op === 'flush') {
+          e.stopImmediatePropagation();
+          flushNow();
+          post({ ch: 'shino', op: 'flushed' });
+          return;
+        }
+        if (typeof d.re !== 'number') return;
         e.stopImmediatePropagation();
         const p = waiting.get(d.re);
         if (!p) return;
@@ -123,10 +131,13 @@ const ShinoShell = (() => {
       return null;
     };
 
-    // Writes wait a moment and go together, the latest of each key, in one message for many
-    // keys: a burst of writes is a message or two, not one each. What the host has written is
-    // kept apart; a write the host refuses is taken back out of the copy (unless a later one
-    // of that key came), and one the shell had no room for ('limit') goes again.
+    // The first write of a burst goes at once; the rest wait to the end of TICK and go
+    // together, the latest of each key, in one message for many keys: a burst of writes is a
+    // message or two, not one each. Closing sends what waits first (shino.close, and the
+    // host's flush before × and back). What the host has written is kept apart; a write the
+    // host refuses as too large or invalid is taken back out of the copy (unless a later one
+    // of that key came), one the shell had no room for ('limit') goes again, and one that was
+    // lost on the way stays in the copy.
     const TICK = 100;
     // A message's set, at most: within the shell's 64 KiB for each message.
     const CHUNK_CHARS = 60000;
@@ -136,8 +147,25 @@ const ShinoShell = (() => {
     let pending = new Map();
     let waiters = [];
     let timer = null;
+    const trail = () => {
+      timer = null;
+      if (pending.size === 0) return;
+      flushKv();
+      timer = setTimeout(trail, TICK);
+    };
     const later = () => {
-      if (timer === null) timer = setTimeout(flushKv, TICK);
+      if (timer !== null) return;
+      flushKv();
+      timer = setTimeout(trail, TICK);
+    };
+    // Again, but not at once (the shell had no room).
+    const soon = () => {
+      if (timer === null) timer = setTimeout(trail, TICK);
+    };
+    const flushNow = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      flushKv();
     };
     const queue = (key, s) =>
       new Promise((resolve, reject) => {
@@ -166,7 +194,7 @@ const ShinoShell = (() => {
       return out;
     };
     const flushKv = () => {
-      timer = null;
+      if (pending.size === 0) return;
       const batch = pending;
       const mine = waiters;
       pending = new Map();
@@ -193,7 +221,13 @@ const ShinoShell = (() => {
                 if (!pending.has(k)) pending.set(k, set[k]);
               });
               waiters = waiters.concat(theirs);
-              later();
+              soon();
+              return;
+            }
+            if (why !== 'too_large' && why !== 'invalid') {
+              theirs.forEach((w) => {
+                w[2](why);
+              });
               return;
             }
             keysOf.forEach((k) => {
@@ -387,6 +421,7 @@ const ShinoShell = (() => {
         return ask({ op: 'send', text: text, data: d });
       },
       close: () => {
+        flushNow();
         post({ ch: 'shino', op: 'close' });
       },
     });
@@ -455,6 +490,7 @@ const ShinoShell = (() => {
     if (size > MESSAGE_MAX) return null;
     const refuse = (why) => isId(d.id) ? { re: { ch: 'shino', re: d.id, ok: false, v: why } } : null;
     if (d.op === 'close') return { host: { t: 'close' } };
+    if (d.op === 'flushed') return { host: { t: 'flushed' } };
     if (!isId(d.id)) return null;
     // Saving: {key: JSON text, or null to take it away}, one key or many.
     if (d.op === 'set') {
@@ -497,6 +533,7 @@ const ShinoShell = (() => {
   function fromHost(s) {
     if (typeof s !== 'string' || s.length > MESSAGE_MAX) return null;
     const d = parse(s);
+    if (d?.t === 'flush') return { ch: 'shino', op: 'flush' };
     if (d?.t !== 're' || !isId(d.id)) return null;
     const m = { ch: 'shino', re: d.id, ok: d.ok === true };
     if (typeof d.v === 'string' || typeof d.v === 'number' || typeof d.v === 'boolean') m.v = d.v;
