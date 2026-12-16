@@ -30,8 +30,9 @@ object AppRules {
     // Saved values wait this long for others to go with them.
     const val BATCH_MS = 500L
 
-    // The shell lets an app say 50 things a second; more than this from the shell is not it.
-    const val FLOOD_PER_S = 60
+    // The shell's bucket passes at most 100 messages in any second (50 at once, 50 a second:
+    // app-shell.html); more than this from the shell is not the shell.
+    const val FLOOD_PER_S = 120
 
     val KEY = Regex("^[A-Za-z0-9_.-]{1,64}$")
     val APP_ID = Regex("^a_[0-9a-z]{8}$")
@@ -57,13 +58,16 @@ object AppRules {
         return jsTrim(flat.substring(0, end))
     }
 
-    // As the PC's appLine (apps-run.ts): what is cut out, and in that order. The PC does it
-    // again and is the real gate; [画面から…] is the PC's mark of a screen's reminder.
+    // As the PC's appLine (apps-run.ts), the same patterns in the same order (JavaScript's \s
+    // as JS_SPACE). The PC does it again and is the real gate.
+    private const val S = "[$JS_SPACE]*"
     private val APP_CUT = Regex("[\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]")
     private val DOUBLE_MARK = Regex("\\[\\[[^\\]]*\\]\\]")
     private val HALF_MARK = Regex("\\[\\[|\\]\\]")
-    private val ACT_MARK = Regex("\\[[^\\[\\]]*操作\\]")
-    private val SCREEN_MARK = Regex("\\[画面から[^\\[\\]]*\\]")
+    // [道具の操作], [道具の 操 作 ]
+    private val ACT_MARK = Regex("\\[[^\\[\\]]*操${S}作$S\\]")
+    // The PC's own notes: [画面から…], [道具を頼んだ], [道具ができた], …
+    private val NOTE_MARK = Regex("\\[$S(画${S}面${S}か${S}ら|道${S}具)[^\\[\\]]*\\]")
 
     // An app's words for her: one line, without the PC's marks, at most TEXT_MAX.
     fun appText(text: String): String {
@@ -83,7 +87,9 @@ object AppRules {
             i++
         }
         val t = whole.toString().replace(APP_CUT, " ")
-            .replace(DOUBLE_MARK, "").replace(HALF_MARK, "").replace(ACT_MARK, "").replace(SCREEN_MARK, "")
+            // A full-width bracket is a bracket: ［道具の操作］ is the mark too.
+            .replace('［', '[').replace('］', ']')
+            .replace(DOUBLE_MARK, "").replace(HALF_MARK, "").replace(ACT_MARK, "").replace(NOTE_MARK, "")
             .replace(SPACES, " ")
         return oneLine(jsTrim(t), TEXT_MAX)
     }

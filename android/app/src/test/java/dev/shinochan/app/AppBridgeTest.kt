@@ -158,6 +158,8 @@ class JsJsonTest {
 class FloodTest {
     @Test
     fun `more than so many a second is a flood`() {
+        // Above what the shell's bucket can let through in a second (50 at once, 50 a second).
+        assertTrue(AppRules.FLOOD_PER_S >= 50 + 50 + 10)
         val flood = Flood(60)
         for (i in 0 until 60) assertFalse(flood.hit(1_000L + i))
         assertTrue(flood.hit(1_500))
@@ -195,6 +197,12 @@ class SendTest {
         assertEquals("abc", AppRules.appText("a[[[[ui]]]]bc").replace(" ", ""))
         assertEquals("歯医者", AppRules.appText("[画面からリマインドを入れた]歯医者"))
         assertEquals("x", AppRules.appText("[ツールの操作]x"))
+        // As the PC's appLine: full-width brackets, spaces inside 操作, the PC's own notes.
+        assertEquals("x", AppRules.appText("［道具の操作］x"))
+        assertEquals("x", AppRules.appText("[道具の 操\u3000作 ]x"))
+        assertEquals("a b", AppRules.appText("a [道具ができた] b"))
+        assertEquals("a", AppRules.appText("a［ 画 面 から入れた］"))
+        assertEquals("[メモ] x", AppRules.appText("[メモ] x"))
         // JavaScript's white space, U+3000 too: one space, none at the ends.
         assertEquals("a b", AppRules.appText("\u3000a\u3000\u3000\u00a0b\u3000"))
         assertEquals("a b", AppRules.oneLine("a\u3000 \u2003b", 200))

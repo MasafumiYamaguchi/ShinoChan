@@ -32,7 +32,9 @@ const ShinoShell = (() => {
   const PORT_WORD = 'shino-port';
   // Messages longer than this are dropped (but the first, the app itself).
   const MESSAGE_MAX = 65536;
-  // What the app may say: so many messages at once, and so many more each second.
+  // What the app may say: so many messages at once, and so many more each second. In any
+  // one second at most BURST + PER_SECOND pass: the host closes the app above FLOOD_PER_S
+  // (AppBridge.kt), which is more.
   const BURST = 50;
   const PER_SECOND = 50;
   const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -120,12 +122,100 @@ const ShinoShell = (() => {
       store.set(key, s);
       return null;
     };
+
+    // Writes wait a moment and go together, the latest of each key, in one message for many
+    // keys: a burst of writes is a message or two, not one each. What the host has written is
+    // kept apart; a write the host refuses is taken back out of the copy (unless a later one
+    // of that key came), and one the shell had no room for ('limit') goes again.
+    const TICK = 100;
+    // A message's set, at most: within the shell's 64 KiB for each message.
+    const CHUNK_CHARS = 60000;
+    const saved = new Map(store);
+    const savedAt = new Map();
+    const version = new Map();
+    let pending = new Map();
+    let waiters = [];
+    let timer = null;
+    const later = () => {
+      if (timer === null) timer = setTimeout(flushKv, TICK);
+    };
+    const queue = (key, s) =>
+      new Promise((resolve, reject) => {
+        version.set(key, (version.get(key) || 0) + 1);
+        pending.set(key, s);
+        waiters.push([key, resolve, reject]);
+        later();
+      });
+    const chunks = (batch) => {
+      const out = [];
+      let set = null;
+      let chars = 0;
+      let count = 0;
+      batch.forEach((s, key) => {
+        const size = JSON.stringify(key).length + JSON.stringify(s).length + 2;
+        if (!set || chars + size > CHUNK_CHARS || count >= L.keys) {
+          set = Object.create(null);
+          out.push(set);
+          chars = 0;
+          count = 0;
+        }
+        set[key] = s;
+        chars += size;
+        count++;
+      });
+      return out;
+    };
+    const flushKv = () => {
+      timer = null;
+      const batch = pending;
+      const mine = waiters;
+      pending = new Map();
+      waiters = [];
+      chunks(batch).forEach((set) => {
+        const keysOf = Object.keys(set);
+        const at = new Map(keysOf.map((k) => [k, version.get(k)]));
+        const theirs = mine.filter((w) => Object.hasOwn(set, w[0]));
+        ask({ op: 'set', set: set }).then(
+          () => {
+            keysOf.forEach((k) => {
+              if ((savedAt.get(k) || 0) > at.get(k)) return;
+              savedAt.set(k, at.get(k));
+              if (set[k] === null) saved.delete(k);
+              else saved.set(k, set[k]);
+            });
+            theirs.forEach((w) => {
+              w[1](true);
+            });
+          },
+          (why) => {
+            if (why === 'limit') {
+              keysOf.forEach((k) => {
+                if (!pending.has(k)) pending.set(k, set[k]);
+              });
+              waiters = waiters.concat(theirs);
+              later();
+              return;
+            }
+            keysOf.forEach((k) => {
+              if (version.get(k) !== at.get(k) || pending.has(k)) return;
+              const was = saved.get(k);
+              if (was === undefined) store.delete(k);
+              else store.set(k, was);
+            });
+            theirs.forEach((w) => {
+              w[2](why);
+            });
+          },
+        );
+      });
+    };
+
     const set = (key, value) => {
       key = String(key);
       const s = value === null || value === undefined ? null : JSON.stringify(value);
       if (s === undefined) return no('invalid');
       const why = write(key, s);
-      return why ? no(why) : ask({ op: 'set', key: key, value: s });
+      return why ? no(why) : queue(key, s);
     };
     const get = (key) => {
       const s = store.get(String(key));
@@ -159,18 +249,18 @@ const ShinoShell = (() => {
         const key = lsKey(k);
         const s = JSON.stringify(String(v));
         if (key.length > 64 || write(key, s)) throw full();
-        ask({ op: 'set', key: key, value: s }).catch(quiet);
+        queue(key, s).catch(quiet);
       },
       removeItem: (k) => {
         const key = lsKey(k);
         if (key.length > 64 || !store.has(key)) return;
         write(key, null);
-        ask({ op: 'set', key: key, value: null }).catch(quiet);
+        queue(key, null).catch(quiet);
       },
       clear: () => {
         lsKeys().forEach((key) => {
           write(key, null);
-          ask({ op: 'set', key: key, value: null }).catch(quiet);
+          queue(key, null).catch(quiet);
         });
       },
       key: (i) => {
@@ -366,16 +456,24 @@ const ShinoShell = (() => {
     const refuse = (why) => isId(d.id) ? { re: { ch: 'shino', re: d.id, ok: false, v: why } } : null;
     if (d.op === 'close') return { host: { t: 'close' } };
     if (!isId(d.id)) return null;
+    // Saving: {key: JSON text, or null to take it away}, one key or many.
     if (d.op === 'set') {
-      if (typeof d.key !== 'string' || !KEY.test(d.key) || d.key === '__proto__') return refuse('invalid');
+      if (!d.set || typeof d.set !== 'object' || Array.isArray(d.set)) return refuse('invalid');
+      const keys = Object.keys(d.set);
+      if (keys.length < 1 || keys.length > LIMITS.keys) return refuse('invalid');
       const set = Object.create(null);
-      if (d.value === null) set[d.key] = null;
-      else {
-        if (typeof d.value !== 'string') return refuse('invalid');
-        if (new TextEncoder().encode(d.value).length > LIMITS.value) return refuse('too_large');
-        const v = parse(d.value);
+      for (const key of keys) {
+        if (!KEY.test(key) || key === '__proto__') return refuse('invalid');
+        const value = d.set[key];
+        if (value === null) {
+          set[key] = null;
+          continue;
+        }
+        if (typeof value !== 'string') return refuse('invalid');
+        if (new TextEncoder().encode(value).length > LIMITS.value) return refuse('too_large');
+        const v = parse(value);
         if (v === undefined || v === null) return refuse('invalid');
-        set[d.key] = v;
+        set[key] = v;
       }
       return { host: { t: 'kv', id: d.id, set: set } };
     }
@@ -479,6 +577,7 @@ const ShinoShell = (() => {
     MESSAGE_MAX: MESSAGE_MAX,
     LIMITS: LIMITS,
     BURST: BURST,
+    PER_SECOND: PER_SECOND,
     bucket: bucket,
     COLORS: COLORS,
     prelude: prelude,
