@@ -57,7 +57,7 @@
 - **関数**（`@call`、どれも純粋な計算）: `formatString`・`formatNumber {value, decimals?, grouping?}`・`formatDate {value, style: 'date'｜'time'｜'datetime'}`（スマホの時刻で「12月17日(木) 15:00」、年は出さない）・`add`・`sub`・`mul`・`div`・`mod`・`min`・`max`（`{a, b}` か `{values: [...]}`）・`abs`・`round {value, digits?}`・`sum`・`avg`・`count`（`{list, field?, equals?}`）・`eq`・`ne`・`lt`・`le`・`gt`・`ge`・`and`・`or`（`{a, b}` か `{values}`）・`not {value}`・`if {cond, then, else}`・`length {value}`。数字の文字は数として読む。0 で割る・数でない・有限でない（大きすぎる）ものは空。1 つの値に関数と `@path` は 64 個まで、1 回描くのに 10,000 手まで、リストは 1,000 項まで。
 - **ボタンの `functionCall`**: `set {path, value}`・`setMany {items: [{path, value}]}`（8 個まで）は、その場で画面の `dataModel` に書くだけ（PC には送らない。全部を計算してから書く）。`remind {text, at}` は下のリマインド。
 - **Chart** `{kind: 'bar'｜'line'｜'pie', items: [{label, value}], unit?, max?}`: 200 項まで。SVG で描く。**Timer** `{mode: 'countdown'｜'stopwatch', seconds, label?}`: 押して始める・止める。アプリが画面に出ている間だけ進む。
-- **リマインドのボタン**: 押すと、スマホ自身が「リマインドを入れますか？」と、日時（スマホの時刻）と『文』を出して聞く。「入れる」は 0.7 秒押せない。聞くのは 10 秒に 1 回・1 分に 3 回まで。文は 1 行で 100 文字まで（改行・制御文字・向きを変える文字があれば聞かない）。日時は時差付き（`DateTimeInput` の値ならスマホの時差を付ける）、過ぎた時刻は聞かない。「入れる」なら `POST /v1/reminders`（つながらなければ同じ `requestId` でもう 1 回）。スマホが聞けないとき（自前のアプリでないとき）、ボタンは押せない。
+- **リマインドのボタン**: 押すと、スマホ自身が「リマインドを入れますか？」と、日時（スマホの時刻。今年でなければ年も）と『文』を出して聞く。「入れる」は 0.7 秒押せない。聞くのは 10 秒に 1 回・1 分に 3 回まで。文は 1 行で 100 文字まで（改行・制御文字・向きを変える文字があれば聞かない）。決まりはページの `remindText` とホストの `RemindRules.invalid` で同じ: 両端の空白（JavaScript の `trim` のもの、U+3000 も）は落とし（ホストは落としていない文を断る）、中の空白はそのまま。日時は時差付き（`DateTimeInput` の値ならスマホの時差を付ける）、過ぎた時刻は聞かない。「入れる」なら `POST /v1/reminders`（つながらなければ同じ `requestId` でもう 1 回）。スマホが聞けないとき（自前のアプリでないとき）、ボタンは押せない。
 
 | 道 | 中身 | 返り |
 |---|---|---|
@@ -83,13 +83,13 @@
 - `id` は `a_` と英小文字・数字 8 字。道具箱・保存は眠っている間もターンの途中も答える。道具から送るターン（`app` 付き）は普段のターンと同じ（眠っていれば 423、途中なら 409）。
 - `/v1/state` の `apps: {writing}` は、PC に道具があって記憶が開いているときだけ。あれば、メニューに「道具箱」を出す。
 - お知らせの `kind: 'app'`（`appId?`・`job?` 付き）、合図の `k: 'app'`。チャンネル「しのの道具」。会話では札「道具」、押すと道具箱。
-- `app` の事象は、返事の下に札を出す: 作っている（［やめる］）・できた（［開く］）・作れなかった（わけ）・開く道具（［開く］）。仕事は 4 秒ごとに `jobs/{job}` で見る（お知らせが来たときはすぐ）。
+- `app` の事象は、返事の下に札を出す: 作っている（［やめる］）・できた（［開く］）・作れなかった（わけ）・開く道具（［開く］）。仕事は 4 秒ごとに `jobs/{job}` で見る（お知らせが来たときはすぐ）。［やめる］は「作るのをやめますか？ここまでの分の費用は戻りません」と聞いてから（道具箱の仕事の行も同じ）。仕事を見る道が `none`・`no_memory` を返したら（道具が off になった・記憶が閉じた）、札は「作っています」のままにせず「PC の側で道具が使えなくなったので、どうなったか分かりません」と出す。
 
-**開き方**: ページは `ShinoApps.open(id, theme)` を呼ぶだけ。HTML と保存の値は、ホスト（Kotlin）が自分で PC から取る。**端末トークンは WebView に入らない。** 64 KiB はページの橋を通らない。
+**開き方**: ページは `ShinoApps.open(id, theme)` を呼ぶだけ。HTML と保存の値は、ホスト（Kotlin）が自分で PC から取る。**端末トークンは WebView に入らない。** 64 KiB はページの橋を通らない。取っている間は、道具箱の行と札に「開いています…」と［やめる］（`ShinoApps.cancelOpen()`。答えは `cancelled`）。道具箱を離れたときもやめ、やめた後に届いた答えは開かずに捨てる。行の中のボタンを押しても、行そのものは開かない。
 
-**閉じた WebView**（`android/.../AppView.kt`）: JavaScript だけ on。`blockNetworkLoads`、すべての要求に空の 403、移動は断る、ファイル・content・DOM storage・database・位置・新しい窓・ダウンロードなし、cookie なし、許し（カメラ・マイク・位置・ファイル選び）は断る、alert・confirm・prompt は出さない、`addJavascriptInterface` は使わない。renderer が落ちたら閉じて「この道具は止まりました」（アプリは落ちない）。WebView（Chromium）の版が 110 より古いスマホでは開かない。上に WebView の外の帯「しのの道具: <名前>」と × を常に出す。戻るで閉じる。キーボードの分だけ下を空ける。
+**閉じた WebView**（`android/.../AppView.kt`）: JavaScript だけ on。`blockNetworkLoads`、すべての要求に空の 403（`data:` と `blob:` だけは WebView が自分で作るので止めない: CSP が許す `data:`／`blob:` の画像・音・字形が 403 で消えないように。器が使うのは CSP の `img-src`・`media-src` の `blob:` だけで、`blob:` の HTML などは CSP と sandbox が止める）、移動は断る（`shouldOverrideUrlLoading` が通すのは、主の枠でない枠の `about:srcdoc`・`about:blank` だけ）、ファイル・content・DOM storage・database・位置・新しい窓・ダウンロードなし、cookie なし、許し（カメラ・マイク・位置・ファイル選び）は断る、alert・confirm・prompt は出さない、`addJavascriptInterface` は使わない。renderer が落ちたら閉じて「この道具は止まりました」（アプリは落ちない）。WebView（Chromium）の版が 110 より古いスマホでは開かない。上に WebView の外の帯「しのの道具: <名前>」と × を常に出す。戻るで閉じる。キーボードの分だけ下を空ける。開いている間、下のページ（`LynxView`）は読み上げから隠す（`IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`、閉じたら戻す）。
 
-**器**（`android/app/src/main/assets/app-shell.html`、APK に入った固定のもの）: `https://shino-app.invalid/` として読み、道具を `<iframe sandbox="allow-scripts" srcdoc>` に入れる（不透明な origin: 保存・cookie なし、器にも触れない）。頭に `x-dns-prefetch-control: off`、CSP `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'`、色の変数（`--shino-bg`・`--shino-fg`・`--shino-accent`・`--shino-muted`・`--shino-card`・`--shino-line`、`color-scheme`）、前置きの script（橋と、`fetch`・`XMLHttpRequest`・`WebSocket`・`RTCPeerConnection` などを消す。入れ子の枠で取り戻せるので、守りは CSP とホストのほう）。
+**器**（`android/app/src/main/assets/app-shell.html`、APK に入った固定のもの）: `https://shino-app.invalid/` として読み、道具を `<iframe sandbox="allow-scripts" srcdoc>` に入れる（不透明な origin: 保存・cookie なし、器にも触れない）。起動の値は `JSON.parse("…")` の文字列で埋める（`<`・U+2028・U+2029 は逃がす）。頭に `x-dns-prefetch-control: off`、CSP `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'`、色の変数（`--shino-bg`・`--shino-fg`・`--shino-accent`・`--shino-muted`・`--shino-card`・`--shino-line`、`color-scheme`）、前置きの script（橋と、`fetch`・`XMLHttpRequest`・`WebSocket`・`RTCPeerConnection` などを消す。入れ子の枠で取り戻せるので、守りは CSP とホストのほう）。
 
 **橋**（道具から見えるもの）:
 
@@ -97,14 +97,14 @@
 |---|---|
 | `shino.ready` | Promise。ページを読み終えたら `{theme, appId, version, name}` |
 | `shino.kv.get(k)`・`shino.kv.keys()` | 開いたときの保存の写しから、すぐ返す（無ければ `null`） |
-| `shino.kv.set(k, v)` | JSON にできる値（`null` で消す）。写しはすぐ変わり、Promise は PC に書けたら `true`、断られたら `'invalid'`・`'too_large'` などで reject。鍵 `^[A-Za-z0-9_.-]{1,64}$`、値 16 KiB・64 鍵・道具ごと 256 KiB |
-| `localStorage` | 同じ保存（鍵は `ls.` と base64url。64 字を超える鍵は QuotaExceededError） |
-| `shino.send(text, data?)` | Promise。しのに 1 ターン送る。**WebView へのタッチから 5 秒以内**（ホストがタッチの時刻を持つ）、`text` 200 字・`data` JSON 3,000 字まで、道具ごと 10 秒に 1 回、全体で 1 時間に 20 回。断りは `'no_touch'`・`'busy'`・`'sleeping'`・`'limit'`・`'invalid'`・`'lost'` |
+| `shino.kv.set(k, v)` | JSON にできる値（`null` で消す）。写しはすぐ変わり、Promise は PC に書けたら `true`、断られたら `'invalid'`・`'too_large'` などで reject。鍵 `^[A-Za-z0-9_.-]{1,64}$`（`__proto__` は断る）、値 16 KiB・64 鍵・道具ごと 256 KiB |
+| `localStorage` | 同じ保存（鍵は `ls.` と base64url。64 字を超える鍵は QuotaExceededError）。`Object.keys`・`in`・`getOwnPropertyDescriptor` でも鍵が見える |
+| `shino.send(text, data?)` | Promise。しのに 1 ターン送る。**WebView へのタッチから 5 秒以内**（ホストがタッチの時刻を持つ）、`text` 200 字・`data` JSON 3,000 字まで、道具ごと 10 秒に 1 回、全体で 1 時間に 20 回。断りは `'no_touch'`・`'busy'`・`'sleeping'`・`'limit'`・`'invalid'`・`'lost'`。答えが来ないまま閉じた・15 秒たった送りは、送ったものとして数える（PC に届いたかもしれないので） |
 | `shino.close()` | 閉じる |
 
-送った文は 1 行にし（改行・制御文字・向きを変える文字を消す）、`[…操作]`・`[[…]]` の形を消して、`text` に入れる。会話には「<名前>から: <文>」と出る。帯に「しのに送りました」。
+送った文は PC の `appLine` と同じ順で整える: 対の無い surrogate を消し、制御文字・幅の無い文字・向きを変える文字を空白に、`[[…]]`・`[[`・`]]`・`[…操作]`・`[画面から…]` を消し、空白（JavaScript の `\s`、U+3000 も）を 1 つにして 1 行に。PC も同じことをするので、本当の門は PC。会話には「<名前>から: <文>」と出る。帯の名前の下にも「<名前>から: <文>」を 5 秒出す。
 
-**電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）、器→ホスト `{t:'kv', id, set}`・`{t:'send', id, text, data?}`・`{t:'close'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
+**電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）、器→ホスト `{t:'kv', id, set}`・`{t:'send', id, text, data?}`・`{t:'close'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。器は道具からの電文を token bucket（一気に 50、毎秒 50）で通し、超えたものは `'limit'` で断って捨てる。ホストは器からの電文が 1 秒に 60 を超えたら（器を通らない何か）道具を閉じる（`shinoAppClosed` の `flood`、会話に「この道具は電文が多すぎたので閉じました」）。保存の大きさは、ホストも器の `JSON.stringify` と同じ書き方で数える（Android の org.json は `/` を `\/` と書き、数の書き方も違うので、その文字列では数えない）。合計は書くたびに差分で持つ。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
 
 ### 履歴と記憶（2026-12-14 に足した）
 
@@ -227,4 +227,6 @@ adb shell am start -n dev.shinochan.app.debug/dev.shinochan.app.MainActivity --e
 | `loop` | 無限ループ・メモリーを食う | × で閉じられる。renderer が落ちてもアプリは残る |
 | `big` | 64 KiB＋1 の道具 | 開く時間を測る（PC は 64 KiB を超える道具を作らない） |
 
-受け手（HTTP の 8787、STUN の UDP 3478、DNS の UDP 53）は試験の機械の上で待つだけのもの。Android 10（API 29）と 15（API 35）のエミュレーターと、本物のスマホで流す。WebView を更新したら流し直す。ほかに見ること: 器の CSP の `frame-src 'none'` の下で srcdoc の枠が描かれるか、`data:` の画像が `shouldInterceptRequest` に止められないか、タッチの 5 秒と `navigator.userActivation`、キーボード（`adjustNothing` の上で入力欄が隠れないか）・戻る・回転・明暗、リマインドの問いの 0.7 秒。
+受け手（HTTP の 8787、STUN の UDP 3478、DNS の UDP 53）は試験の機械の上で待つだけのもの。Android 10（API 29）と 15（API 35）のエミュレーターと、本物のスマホで流す。WebView を更新したら流し直す。ほかに見ること: 器の CSP の `frame-src 'none'` の下で srcdoc の枠が描かれるか（`shouldOverrideUrlLoading` が枠の `about:srcdoc` を通すか）、`data:`・`blob:` の画像が `shouldInterceptRequest` に止められないか（`blob:` の HTML の枠や移動は止まるか）、タッチの 5 秒と `navigator.userActivation`、キーボード（`adjustNothing` の上で入力欄が隠れないか）・戻る・回転・明暗、リマインドの問いの 0.7 秒。
+
+同じ確かめの一部は計装のテストにしてある（`android/app/src/androidTest/.../AttackPagesTest.kt`: `net`・`nav`・`perm`・`rtc`・`store`・`bridge` を開いてボタンの辺りを叩き、テストの中の受け手（TCP 8787・UDP 3478、端末自身の私的な IP）に何も来ない・帯がある・窓を取られない・下のページが読み上げから隠れている、`loop` は × で閉じてアプリが残る）。`-e receiver 10.0.2.2:8787` を渡すと、ページはエミュレーターから試験の機械の受け手を狙い、受け手の数はそちらで読む。DNS はテストでは見ない。**まだ一度も流していない**（`androidx.test:runner` がこの機械の Gradle の写しに無く、`assembleDebugAndroidTest` も通していない）。流すのはエミュレーターか実機があるとき: `./gradlew :app:connectedDebugAndroidTest`。
