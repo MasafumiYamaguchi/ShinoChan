@@ -53,6 +53,8 @@ android {
         targetSdk = 35
         versionCode = 4
         versionName = "0.4.0"
+        // The device check of the mini-apps (src/androidTest), debug builds only.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones. Lynx's svg and markdown renderers have no x86_64 build, so the emulator
         // takes this one too (its images from Android 11 on translate arm64).
         ndk { abiFilters += "arm64-v8a" }
@@ -136,6 +138,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.org.json)
+    androidTestImplementation(libs.androidx.test.runner)
 }
 
 // Builds the page (`rsbuild build`) into the APK's assets: lynx/main.lynx.bundle, and its
