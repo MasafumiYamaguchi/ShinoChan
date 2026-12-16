@@ -211,6 +211,9 @@ sealed interface FromShell {
 
     data object Close : FromShell
 
+    // The shell sent what was waiting (asked by ToShell.flush).
+    data object Flushed : FromShell
+
     companion object {
         // Anything else, or too long, is dropped.
         fun read(message: String?): FromShell? {
@@ -222,6 +225,7 @@ sealed interface FromShell {
             }
             return when (o.optString("t")) {
                 "close" -> Close
+                "flushed" -> Flushed
                 "kv" -> {
                     val id = idOf(o) ?: return null
                     val set = o.optJSONObject("set") ?: return null
@@ -264,6 +268,9 @@ object ToShell {
         .put("name", app.name)
         .toString()
 
+    // Send the saved values that wait, now: the app is about to close.
+    fun flush(): String = JSONObject().put("t", "flush").toString()
+
     fun re(id: Int, ok: Boolean, v: String? = null): String = JSONObject()
         .put("t", "re")
         .put("id", id)
@@ -297,6 +304,12 @@ class KvCopy(initial: JSONObject) {
     private val values = LinkedHashMap<String, String>()
     private val weights = HashMap<String, Int>()
 
+    // What the PC has stored, and how often each key was written here: a write the PC did not
+    // store is taken back out of the copy (unless the key was written again since), so that
+    // the count stays the PC's.
+    private val stored = HashMap<String, String>()
+    private val writes = HashMap<String, Int>()
+
     var total = 0
         private set
 
@@ -304,6 +317,26 @@ class KvCopy(initial: JSONObject) {
         for (key in initial.keys()) {
             val v = initial.get(key)
             if (AppRules.keyOk(key) && v != JSONObject.NULL) put(key, AppRules.jsonText(v), weight(key, AppRules.jsonText(v)))
+        }
+        stored.putAll(values)
+    }
+
+    fun version(key: String) = writes[key] ?: 0
+
+    // The PC stored these.
+    fun stored(set: Map<String, String?>) {
+        for ((key, value) in set) if (value == null) stored.remove(key) else stored[key] = value
+    }
+
+    // The PC did not store these writes (key → its version when they went): back as it has them.
+    fun undo(at: Map<String, Int>) {
+        for ((key, n) in at) {
+            if (version(key) != n) continue
+            val was = stored[key]
+            if (was == null) {
+                values.remove(key)
+                total -= weights.remove(key) ?: 0
+            } else put(key, was, weight(key, was))
         }
     }
 
@@ -337,6 +370,7 @@ class KvCopy(initial: JSONObject) {
         }
         if (count > AppRules.KEYS_MAX || sum > AppRules.APP_MAX) return "too_large"
         for ((key, value) in set) {
+            writes[key] = version(key) + 1
             if (value == null) {
                 values.remove(key)
                 total -= weights.remove(key) ?: 0
@@ -352,10 +386,10 @@ class KvCopy(initial: JSONObject) {
 }
 
 // Saved values waiting to go to the PC: the latest of each key, and the shell's ids that
-// are answered when they are there.
+// asked for them (with their keys).
 class KvBatch {
     private val pending = LinkedHashMap<String, String?>()
-    private val ids = mutableListOf<Int>()
+    private val ids = LinkedHashMap<Int, Set<String>>()
 
     val isEmpty get() = pending.isEmpty() && ids.isEmpty()
 
@@ -364,22 +398,36 @@ class KvBatch {
             pending.remove(k)
             pending[k] = v
         }
-        ids += id
+        ids[id] = set.keys.toSet()
     }
 
-    // The bodies of PUT /v1/apps/{id}/kv, each within PUT_MAX bytes, and the ids they answer.
-    fun take(): Pair<List<String>, List<Int>> {
-        val bodies = mutableListOf<String>()
+    // One body of PUT /v1/apps/{id}/kv and what is in it.
+    class Body(val text: String, val set: Map<String, String?>)
+
+    data class Taken(val bodies: List<Body>, val ids: Map<Int, Set<String>>) {
+        // Each id's answer when the first `saved` bodies were stored and the next was refused
+        // for why: null (stored) when all its keys were in stored bodies, else why.
+        fun answers(saved: Int, why: String): Map<Int, String?> {
+            val done = bodies.take(saved).flatMap { it.set.keys }.toSet()
+            return ids.mapValues { (_, keys) -> if (done.containsAll(keys)) null else why }
+        }
+    }
+
+    // The bodies, each within PUT_MAX bytes, and the ids they answer.
+    fun take(): Taken {
+        val bodies = mutableListOf<Body>()
         var part = StringBuilder()
+        var set = LinkedHashMap<String, String?>()
         var size = 0
         val head = """{"set":{"""
         val tail = "}}"
         for ((k, v) in pending) {
-            val entry = JSONObject.quote(k) + ":" + (v ?: "null")
+            val entry = JsJson.write(k) + ":" + (v ?: "null")
             val more = AppRules.utf8(entry) + if (part.isEmpty()) 0 else 1
             if (part.isNotEmpty() && head.length + size + more + tail.length > AppRules.PUT_MAX) {
-                bodies += head + part + tail
+                bodies += Body(head + part + tail, set)
                 part = StringBuilder()
+                set = LinkedHashMap()
                 size = 0
             }
             if (part.isNotEmpty()) {
@@ -387,13 +435,14 @@ class KvBatch {
                 size += 1
             }
             part.append(entry)
+            set[k] = v
             size += AppRules.utf8(entry)
         }
-        if (part.isNotEmpty()) bodies += head + part + tail
-        val answered = ids.toList()
+        if (part.isNotEmpty()) bodies += Body(head + part + tail, set)
+        val answered = LinkedHashMap(ids)
         pending.clear()
         ids.clear()
-        return bodies to answered
+        return Taken(bodies, answered)
     }
 }
 

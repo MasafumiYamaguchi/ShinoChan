@@ -131,6 +131,54 @@ class KvTest {
     }
 }
 
+class KvSavedTest {
+    @Test
+    fun `each id is answered by the bodies its keys went in`() {
+        val batch = KvBatch()
+        val big = "\"${"あ".repeat(5_000)}\""
+        for (i in 0 until 4) batch.add(i + 1, mapOf("k$i" to big))
+        batch.add(9, mapOf("k1" to big, "k3" to big))
+        val taken = batch.take()
+        assertEquals(2, taken.bodies.size)
+        val first = taken.bodies[0].set.keys
+        // The first body stored, the second refused.
+        val answers = taken.answers(1, "lost")
+        for (i in 0 until 4) assertEquals("k$i", if ("k$i" in first) null else "lost", answers[i + 1])
+        assertEquals(if (first.containsAll(listOf("k1", "k3"))) null else "lost", answers[9])
+        assertTrue(answers.values.any { it == null } && answers.values.any { it == "lost" })
+        assertTrue(taken.answers(2, "lost").values.all { it == null })
+        assertTrue(taken.answers(0, "too_large").values.all { it == "too_large" })
+    }
+
+    @Test
+    fun `what the PC did not store leaves the copy, unless written again since`() {
+        val kv = KvCopy(JSONObject("""{"a":1}"""))
+        assertNull(kv.write(mapOf("a" to "2", "b" to "3")))
+        val at = mapOf("a" to kv.version("a"), "b" to kv.version("b"))
+        kv.undo(at)
+        assertEquals("1", kv.get("a"))
+        assertNull(kv.get("b"))
+        assertEquals(1 + 1, kv.total)
+        // Stored: kept. Written again before the PC's no: the later write stays.
+        assertNull(kv.write(mapOf("a" to "4")))
+        kv.stored(mapOf("a" to "4"))
+        assertNull(kv.write(mapOf("a" to "5")))
+        val five = mapOf("a" to kv.version("a"))
+        assertNull(kv.write(mapOf("a" to "6")))
+        kv.undo(five)
+        assertEquals("6", kv.get("a"))
+        kv.undo(mapOf("a" to kv.version("a")))
+        assertEquals("4", kv.get("a"))
+        assertEquals(1 + 1, kv.total)
+    }
+
+    @Test
+    fun `the host asks the shell to send what waits, and the shell says it has`() {
+        assertEquals(FromShell.Flushed, FromShell.read("""{"t":"flushed"}"""))
+        assertEquals("flush", JSONObject(ToShell.flush()).getString("t"))
+    }
+}
+
 class JsJsonTest {
     @Test
     fun `strings as JSON stringify writes them`() {
@@ -172,8 +220,8 @@ class FloodTest {
         batch.add(1, mapOf("a" to "1"))
         batch.add(2, mapOf("a" to "2", "b" to null))
         val (one, ids) = batch.take()
-        assertEquals(listOf("""{"set":{"a":2,"b":null}}"""), one)
-        assertEquals(listOf(1, 2), ids)
+        assertEquals(listOf("""{"set":{"a":2,"b":null}}"""), one.map { it.text })
+        assertEquals(listOf(1, 2), ids.keys.toList())
         assertTrue(batch.isEmpty)
         val big = "\"${"あ".repeat(5_000)}\""
         for (i in 0 until 16) batch.add(10 + i, mapOf("k$i" to big))
@@ -181,8 +229,9 @@ class FloodTest {
         assertTrue(bodies.size > 1)
         val keys = mutableListOf<String>()
         for (body in bodies) {
-            assertTrue(body.toByteArray().size <= AppRules.PUT_MAX)
-            keys += JSONObject(body).getJSONObject("set").keys().asSequence().toList()
+            assertTrue(body.text.toByteArray().size <= AppRules.PUT_MAX)
+            keys += JSONObject(body.text).getJSONObject("set").keys().asSequence().toList()
+            assertEquals(body.set.keys, JSONObject(body.text).getJSONObject("set").keys().asSequence().toSet())
         }
         assertEquals((0 until 16).map { "k$it" }.sorted(), keys.sorted())
     }

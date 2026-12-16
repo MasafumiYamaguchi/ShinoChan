@@ -41,7 +41,7 @@ class AppHost(
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val gate = SendGate.shared
-    private val back = activity.onBackPressedDispatcher.addCallback(activity, false) { close("back") }
+    private val back = activity.onBackPressedDispatcher.addCallback(activity, false) { closeSoon("back") }
 
     // The app that is open (main thread only).
     private class Open(
@@ -56,6 +56,9 @@ class AppHost(
         val flood = Flood()
         val batch = KvBatch()
         var batching = false
+
+        // Closing (why), once the shell has sent what was waiting.
+        var closing: String? = null
 
         // Words for her waiting for the page's answer: the page's number → the shell's id.
         val sends = HashMap<Int, Pending>()
@@ -72,7 +75,7 @@ class AppHost(
         if (!AppRules.APP_ID.matches(id)) return done("unknown")
         if (!AppView.supported(activity)) return done("old-webview")
         main.post {
-            close("other")
+            closeSoon("other")
             val mine = ++asking
             io.execute {
                 val got = fetch(id)
@@ -113,6 +116,8 @@ class AppHost(
     }
 
     private fun show(app: AppDoc, kv: JSONObject, theme: String) {
+        // One still closing goes now.
+        close("other")
         val dark = theme == "dark"
         val bg = Color.parseColor(if (dark) "#161517" else "#f7f6f4")
         val ink = Color.parseColor(if (dark) "#f2f0f3" else "#1f1d21")
@@ -146,7 +151,7 @@ class AppHost(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
             isClickable = true
-            setOnClickListener { close("closed") }
+            setOnClickListener { closeSoon("closed") }
         }
         val strip = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -229,6 +234,7 @@ class AppHost(
         when (m) {
             null -> Unit
             FromShell.Close -> close("closed")
+            FromShell.Flushed -> o.closing?.let { close(it) }
             is FromShell.Kv -> {
                 val why = o.kv.write(m.set)
                 if (why != null) return reply(o, ToShell.re(m.id, false, why))
@@ -256,23 +262,34 @@ class AppHost(
         }
     }
 
-    // The saved values that waited, to the PC. Each id is answered with its batch's word.
+    // The saved values that waited, to the PC, body by body until one is refused. Each id is
+    // answered by the bodies its keys went in; what the PC did not store leaves the copy.
     private fun save(o: Open) {
         o.batching = false
         if (o.batch.isEmpty) return
-        val (bodies, ids) = o.batch.take()
+        val taken = o.batch.take()
+        val at = taken.bodies.flatMap { it.set.keys }.associateWith { o.kv.version(it) }
         val id = o.app.id
-        if (id == LOCAL) return ids.forEach { reply(o, ToShell.re(it, true)) }
+        if (id == LOCAL) {
+            taken.bodies.forEach { o.kv.stored(it.set) }
+            return taken.ids.keys.forEach { reply(o, ToShell.re(it, true)) }
+        }
         io.execute {
-            var why: String? = null
-            for (body in bodies) {
-                val got = door.put(id, body)
+            var saved = 0
+            var why = "lost"
+            for (body in taken.bodies) {
+                val got = door.put(id, body.text)
                 if (got is AppDoor.Got.No) {
                     why = got.why
                     break
                 }
+                saved++
             }
-            main.post { ids.forEach { reply(o, ToShell.re(it, why == null, why)) } }
+            main.post {
+                taken.bodies.take(saved).forEach { o.kv.stored(it.set) }
+                taken.bodies.drop(saved).forEach { b -> o.kv.undo(b.set.keys.associateWith { at.getValue(it) }) }
+                for ((shellId, no) in taken.answers(saved, why)) reply(o, ToShell.re(shellId, no == null, no))
+            }
         }
     }
 
@@ -292,8 +309,23 @@ class AppHost(
         }
     }
 
+    // ×, back, another app: the shell is asked to send the saved values that wait, and the app
+    // closes when it has (or after FLUSH_MS). Out of sight at once.
+    private fun closeSoon(why: String) {
+        val o = open ?: return
+        val port = o.port
+        if (o.closing != null || port == null) return close(why)
+        o.closing = why
+        back.isEnabled = false
+        o.box.visibility = View.GONE
+        cover(false)
+        port.postMessage(WebMessage(ToShell.flush()))
+        main.postDelayed({ if (open === o) close(why) }, FLUSH_MS)
+    }
+
     // why: 'closed' (its × or shino.close), 'back', 'gone' (its renderer stopped), 'flood' (too
-    // many messages), 'other' (another app), 'page' (the page went away). The page hears of it.
+    // many messages), 'other' (another app), 'page' (the page went away). The page hears of it
+    // (the first reason, when it was already closing).
     fun close(why: String) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post { close(why) }
@@ -311,7 +343,7 @@ class AppHost(
         root.removeView(o.box)
         o.web.destroy()
         cover(false)
-        toPage("shinoAppClosed", arrayOf(why))
+        toPage("shinoAppClosed", arrayOf(o.closing ?: why))
     }
 
     fun destroy() {
@@ -325,5 +357,6 @@ class AppHost(
         const val LOCAL = "a_00000000"
         const val ANSWER_MS = 15_000L
         const val STATUS_MS = 5_000L
+        const val FLUSH_MS = 150L
     }
 }
