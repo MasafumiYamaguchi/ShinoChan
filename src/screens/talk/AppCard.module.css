@@ -42,12 +42,17 @@
   margin-top: 2px;
 }
 
+.acts {
+  flex-direction: row;
+  margin-top: 12px;
+}
+
 .btn {
+  flex: 1;
   flex-direction: row;
   align-items: center;
   justify-content: center;
   height: 44px;
-  margin-top: 12px;
   border-radius: var(--radius-pill);
   background-color: var(--surface-sunk);
 }
@@ -56,4 +61,8 @@
   font-family: "ShinoRounded-700", sans-serif;
   font-size: 14px;
   color: var(--ink);
+}
+
+.next {
+  margin-left: 8px;
 }

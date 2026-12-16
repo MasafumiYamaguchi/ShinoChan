@@ -18,8 +18,9 @@ type AppsState = {
   load: Load;
   // Why there are none ('none' when the PC has no apps, 'no-memory' when her memory is off).
   off: 'none' | 'no-memory' | null;
-  // What is known of the jobs the conversation's cards name.
-  jobs: Record<string, AppJob | 'unknown'>;
+  // What is known of the jobs the conversation's cards name. 'off': the PC no longer has
+  // apps (or her memory is off), so it cannot say.
+  jobs: Record<string, AppJob | 'unknown' | 'off'>;
   // Being opened now.
   opening: string | null;
 };
@@ -113,7 +114,7 @@ let wanted = new Set<string>();
 export function watchJob(job: string) {
   wanted.add(job);
   const known = useApps.getState().jobs[job];
-  if (known === 'unknown' || (known && known.state !== 'writing')) {
+  if (typeof known === 'string' || (known && known.state !== 'writing')) {
     wanted.delete(job);
     return;
   }
@@ -140,8 +141,10 @@ async function watch(mine: number) {
             // An app came (or did not): the list is read again where it is shown.
             if (useApps.getState().load !== 'idle') void loadApps();
           }
-        } else if (answer === 'none' || answer === 'no-memory')
+        } else if (answer === 'none' || answer === 'no-memory') {
+          set((s) => ({ jobs: { ...s.jobs, [job]: 'off' } }));
           wanted.delete(job);
+        }
       }
       if (wanted.size) await pause(WATCH_MS);
     }
@@ -152,7 +155,7 @@ async function watch(mine: number) {
 
 // --- Opening one ----------------------------------------------------------------------------
 
-const OPEN_WORDS: Record<Exclude<OpenResult, 'ok'>, string> = {
+const OPEN_WORDS: Record<Exclude<OpenResult, 'ok' | 'cancelled'>, string> = {
   unknown: 'その道具は見つかりませんでした',
   none: NO_APPS,
   'no-memory': NO_MEMORY,
@@ -172,13 +175,22 @@ export async function openApp(id: string) {
       if (useApps.getState().load === 'ready') void loadApps();
       return;
     }
+    if (result === 'cancelled' || useApps.getState().opening !== id) return;
     if (result === 'unknown') {
       set((s) => ({ list: s.list.filter((a) => a.id !== id) }));
     }
     tellMe(OPEN_WORDS[result]);
   } finally {
-    set({ opening: null });
+    if (useApps.getState().opening === id) set({ opening: null });
   }
+}
+
+// The app being opened is not wanted any more (cancelled, or the user went elsewhere): the
+// host drops it if it comes.
+export function cancelOpening() {
+  if (!useApps.getState().opening) return;
+  host.cancelOpen();
+  set({ opening: null });
 }
 
 // A new link: what the one before had is not this one's.

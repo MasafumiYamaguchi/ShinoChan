@@ -1,10 +1,11 @@
-import { useEffect, useState } from '@lynx-js/react';
+import { useEffect, useRef, useState } from '@lynx-js/react';
 
 import type { AppInfo } from '../door/client.js';
 import { AppSheet } from '../overlays/AppSheet.js';
-import { jobSub, jobTitle } from '../state/app-words.js';
+import { jobSub, jobTitle, STOP_ASK } from '../state/app-words.js';
 import {
   cancelJob,
+  cancelOpening,
   loadApps,
   NO_APPS,
   NO_MEMORY,
@@ -32,11 +33,24 @@ export function Apps() {
   const job = useApps((s) => s.job);
   const sheet = useUi((s) => s.sheet);
   const setSheet = useUi((s) => s.setSheet);
+  const opening = useApps((s) => s.opening);
   const [chosen, choose] = useState<AppInfo | null>(null);
+  // Stopping a job is asked first: making an app is paid for.
+  const [asking, setAsking] = useState(false);
+  // When a row's own button was last tapped: that tap is not the row's too.
+  const ownTap = useRef(0);
+  const own = (f: () => void) => () => {
+    ownTap.current = Date.now();
+    f();
+  };
 
   useEffect(() => {
     void loadApps();
-    return () => useUi.getState().setSheet(null);
+    return () => {
+      useUi.getState().setSheet(null);
+      // Gone from here: an app still on its way is not opened over another screen.
+      cancelOpening();
+    };
   }, []);
 
   // A job that is over is in the list (done) or said here once (failed).
@@ -56,15 +70,38 @@ export function Apps() {
                   icon="sparkle"
                   tone="slate"
                   label={jobTitle(shownJob)}
-                  sub={jobSub(shownJob)}
+                  sub={
+                    asking && shownJob.state === 'writing'
+                      ? STOP_ASK
+                      : jobSub(shownJob)
+                  }
                   trailing={
-                    shownJob.state === 'writing' ? (
+                    shownJob.state !== 'writing' ? null : asking ? (
+                      <view className={styles.pair}>
+                        <Button
+                          small
+                          variant="soft"
+                          label="続ける"
+                          onTap={() => setAsking(false)}
+                        />
+                        <view className={styles.gap} />
+                        <Button
+                          small
+                          label="やめる"
+                          onTap={() => {
+                            setAsking(false);
+                            void cancelJob(shownJob.job);
+                          }}
+                        />
+                      </view>
+                    ) : (
                       <Button
                         small
+                        variant="soft"
                         label="やめる"
-                        onTap={() => void cancelJob(shownJob.job)}
+                        onTap={() => setAsking(true)}
                       />
-                    ) : null
+                    )
                   }
                 />
               </Group>
@@ -89,21 +126,40 @@ export function Apps() {
                   key={a.id}
                   probeName={i === 0 ? 'apps.row0' : undefined}
                   label={a.name}
-                  sub={a.summary || `${dayLabel(dayOf(a.at))}に作った道具`}
+                  sub={
+                    opening === a.id
+                      ? '開いています…'
+                      : a.summary || `${dayLabel(dayOf(a.at))}に作った道具`
+                  }
                   lines={1}
                   divider={i > 0}
                   dividerInset={16}
-                  onTap={() => void openApp(a.id)}
+                  onTap={() => {
+                    if (Date.now() - ownTap.current < 400) return;
+                    void openApp(a.id);
+                  }}
                   trailing={
-                    <IconButton
-                      icon="more"
-                      label={`${a.name}のこと`}
-                      variant="muted"
-                      onTap={() => {
-                        choose(a);
-                        setSheet('app');
-                      }}
-                    />
+                    // Its own taps stay its own: not the row's (which opens the app).
+                    <view catchtap={() => {}}>
+                      {opening === a.id ? (
+                        <Button
+                          small
+                          variant="soft"
+                          label="開くのをやめる"
+                          onTap={own(cancelOpening)}
+                        />
+                      ) : (
+                        <IconButton
+                          icon="more"
+                          label={`${a.name}のこと`}
+                          variant="muted"
+                          onTap={own(() => {
+                            choose(a);
+                            setSheet('app');
+                          })}
+                        />
+                      )}
+                    </view>
                   }
                 />
               ))}

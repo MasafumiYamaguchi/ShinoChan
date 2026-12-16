@@ -31,3 +31,6 @@ export const jobSub = (job: Pick<AppJob, 'state' | 'why'>) =>
     : job.state === 'failed'
       ? WHY[job.why ?? 'writer']
       : '';
+
+// Before a job is stopped: making an app is paid for, and what was spent is not given back.
+export const STOP_ASK = '作るのをやめますか？ここまでの分の費用は戻りません';

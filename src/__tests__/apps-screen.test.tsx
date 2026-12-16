@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { App } from '../App';
 import { apps } from '../native/apps';
 import { AppCardView } from '../screens/talk/AppCard';
+import { STOP_ASK } from '../state/app-words';
 import { resetApps, useApps } from '../state/apps';
 import { resetChat } from '../state/chat';
 import { phoneCan, resetLink, useLink } from '../state/link';
@@ -108,7 +109,10 @@ test('the tool box lists the apps and the job going on; a tap opens one', async 
   expect(getByText('「ポモドーロ」を作っています')).toBeInTheDocument();
   await tap('家計簿');
   expect(opened).toEqual([['a_k3f9x2m1', 'light']]);
-  // Stopping the job.
+  // Stopping the job: asked first (it is paid for).
+  await tap('やめる');
+  expect(getByText(STOP_ASK)).toBeInTheDocument();
+  expect(asked.some((a) => a.path.endsWith('/cancel'))).toBe(false);
   await tap('やめる');
   expect(asked).toContainEqual({
     method: 'POST',
@@ -121,6 +125,8 @@ test('an app goes back to its version before, or goes, after asking', async () =
   await settle();
   await tap('家計簿のこと');
   expect(getByText('版 3（前の版 2 もあります）')).toBeInTheDocument();
+  // Its button is not a tap on the row: nothing was opened.
+  expect(opened).toEqual([]);
   await tap('前の版へ');
   expect(useApps.getState().list[0]).toMatchObject({ version: 2, previous: 3 });
 
@@ -188,6 +194,11 @@ test('a card says how the job goes, and opens what was made', async () => {
   const writing = render(<AppCardView id="app-t1-2" />);
   expect(writing.getByText('「ポモドーロ」を作っています')).toBeInTheDocument();
   await tap('やめる');
+  await tap('続ける');
+  expect(asked.some((a) => a.path.endsWith('/cancel'))).toBe(false);
+  await tap('やめる');
+  expect(writing.getByText(STOP_ASK)).toBeInTheDocument();
+  await tap('やめる');
   expect(asked).toContainEqual({
     method: 'POST',
     path: '/v1/apps/jobs/j_0b0c0d0e0001/cancel',
@@ -212,4 +223,59 @@ test('a card says how the job goes, and opens what was made', async () => {
   render(<AppCardView id="app-t1-3" />);
   await tap('開く');
   expect(opened[opened.length - 1]).toEqual(['a_k3f9x2m1', 'light']);
+});
+
+test('opening: shown on its row, given up from there or by leaving; a late one is dropped', async () => {
+  let answer: ((r: string) => void) | null = null;
+  let cancelled = 0;
+  rs.stubGlobal('NativeModules', {
+    ShinoApps: {
+      can: () => true,
+      open: (_id: string, _theme: string, done: (r: string) => void) => {
+        answer = done;
+      },
+      cancelOpen: () => {
+        cancelled++;
+      },
+      confirmRemind: () => {},
+      answerSend: () => {},
+    },
+  });
+  const { getByText, unmount } = screen();
+  await settle();
+  await tap('家計簿');
+  expect(getByText('開いています…')).toBeInTheDocument();
+  await tap('開くのをやめる');
+  expect(cancelled).toBe(1);
+  expect(useApps.getState().opening).toBeNull();
+  // The host says so; nothing is told.
+  await act(async () => answer?.('cancelled'));
+  expect(useUi.getState().said).toBeNull();
+  // A tap on the row a moment later (not the same tap) opens it again.
+  await act(() => new Promise<void>((r) => setTimeout(r, 450)));
+  await tap('家計簿');
+  unmount();
+  expect(cancelled).toBe(2);
+  // Late, after the user left: not told either.
+  await act(async () => answer?.('lost'));
+  expect(useUi.getState().said).toBeNull();
+});
+
+test('a card whose job the PC can no longer tell of says so', async () => {
+  addCard({
+    id: 'app-t2-1',
+    turnId: 't2',
+    anchor: 'her0',
+    op: 'new',
+    name: '時計',
+    appId: null,
+    job: 'j_gone',
+  });
+  await act(async () => {
+    useApps.setState({ jobs: { j_gone: 'off' } });
+  });
+  const { getByText } = render(<AppCardView id="app-t2-1" />);
+  expect(
+    getByText('PC の側で道具が使えなくなったので、どうなったか分かりません'),
+  ).toBeInTheDocument();
 });

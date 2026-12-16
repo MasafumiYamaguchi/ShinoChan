@@ -11,6 +11,7 @@ import { hasModule, listen, nativeModule } from './host.js';
 // 'old-webview'  the phone's WebView is older than the apps are tried on
 // 'lost'         no answer
 // 'unsupported'  no host, or a host without apps
+// 'cancelled'    the page gave up on it before it came (cancelOpen): nothing shown
 export type OpenResult =
   | 'ok'
   | 'unknown'
@@ -19,6 +20,7 @@ export type OpenResult =
   | 'removed'
   | 'lost'
   | 'old-webview'
+  | 'cancelled'
   | 'unsupported';
 // The phone's own question before a reminder is made from a surface: 'yes' only when
 // 「入れる」 was pressed. 'limit': asked too often; 'invalid': words or time it will not show.
@@ -40,6 +42,7 @@ type AppsModule = {
   open(id: string, theme: string, done: (result: string) => void): void;
   confirmRemind(text: string, at: string, done: (answer: string) => void): void;
   answerSend(req: number, result: string): void;
+  cancelOpen?(): void;
 };
 const appsModule = () => nativeModule<AppsModule>('ShinoApps');
 
@@ -51,6 +54,7 @@ const OPEN = new Set([
   'removed',
   'lost',
   'old-webview',
+  'cancelled',
 ]);
 const CONFIRM = new Set(['yes', 'no', 'limit', 'invalid']);
 
@@ -76,6 +80,10 @@ export const apps = {
           ),
         )
       : Promise.resolve('unsupported');
+  },
+  // The app asked for is no longer wanted: if it comes, it is not shown.
+  cancelOpen() {
+    appsModule()?.cancelOpen?.();
   },
   // at: with its offset. The host shows the words and the time as they are.
   confirmRemind(text: string, at: string): Promise<RemindConfirm> {
@@ -112,7 +120,8 @@ export const apps = {
   answerSend(req: number, result: SendResult) {
     appsModule()?.answerSend(req, result);
   },
-  // The app was closed: 'gone' when its WebView stopped by itself.
+  // The app was closed: 'gone' when its WebView stopped by itself, 'flood' when it said
+  // far too much.
   onClosed(listener: (why: string) => void): () => void {
     return listen('shinoAppClosed', (why) => listener(String(why)));
   },

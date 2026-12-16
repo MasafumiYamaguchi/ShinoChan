@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { apps } from './native/apps.js';
 import { onBack, onHostProps, onShown } from './native/host.js';
 import { notify } from './native/notify.js';
-import { checkJobs } from './state/apps.js';
+import { cancelOpening, checkJobs } from './state/apps.js';
 import { follow, resume, sendFromApp } from './state/chat.js';
 import { readInsets } from './state/insets.js';
 import { restoreLink, setShown, useLink } from './state/link.js';
@@ -52,6 +52,8 @@ export function Host() {
     const stops = [
       onShown((on) => {
         setShown(on);
+        // Out of sight: an app still on its way is not opened when nobody looks.
+        if (!on) cancelOpening();
         if (on) {
           void loadNotices();
           seeIfLooking();
@@ -70,6 +72,7 @@ export function Host() {
       apps.onSend((ask) => apps.answerSend(ask.req, sendFromApp(ask))),
       apps.onClosed((why) => {
         if (why === 'gone') tellMe('この道具は止まりました');
+        if (why === 'flood') tellMe('この道具は電文が多すぎたので閉じました');
       }),
       notify.onOpen(goToNotice),
       onHostProps(() => {

@@ -34,6 +34,8 @@ export function withOffset(v: string, zoneMinutes?: number): string | null {
 
 // The words as they will be shown and kept: one line, no control or direction marks, not
 // empty, and not too long. Anything else is refused, not mended: what is asked is what is shown.
+// The host's question checks the same (RemindRules.invalid in android/.../RemindAsk.kt):
+// JavaScript's white space trimmed, spaces inside left as they are.
 export function remindText(text: string): string | null {
   const t = text.trim();
   // biome-ignore lint/suspicious/noControlCharactersInRegex: refused

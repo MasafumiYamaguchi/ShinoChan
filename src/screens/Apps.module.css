@@ -22,3 +22,12 @@
 .end {
   height: 26px;
 }
+
+.pair {
+  flex-direction: row;
+  align-items: center;
+}
+
+.gap {
+  width: 8px;
+}
