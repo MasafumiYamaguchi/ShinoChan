@@ -97,14 +97,14 @@
 |---|---|
 | `shino.ready` | Promise。ページを読み終えたら `{theme, appId, version, name}` |
 | `shino.kv.get(k)`・`shino.kv.keys()` | 開いたときの保存の写しから、すぐ返す（無ければ `null`） |
-| `shino.kv.set(k, v)` | JSON にできる値（`null` で消す）。写しはすぐ変わり、Promise は PC に書けたら `true`、断られたら `'invalid'`・`'too_large'` などで reject。鍵 `^[A-Za-z0-9_.-]{1,64}$`（`__proto__` は断る）、値 16 KiB・64 鍵・道具ごと 256 KiB |
+| `shino.kv.set(k, v)` | JSON にできる値（`null` で消す）。写しはすぐ変わり（書きは 0.1 秒まとめ、鍵ごとに最後の値を、1 つの電文 `{op:'set', set:{鍵: JSON の文字列｜null}}` で送る。電文が 60,000 字・64 鍵を超えるなら分ける。器に `'limit'` で断られたらもう一度送る。ホストに断られたら、その鍵は後から書いたものが無ければ PC にある値へ戻す）、Promise は PC に書けたら `true`、断られたら `'invalid'`・`'too_large'` などで reject。鍵 `^[A-Za-z0-9_.-]{1,64}$`（`__proto__` は断る）、値 16 KiB・64 鍵・道具ごと 256 KiB |
 | `localStorage` | 同じ保存（鍵は `ls.` と base64url。64 字を超える鍵は QuotaExceededError）。`Object.keys`・`in`・`getOwnPropertyDescriptor` でも鍵が見える |
 | `shino.send(text, data?)` | Promise。しのに 1 ターン送る。**WebView へのタッチから 5 秒以内**（ホストがタッチの時刻を持つ）、`text` 200 字・`data` JSON 3,000 字まで、道具ごと 10 秒に 1 回、全体で 1 時間に 20 回。断りは `'no_touch'`・`'busy'`・`'sleeping'`・`'limit'`・`'invalid'`・`'lost'`。答えが来ないまま閉じた・15 秒たった送りは、送ったものとして数える（PC に届いたかもしれないので） |
 | `shino.close()` | 閉じる |
 
-送った文は PC の `appLine` と同じ順で整える: 対の無い surrogate を消し、制御文字・幅の無い文字・向きを変える文字を空白に、`[[…]]`・`[[`・`]]`・`[…操作]`・`[画面から…]` を消し、空白（JavaScript の `\s`、U+3000 も）を 1 つにして 1 行に。PC も同じことをするので、本当の門は PC。会話には「<名前>から: <文>」と出る。帯の名前の下にも「<名前>から: <文>」を 5 秒出す。
+送った文は PC の `appLine` と同じ順で整える: 対の無い surrogate を消し、制御文字・幅の無い文字・向きを変える文字を空白に、全角の［］を [ ] にし、`[[…]]`・`[[`・`]]`・`[…操 作]`（間の空白も）・PC の覚え書き `[画面から…]`・`[道具…]` を消し、空白（JavaScript の `\s`、U+3000 も）を 1 つにして 1 行に。PC も同じことをするので、本当の門は PC。会話には「<名前>から: <文>」と出る。帯の名前の下にも「<名前>から: <文>」を 5 秒出す。
 
-**電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）、器→ホスト `{t:'kv', id, set}`・`{t:'send', id, text, data?}`・`{t:'close'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。器は道具からの電文を token bucket（一気に 50、毎秒 50）で通し、超えたものは `'limit'` で断って捨てる。ホストは器からの電文が 1 秒に 60 を超えたら（器を通らない何か）道具を閉じる（`shinoAppClosed` の `flood`、会話に「この道具は電文が多すぎたので閉じました」）。保存の大きさは、ホストも器の `JSON.stringify` と同じ書き方で数える（Android の org.json は `/` を `\/` と書き、数の書き方も違うので、その文字列では数えない）。合計は書くたびに差分で持つ。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
+**電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）、器→ホスト `{t:'kv', id, set}`（鍵はいくつでも）・`{t:'send', id, text, data?}`・`{t:'close'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（`set` は `{鍵: JSON の文字列｜null}`、1〜64 鍵）（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。器は道具からの電文を token bucket（一気に 50、毎秒 50）で通し、超えたものは `'limit'` で断って捨てる。どの 1 秒にも通るのは 100 まで。ホストは器からの電文が 1 秒に 120 を超えたら（器を通らない何か）道具を閉じる（`shinoAppClosed` の `flood`、会話に「この道具は電文が多すぎたので閉じました」）。保存の大きさは、ホストも器の `JSON.stringify` と同じ書き方で数える（Android の org.json は `/` を `\/` と書き、数の書き方も違うので、その文字列では数えない）。合計は書くたびに差分で持つ。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
 
 ### 履歴と記憶（2026-12-14 に足した）
 

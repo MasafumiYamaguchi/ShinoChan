@@ -261,6 +261,34 @@ test('opening: shown on its row, given up from there or by leaving; a late one i
   expect(useUi.getState().said).toBeNull();
 });
 
+test('given up, then opened again: the first answer coming late leaves the second opening', async () => {
+  const answers: ((r: string) => void)[] = [];
+  rs.stubGlobal('NativeModules', {
+    ShinoApps: {
+      can: () => true,
+      open: (_id: string, _theme: string, done: (r: string) => void) => {
+        answers.push(done);
+      },
+      cancelOpen: () => {},
+      confirmRemind: () => {},
+      answerSend: () => {},
+    },
+  });
+  const { getByText, unmount } = screen();
+  await settle();
+  await tap('家計簿');
+  await tap('開くのをやめる');
+  await act(() => new Promise<void>((r) => setTimeout(r, 450)));
+  await tap('家計簿');
+  expect(answers).toHaveLength(2);
+  await act(async () => answers[0]?.('cancelled'));
+  expect(useApps.getState().opening).toBe('a_k3f9x2m1');
+  expect(getByText('開いています…')).toBeInTheDocument();
+  await act(async () => answers[1]?.('ok'));
+  expect(useApps.getState().opening).toBeNull();
+  unmount();
+});
+
 test('a card whose job the PC can no longer tell of says so', async () => {
   addCard({
     id: 'app-t2-1',

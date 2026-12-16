@@ -165,8 +165,14 @@ const OPEN_WORDS: Record<Exclude<OpenResult, 'ok' | 'cancelled'>, string> = {
   unsupported: 'このアプリでは道具を開けません',
 };
 
+// Each open's own number: an open that was given up (and the same app opened again) does
+// not touch the one after it.
+let openNth = 0;
+
 export async function openApp(id: string) {
   if (useApps.getState().opening) return;
+  const nth = ++openNth;
+  const mine = () => nth === openNth && useApps.getState().opening === id;
   set({ opening: id });
   try {
     const result = await host.open(id, useTheme.getState().theme);
@@ -175,13 +181,13 @@ export async function openApp(id: string) {
       if (useApps.getState().load === 'ready') void loadApps();
       return;
     }
-    if (result === 'cancelled' || useApps.getState().opening !== id) return;
+    if (result === 'cancelled' || !mine()) return;
     if (result === 'unknown') {
       set((s) => ({ list: s.list.filter((a) => a.id !== id) }));
     }
     tellMe(OPEN_WORDS[result]);
   } finally {
-    if (useApps.getState().opening === id) set({ opening: null });
+    if (mine()) set({ opening: null });
   }
 }
 
@@ -189,6 +195,7 @@ export async function openApp(id: string) {
 // host drops it if it comes.
 export function cancelOpening() {
   if (!useApps.getState().opening) return;
+  openNth++;
   host.cancelOpen();
   set({ opening: null });
 }
