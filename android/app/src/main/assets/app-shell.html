@@ -32,6 +32,9 @@ const ShinoShell = (() => {
   const PORT_WORD = 'shino-port';
   // Messages longer than this are dropped (but the first, the app itself).
   const MESSAGE_MAX = 65536;
+  // What the app may say: so many messages at once, and so many more each second.
+  const BURST = 50;
+  const PER_SECOND = 50;
   const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
   const LIMITS = {
     value: 16384,
@@ -67,7 +70,7 @@ const ShinoShell = (() => {
     const store = new Map();
     const kv0 = boot.kv && typeof boot.kv === 'object' ? boot.kv : {};
     Object.keys(kv0).forEach((k) => {
-      if (KEY.test(k) && kv0[k] !== null && kv0[k] !== undefined) store.set(k, JSON.stringify(kv0[k]));
+      if (KEY.test(k) && k !== '__proto__' && kv0[k] !== null && kv0[k] !== undefined) store.set(k, JSON.stringify(kv0[k]));
     });
     const weight = (k, s) => k.length + utf8(s);
     const total = () => {
@@ -105,7 +108,7 @@ const ShinoShell = (() => {
 
     // null when written here; else why not ('invalid', 'too_large').
     const write = (key, s) => {
-      if (!KEY.test(key)) return 'invalid';
+      if (!KEY.test(key) || key === '__proto__') return 'invalid';
       if (s === null) {
         store.delete(key);
         return null;
@@ -192,6 +195,14 @@ const ShinoShell = (() => {
           if (typeof p === 'string' && !(p in t)) t.removeItem(p);
           return true;
         },
+        // Object.keys(localStorage), 'x' in localStorage, for…in: the items, as a Storage.
+        has: (t, p) => p in t || (typeof p === 'string' && t.getItem(p) !== null),
+        ownKeys: (t) => names(t),
+        getOwnPropertyDescriptor: (t, p) => {
+          if (typeof p !== 'string' || p in t) return undefined;
+          const v = t.getItem(p);
+          return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true };
+        },
       });
     // sessionStorage: only while the app is open.
     const session = new Map();
@@ -216,7 +227,9 @@ const ShinoShell = (() => {
     };
     Object.defineProperty(sessionBase, 'length', {
       get: () => session.size,
+      configurable: true,
     });
+    const names = (t) => (t === sessionBase ? Array.from(session.keys()) : lsKeys().map(lsName));
     const fix = (name, value) => {
       try {
         Object.defineProperty(w, name, { value: value, writable: false, configurable: false, enumerable: true });
@@ -303,7 +316,8 @@ const ShinoShell = (() => {
       colors: COLORS[theme],
       limits: LIMITS,
     };
-    const json = JSON.stringify(boot)
+    // A string for JSON.parse, never code: no value can end the script or be read as JS.
+    const literal = JSON.stringify(JSON.stringify(boot))
       .replace(/</g, '\\u003c')
       .replace(/\u2028/g, '\\u2028')
       .replace(/\u2029/g, '\\u2029');
@@ -313,7 +327,7 @@ const ShinoShell = (() => {
       '<meta http-equiv="x-dns-prefetch-control" content="off">' +
       '<meta http-equiv="Content-Security-Policy" content="' + CSP + '">' +
       '<meta name="referrer" content="no-referrer">' +
-      '<script>(' + prelude.toString() + ')(' + json + ');</' + 'script>' +
+      '<script>(' + prelude.toString() + ')(JSON.parse(' + literal + '));</' + 'script>' +
       html
     );
   }
@@ -353,7 +367,7 @@ const ShinoShell = (() => {
     if (d.op === 'close') return { host: { t: 'close' } };
     if (!isId(d.id)) return null;
     if (d.op === 'set') {
-      if (typeof d.key !== 'string' || !KEY.test(d.key)) return refuse('invalid');
+      if (typeof d.key !== 'string' || !KEY.test(d.key) || d.key === '__proto__') return refuse('invalid');
       const set = Object.create(null);
       if (d.value === null) set[d.key] = null;
       else {
@@ -391,8 +405,22 @@ const ShinoShell = (() => {
     return m;
   }
 
+  // So many messages at once, then so many a second. take(now): false when there is none left.
+  function bucket(now) {
+    let tokens = BURST;
+    let filled = now;
+    return (at) => {
+      tokens = Math.min(BURST, tokens + ((at - filled) / 1000) * PER_SECOND);
+      filled = at;
+      if (tokens < 1) return false;
+      tokens -= 1;
+      return true;
+    };
+  }
+
   function start(win) {
     const doc = win.document;
+    const take = bucket(Date.now());
     let port = null;
     let frame = null;
     const toHost = (m) => {
@@ -432,6 +460,11 @@ const ShinoShell = (() => {
         return;
       }
       if (!frame || !port || e.source !== frame.contentWindow) return;
+      // Too many: refused here, and the host never hears of them.
+      if (!take(Date.now())) {
+        if (e.data && isId(e.data.id)) toTool({ ch: 'shino', re: e.data.id, ok: false, v: 'limit' });
+        return;
+      }
       const ua = win.navigator.userActivation;
       const out = fromTool(e.data, ua ? ua.isActive === true : true);
       if (!out) return;
@@ -445,6 +478,8 @@ const ShinoShell = (() => {
     PORT_WORD: PORT_WORD,
     MESSAGE_MAX: MESSAGE_MAX,
     LIMITS: LIMITS,
+    BURST: BURST,
+    bucket: bucket,
     COLORS: COLORS,
     prelude: prelude,
     srcdocOf: srcdocOf,

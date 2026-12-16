@@ -20,6 +20,8 @@ type Shell = {
     text: number;
     data: number;
   };
+  BURST: number;
+  bucket: (now: number) => (at: number) => boolean;
   COLORS: Record<'light' | 'dark', Record<string, string>>;
   prelude: (boot: unknown) => void;
   srcdocOf: (init: unknown) => string;
@@ -106,8 +108,9 @@ test('the frame gets the head first, the values as data, then the app without it
       '<!doctype html><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta http-equiv="Content-Security-Policy"',
     ),
   ).toBe(true);
-  // One script: the prelude. A value never ends it.
+  // One script: the prelude. A value never ends it, and is only a string for JSON.parse.
   expect(doc.split('</script>')).toHaveLength(2);
+  expect(doc).toContain(')(JSON.parse("{');
   expect(doc).not.toContain('\u2028');
   expect(doc.endsWith('<html><body>x</body></html>')).toBe(true);
   expect(doc).not.toMatch(/<!DOCTYPE html>\n/);
@@ -155,13 +158,12 @@ test('what the frame asks is checked before the host hears of it', () => {
   ).toMatchObject({
     set: { items: null },
   });
-  const proto = fromTool(
-    { ch: 'shino', id: 4, op: 'set', key: '__proto__', value: '{"a":1}' },
-    true,
-  );
-  expect(JSON.stringify(proto?.host)).toBe(
-    '{"t":"kv","id":4,"set":{"__proto__":{"a":1}}}',
-  );
+  expect(
+    fromTool(
+      { ch: 'shino', id: 4, op: 'set', key: '__proto__', value: '{"a":1}' },
+      true,
+    )?.re,
+  ).toMatchObject({ v: 'invalid' });
   for (const [key, value, why] of [
     ['a/b', '1', 'invalid'],
     ['x'.repeat(65), '1', 'invalid'],
@@ -251,7 +253,7 @@ test('one port, from the host, before the app; the app in a frame with scripts o
     referrerpolicy: 'no-referrer',
     title: '家計簿',
   });
-  expect(frame.srcdoc).toContain('"appId":"a_k3f9x2m1"');
+  expect(frame.srcdoc).toContain('\\"appId\\":\\"a_k3f9x2m1\\"');
   expect(win.document.documentElement.style.background).toBe(
     shell.COLORS.dark.bg,
   );
@@ -336,10 +338,11 @@ type Store = Record<string, unknown> & {
 };
 function run(kv: Record<string, unknown> = init.kv) {
   const f = frameWindow();
-  const boot = JSON.parse(
-    /\)\((\{.*\})\);<\/script>/.exec(shell.srcdocOf({ ...init, kv }))?.[1] ??
-      '{}',
-  );
+  const literal =
+    /\(JSON\.parse\(("(?:[^"\\]|\\.)*")\)\);<\/script>/.exec(
+      shell.srcdocOf({ ...init, kv }),
+    )?.[1] ?? '"{}"';
+  const boot = JSON.parse(JSON.parse(literal));
   new Function(
     'window',
     'document',
@@ -460,4 +463,42 @@ test('shino.send: its word back, or why not', async () => {
   );
   shino.close();
   expect(posted[posted.length - 1]).toEqual({ ch: 'shino', op: 'close' });
+});
+
+test('so many messages at once, then so many a second; the rest refused before the host', () => {
+  const take = shell.bucket(0);
+  let n = 0;
+  while (take(0)) n++;
+  expect(n).toBe(shell.BURST);
+  expect(take(10)).toBe(false);
+  expect(take(100)).toBe(true);
+  const { win, fire, frame, toFrame } = shellWindow();
+  load(win);
+  const sent: string[] = [];
+  const port = {
+    postMessage: (s: string) => sent.push(s),
+    onmessage: null as Listener | null,
+  };
+  fire({ source: null, data: shell.PORT_WORD, ports: [port] });
+  port.onmessage?.({ data: JSON.stringify(init) });
+  for (let id = 1; id <= shell.BURST + 5; id++)
+    fire({
+      source: frame.contentWindow,
+      data: { ch: 'shino', id, op: 'set', key: 'n', value: '1' },
+    });
+  expect(sent.length).toBeLessThanOrEqual(shell.BURST + 1);
+  expect(toFrame[toFrame.length - 1]).toMatchObject({ ok: false, v: 'limit' });
+});
+
+test('localStorage looks like a Storage to Object.keys and in; __proto__ is not a key', async () => {
+  const { ls, shino } = run(JSON.parse('{"__proto__":1,"ok":2}'));
+  expect(shino.kv.keys()).toEqual(['ok']);
+  ls.setItem('a', '1');
+  ls.b = '2';
+  expect(Object.keys(ls).sort()).toEqual(['a', 'b']);
+  expect('a' in ls).toBe(true);
+  expect('none' in ls).toBe(false);
+  expect(Object.getOwnPropertyDescriptor(ls, 'a')?.value).toBe('1');
+  await expect(shino.kv.set('__proto__', 1)).rejects.toBe('invalid');
+  await flush();
 });
