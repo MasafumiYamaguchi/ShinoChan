@@ -3,6 +3,7 @@ package dev.shinochan.app
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -46,7 +47,16 @@ class MainActivity : ComponentActivity() {
         val devUrl = Dev.url(intent)
         val root = FrameLayout(this)
         // Added after the page's back: while an app is open, back closes it first.
-        apps = AppHost(this, root, AppDoor(HttpService.client) { Link.of(notify.keep) }) { event, args -> send(event, *args) }
+        apps = AppHost(
+            this,
+            root,
+            AppDoor(HttpService.client) { Link.of(notify.keep) },
+            toPage = { event, args -> send(event, *args) },
+            cover = { on ->
+                view.importantForAccessibility =
+                    if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            },
+        )
         val remind = RemindAsk(this)
         view = LynxViewBuilder().apply {
             val own = TextBoxes.behaviors

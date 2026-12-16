@@ -35,6 +35,8 @@ class AppHost(
     private val door: AppDoor,
     // A JS event for the page.
     private val toPage: (event: String, args: Array<Any>) -> Unit,
+    // The page under it is hidden from accessibility while an app is open (true).
+    private val cover: (Boolean) -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -51,12 +53,15 @@ class AppHost(
     ) {
         var port: WebMessagePort? = null
         var touched: Long? = null
+        val flood = Flood()
         val batch = KvBatch()
         var batching = false
 
         // Words for her waiting for the page's answer: the page's number → the shell's id.
-        val sends = HashMap<Int, Int>()
+        val sends = HashMap<Int, Pending>()
     }
+
+    private class Pending(val id: Int, val text: String)
 
     private var open: Open? = null
     private var asking = 0
@@ -72,7 +77,9 @@ class AppHost(
             io.execute {
                 val got = fetch(id)
                 main.post {
-                    if (mine != asking || activity.isDestroyed) return@post done("lost")
+                    if (activity.isDestroyed) return@post done("lost")
+                    // Given up meanwhile (the page went on, or another was asked for).
+                    if (mine != asking) return@post done("cancelled")
                     when (got) {
                         is AppDoor.Got.No -> done(got.why)
                         is AppDoor.Got.Ok -> {
@@ -84,6 +91,9 @@ class AppHost(
             }
         }
     }
+
+    // The page no longer wants the app it asked for: if it comes, it is not shown.
+    fun cancelOpen() = main.post { ++asking }.let { }
 
     private fun fetch(id: String): AppDoor.Got<Pair<AppDoc, JSONObject>> {
         val doc = door.doc(id)
@@ -116,10 +126,18 @@ class AppHost(
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        // What was last sent to her, under the name: 「<名前>から: …」.
         val status = TextView(activity).apply {
             setTextColor(muted)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+        val words = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val shut = TextView(activity).apply {
             text = "×"
@@ -134,8 +152,7 @@ class AppHost(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(4), 0)
-            addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) })
+            addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(shut, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         lateinit var opened: Open
@@ -157,7 +174,7 @@ class AppHost(
         }
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)))
+            addView(strip, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
             addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         val box = FrameLayout(activity).apply {
@@ -179,6 +196,7 @@ class AppHost(
         root.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         ViewCompat.requestApplyInsets(box)
         back.isEnabled = true
+        cover(true)
         val shell = activity.assets.open(AppView.SHELL).use { it.readBytes().toString(Charsets.UTF_8) }
         web.loadDataWithBaseURL("${AppView.ORIGIN}/", shell, "text/html", "utf-8", null)
     }
@@ -191,7 +209,10 @@ class AppHost(
         ports[0].setWebMessageCallback(
             object : WebMessagePort.WebMessageCallback() {
                 override fun onMessage(port: WebMessagePort, message: WebMessage) {
-                    if (open === o) heard(o, FromShell.read(message.data))
+                    if (open !== o) return
+                    // More than the shell lets through: something else speaks. Closed.
+                    if (o.flood.hit(SystemClock.uptimeMillis())) return close("flood")
+                    heard(o, FromShell.read(message.data))
                 }
             },
             main,
@@ -227,10 +248,10 @@ class AppHost(
                 }
                 if (why != null) return reply(o, ToShell.re(m.id, false, why))
                 val req = ++reqs
-                o.sends[req] = m.id
+                o.sends[req] = Pending(m.id, text)
                 toPage("shinoAppSend", arrayOf(req, o.app.id, o.app.name, o.app.version, text, data ?: ""))
-                // No answer from the page: it is not going.
-                main.postDelayed({ answerHere(req, "lost") }, ANSWER_MS)
+                // No answer from the page: it may have gone, so it counts.
+                main.postDelayed({ answerHere(req, "lost", taken = true) }, ANSWER_MS)
             }
         }
     }
@@ -256,22 +277,23 @@ class AppHost(
     }
 
     // The page's answer to shinoAppSend (any thread).
-    fun answerSend(req: Int, result: String) = main.post { answerHere(req, result) }
+    fun answerSend(req: Int, result: String) = main.post { answerHere(req, result, taken = result == "ok") }.let { }
 
-    private fun answerHere(req: Int, result: String) {
+    private fun answerHere(req: Int, result: String, taken: Boolean) {
         val o = open ?: return
-        val id = o.sends.remove(req) ?: return
+        val sent = o.sends.remove(req) ?: return
         val ok = result == "ok"
-        gate.done(o.app.id, SystemClock.uptimeMillis(), ok)
-        reply(o, ToShell.re(id, ok, if (ok) null else result))
+        gate.done(o.app.id, SystemClock.uptimeMillis(), taken)
+        reply(o, ToShell.re(sent.id, ok, if (ok) null else result))
         if (ok) {
-            o.status.text = "しのに送りました"
-            main.postDelayed({ if (open === o) o.status.text = "" }, STATUS_MS)
+            o.status.text = "${o.app.name}から: ${sent.text}"
+            o.status.visibility = View.VISIBLE
+            main.postDelayed({ if (open === o) o.status.visibility = View.GONE }, STATUS_MS)
         }
     }
 
-    // why: 'closed' (its × or shino.close), 'back', 'gone' (its renderer stopped), 'other'
-    // (another app), 'page' (the page went away). The page hears of it.
+    // why: 'closed' (its × or shino.close), 'back', 'gone' (its renderer stopped), 'flood' (too
+    // many messages), 'other' (another app), 'page' (the page went away). The page hears of it.
     fun close(why: String) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post { close(why) }
@@ -282,10 +304,13 @@ class AppHost(
         back.isEnabled = false
         // What was written is still sent.
         save(o)
-        o.sends.keys.toList().forEach { req -> o.sends.remove(req); gate.done(o.app.id, SystemClock.uptimeMillis(), false) }
+        // Cut off while the page sent them: they may have gone, so they count.
+        repeat(o.sends.size) { gate.done(o.app.id, SystemClock.uptimeMillis(), true) }
+        o.sends.clear()
         o.port?.close()
         root.removeView(o.box)
         o.web.destroy()
+        cover(false)
         toPage("shinoAppClosed", arrayOf(why))
     }
 
@@ -299,6 +324,6 @@ class AppHost(
         const val PORT_WORD = "shino-port"
         const val LOCAL = "a_00000000"
         const val ANSWER_MS = 15_000L
-        const val STATUS_MS = 3_000L
+        const val STATUS_MS = 5_000L
     }
 }

@@ -100,6 +100,71 @@ class KvTest {
     }
 
     @Test
+    fun `the total is kept as values come and go, and a refused write changes nothing`() {
+        val kv = KvCopy(JSONObject("""{"a":"xyz"}"""))
+        assertEquals(1 + 5, kv.total)
+        assertNull(kv.write(mapOf("a" to "1", "bb" to "[1,2]")))
+        assertEquals(1 + 1 + 2 + 5, kv.total)
+        assertNull(kv.write(mapOf("a" to null)))
+        assertEquals(2 + 5, kv.total)
+        assertEquals("too_large", kv.write(mapOf("c" to "1", "d" to "\"${"x".repeat(16_383)}\"")))
+        assertEquals(2 + 5, kv.total)
+        assertNull(kv.get("c"))
+    }
+
+    @Test
+    fun `values are counted as the shell writes them, not as Android's org json does`() {
+        // Android's JSONStringer writes / as \/ (one byte more each) and 1.0 as 1.0: the shell's
+        // JSON.stringify writes a/b and 1. The host counts the shell's text.
+        val android = """{"u":"a\/b","n":1.0}"""
+        val kv = FromShell.read("""{"t":"kv","id":1,"set":{"u":"a/b","n":1.0}}""") as FromShell.Kv
+        assertEquals("\"a/b\"", kv.set["u"])
+        assertEquals("1", kv.set["n"])
+        val copy = KvCopy(JSONObject(android))
+        assertEquals("\"a/b\"", copy.get("u"))
+        assertEquals(1 + 5 + 1 + 1, copy.total)
+        // A value just at the limit with slashes in it: within it, as the shell counts.
+        val slashes = "\"${"/".repeat(AppRules.VALUE_MAX - 2)}\""
+        assertNull(KvCopy(JSONObject()).write(mapOf("s" to slashes)))
+        val read = FromShell.read("""{"t":"kv","id":2,"set":{"s":${slashes}}}""") as FromShell.Kv
+        assertEquals(AppRules.VALUE_MAX, AppRules.utf8(read.set.getValue("s")!!))
+    }
+}
+
+class JsJsonTest {
+    @Test
+    fun `strings as JSON stringify writes them`() {
+        assertEquals("\"a/b\"", JsJson.write("a/b"))
+        assertEquals("\"\\u0001\\n\\t\\\"\\\\\"", JsJson.write("\u0001\n\t\"\\"))
+        assertEquals("\"\u2028あ😀\"", JsJson.write("\u2028あ😀"))
+        // Half a pair, as \udxxx.
+        assertEquals("\"\\ud800x\"", JsJson.write("\ud800x"))
+        assertEquals("""{"a":[1,"x",null,true]}""", JsJson.write(JSONObject("""{"a":[1,"x",null,true]}""")))
+    }
+
+    @Test
+    fun `numbers as Number toString writes them`() {
+        val cases = listOf(
+            0.1 to "0.1", 1.0 to "1", -0.0 to "0", 1e20 to "100000000000000000000", 1e21 to "1e+21",
+            1.5e300 to "1.5e+300", 1e-7 to "1e-7", 0.000001 to "0.000001", 123.456 to "123.456",
+            -2.5 to "-2.5", Double.NaN to "null", Double.POSITIVE_INFINITY to "null",
+        )
+        for ((d, js) in cases) assertEquals("$d", js, JsJson.number(d, null))
+        assertEquals("123456789012", JsJson.number(123456789012.0, "123456789012"))
+        assertEquals("""{"n":150}""", JsJson.write(JSONObject("""{"n":150}""")))
+    }
+}
+
+class FloodTest {
+    @Test
+    fun `more than so many a second is a flood`() {
+        val flood = Flood(60)
+        for (i in 0 until 60) assertFalse(flood.hit(1_000L + i))
+        assertTrue(flood.hit(1_500))
+        assertFalse(Flood(60).also { f -> repeat(60) { f.hit(0) } }.hit(1_000))
+    }
+
+    @Test
     fun `saved values go in batches within 32 KiB, the latest of each`() {
         val batch = KvBatch()
         batch.add(1, mapOf("a" to "1"))
@@ -128,6 +193,11 @@ class SendTest {
         assertEquals("合計", AppRules.appText("[道具の操作]合計[[ui]]"))
         assertEquals("a b", AppRules.appText("a [[x]] b"))
         assertEquals("abc", AppRules.appText("a[[[[ui]]]]bc").replace(" ", ""))
+        assertEquals("歯医者", AppRules.appText("[画面からリマインドを入れた]歯医者"))
+        assertEquals("x", AppRules.appText("[ツールの操作]x"))
+        // JavaScript's white space, U+3000 too: one space, none at the ends.
+        assertEquals("a b", AppRules.appText("\u3000a\u3000\u3000\u00a0b\u3000"))
+        assertEquals("a b", AppRules.oneLine("a\u3000 \u2003b", 200))
         assertEquals(200, AppRules.appText("x".repeat(300)).length)
         // Not half a pair.
         assertEquals(199, AppRules.oneLine("x".repeat(199) + "😀", 200).length)
@@ -168,8 +238,15 @@ class RemindRulesTest {
         val text = ask.getString("text")
         val at = ask.getString("at")
         assertFalse(RemindRules.invalid(text, at))
-        assertEquals("12月17日(木) 15:00", RemindRules.label("2026-12-17T15:00:00+09:00", tokyo))
-        assertEquals("12月17日(木) 15:00\n『歯医者』", RemindRules.message("歯医者", "2026-12-17T06:00:00Z", tokyo))
+        val now = java.time.Instant.parse("2026-12-16T00:00:00Z")
+        assertEquals("12月17日(木) 15:00", RemindRules.label("2026-12-17T15:00:00+09:00", tokyo, now))
+        assertEquals("12月17日(木) 15:00\n『歯医者』", RemindRules.message("歯医者", "2026-12-17T06:00:00Z", tokyo, now))
+        // Not this year: with its year.
+        assertEquals("2027年1月5日(火) 9:00", RemindRules.label("2027-01-05T09:00:00+09:00", tokyo, now))
+        // The rule of remindText: spaces inside stay, none at the ends (JavaScript's, U+3000 too).
+        assertFalse(RemindRules.invalid("歯医者  行く", "2026-12-17T15:00:00+09:00"))
+        assertTrue(RemindRules.invalid(" 歯医者", "2026-12-17T15:00:00+09:00"))
+        assertTrue(RemindRules.invalid("歯医者\u3000", "2026-12-17T15:00:00+09:00"))
         assertTrue(RemindRules.invalid("歯医者", "2026-12-17T15:00:00"))
         assertTrue(RemindRules.invalid("歯医者\n行く", "2026-12-17T15:00:00+09:00"))
         assertTrue(RemindRules.invalid("\u202e歯医者", "2026-12-17T15:00:00+09:00"))
@@ -193,6 +270,19 @@ class AppViewTest {
         assertEquals(120, AppView.majorOf("120.0.6099.230"))
         assertNull(AppView.majorOf("dev"))
         assertNull(AppView.majorOf(null))
+    }
+
+    @Test
+    fun `the WebView makes data and blob itself, and only the frame's srcdoc or blank may load`() {
+        assertTrue(AppView.ownBytes("data"))
+        assertTrue(AppView.ownBytes("blob"))
+        assertFalse(AppView.ownBytes("https"))
+        assertFalse(AppView.ownBytes(null))
+        assertTrue(AppView.frameMayLoad(false, "about:srcdoc"))
+        assertTrue(AppView.frameMayLoad(false, "about:blank"))
+        assertFalse(AppView.frameMayLoad(true, "about:srcdoc"))
+        assertFalse(AppView.frameMayLoad(false, "https://shino-app.invalid/"))
+        assertFalse(AppView.frameMayLoad(false, "data:text/html,x"))
     }
 
     @Test

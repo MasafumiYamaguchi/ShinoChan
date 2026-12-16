@@ -49,7 +49,7 @@ object Dev {
 
     // A page of the debug APK's own as an app (assets/app-attacks, the device check in
     // docs/connection.md): `--es app net`, and where the check's receivers listen,
-    // `--es receiver 192.168.1.20:8787` (a private address of the test machine). Without
+    // `--es receiver <private address of the test machine>:8787`. Without
     // one the pages aim at a name that resolves nowhere.
     fun app(context: Context, intent: Intent): Pair<String, String>? {
         val name = intent.getStringExtra("app")?.takeIf { PAGE.matches(it) } ?: return null

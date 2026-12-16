@@ -24,11 +24,16 @@ object RemindRules {
     const val PER_MINUTE = 3
 
     private val WHEN = DateTimeFormatter.ofPattern("M月d日(E) H:mm", Locale.JAPAN)
+    private val WHEN_YEAR = DateTimeFormatter.ofPattern("yyyy年M月d日(E) H:mm", Locale.JAPAN)
+    private val REFUSED = Regex("[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]")
 
-    // null when it can be shown: one line already (no controls, no direction marks), and a
-    // time with its offset.
+    // The rule of remindText in src/state/remind.ts, the same: the words as they are (with
+    // JavaScript's white space trimmed off already), not empty, no control or direction
+    // characters, at most TEXT_MAX; spaces inside are left as they are. And a time with its
+    // offset.
     fun invalid(text: String, at: String): Boolean {
-        if (text.isEmpty() || text != AppRules.oneLine(text, TEXT_MAX)) return true
+        if (text.isEmpty() || text != AppRules.jsTrim(text) || text.length > TEXT_MAX) return true
+        if (REFUSED.containsMatchIn(text)) return true
         return parse(at) == null
     }
 
@@ -38,12 +43,14 @@ object RemindRules {
         null
     }
 
-    // 「12月17日(木) 15:00」, in the phone's zone.
-    fun label(at: String, zone: ZoneId = ZoneId.systemDefault()): String? =
-        parse(at)?.atZoneSameInstant(zone)?.format(WHEN)
+    // 「12月17日(木) 15:00」 in the phone's zone; with the year when it is not this one.
+    fun label(at: String, zone: ZoneId = ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()): String? {
+        val time = parse(at)?.atZoneSameInstant(zone) ?: return null
+        return time.format(if (time.year == now.atZone(zone).year) WHEN else WHEN_YEAR)
+    }
 
-    fun message(text: String, at: String, zone: ZoneId = ZoneId.systemDefault()) =
-        "${label(at, zone)}\n『$text』"
+    fun message(text: String, at: String, zone: ZoneId = ZoneId.systemDefault(), now: java.time.Instant = java.time.Instant.now()) =
+        "${label(at, zone, now)}\n『$text』"
 
     // Asked too often: once in GAP_MS, PER_MINUTE a minute.
     fun tooOften(asked: List<Long>, now: Long): Boolean {

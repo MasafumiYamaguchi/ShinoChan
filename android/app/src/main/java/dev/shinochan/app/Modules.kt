@@ -150,6 +150,9 @@ class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun open(id: String, theme: String, done: Callback) = calls.host.open(id, theme) { done.invoke(it) }
 
     @LynxMethod
+    fun cancelOpen() = calls.host.cancelOpen()
+
+    @LynxMethod
     fun confirmRemind(text: String, at: String, done: Callback) = calls.remind.ask(text, at) { done.invoke(it) }
 
     @LynxMethod

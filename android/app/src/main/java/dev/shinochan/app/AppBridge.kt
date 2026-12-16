@@ -1,5 +1,7 @@
 package dev.shinochan.app
 
+import java.math.BigDecimal
+import java.math.BigInteger
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -28,42 +30,169 @@ object AppRules {
     // Saved values wait this long for others to go with them.
     const val BATCH_MS = 500L
 
+    // The shell lets an app say 50 things a second; more than this from the shell is not it.
+    const val FLOOD_PER_S = 60
+
     val KEY = Regex("^[A-Za-z0-9_.-]{1,64}$")
     val APP_ID = Regex("^a_[0-9a-z]{8}$")
 
+    // A key of the saved values (not __proto__, which a page's object would take as its own).
+    fun keyOk(key: String) = KEY.matches(key) && key != "__proto__"
+
+    // What JavaScript's \s and trim() take as white space (Java's \s and trim() take less).
+    const val JS_SPACE = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF"
+    private val SPACES = Regex("[$JS_SPACE]+")
+    private val EDGES = Regex("^[$JS_SPACE]+|[$JS_SPACE]+$")
+    fun jsTrim(text: String) = text.replace(EDGES, "")
+
     private val BIDI = Regex("[\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]")
     private val CONTROL = Regex("[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]")
-    private val SPACE = Regex("\\s+")
-
-    // Marks the PC reads as its own: [道具の操作] and the like, [[ui]], [[…]].
-    private val MARKS = Regex("\\[[^\\[\\]]*操作\\]|\\[\\[[^\\[\\]]*\\]\\]")
 
     // One line: no direction marks, controls as spaces, spaces as one, cut at max UTF-16
-    // units without half a pair (as oneLine in src/door/client.ts).
+    // units without half a pair (as oneLine in src/door/client.ts, with JavaScript's spaces).
     fun oneLine(text: String, max: Int): String {
-        val flat = text.replace(BIDI, "").replace(CONTROL, " ").replace(SPACE, " ").trim()
+        val flat = jsTrim(text.replace(BIDI, "").replace(CONTROL, " ").replace(SPACES, " "))
         if (flat.length <= max) return flat
         val end = if (Character.isHighSurrogate(flat[max - 1])) max - 1 else max
-        return flat.substring(0, end).trim()
+        return jsTrim(flat.substring(0, end))
     }
 
-    // An app's words for her: one line, without the PC's marks.
+    // As the PC's appLine (apps-run.ts): what is cut out, and in that order. The PC does it
+    // again and is the real gate; [画面から…] is the PC's mark of a screen's reminder.
+    private val APP_CUT = Regex("[\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff]")
+    private val DOUBLE_MARK = Regex("\\[\\[[^\\]]*\\]\\]")
+    private val HALF_MARK = Regex("\\[\\[|\\]\\]")
+    private val ACT_MARK = Regex("\\[[^\\[\\]]*操作\\]")
+    private val SCREEN_MARK = Regex("\\[画面から[^\\[\\]]*\\]")
+
+    // An app's words for her: one line, without the PC's marks, at most TEXT_MAX.
     fun appText(text: String): String {
-        var t = oneLine(text, Int.MAX_VALUE)
-        while (true) {
-            val next = t.replace(MARKS, " ")
-            if (next == t) break
-            t = next
+        val whole = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                Character.isHighSurrogate(c) && i + 1 < text.length && Character.isLowSurrogate(text[i + 1]) -> {
+                    whole.append(c).append(text[i + 1])
+                    i++
+                }
+                // Half a pair goes.
+                Character.isSurrogate(c) -> Unit
+                else -> whole.append(c)
+            }
+            i++
         }
-        return oneLine(t, TEXT_MAX)
+        val t = whole.toString().replace(APP_CUT, " ")
+            .replace(DOUBLE_MARK, "").replace(HALF_MARK, "").replace(ACT_MARK, "").replace(SCREEN_MARK, "")
+            .replace(SPACES, " ")
+        return oneLine(jsTrim(t), TEXT_MAX)
     }
 
     fun utf8(s: String) = s.toByteArray(Charsets.UTF_8).size
 
-    // A JSON value as its text ([…] put round it and taken off: org.json writes any value so).
-    fun jsonText(value: Any?): String {
-        val s = JSONArray().put(value ?: JSONObject.NULL).toString()
-        return s.substring(1, s.length - 1)
+    // A JSON value as the shell's JSON.stringify writes it, so that sizes are counted alike.
+    fun jsonText(value: Any?): String = JsJson.write(value)
+}
+
+// JSON as JavaScript's JSON.stringify writes it, for the values org.json reads. Android's
+// org.json writes / as \/ and numbers its own way: its text is never what is counted or sent.
+object JsJson {
+    fun write(value: Any?): String = StringBuilder().also { put(it, value) }.toString()
+
+    private fun put(out: StringBuilder, v: Any?) {
+        when (v) {
+            null, JSONObject.NULL -> out.append("null")
+            is Boolean -> out.append(v)
+            is String -> string(out, v)
+            is Int, is Long, is Short, is Byte, is BigInteger -> out.append(number(v.toString().toDouble(), v.toString()))
+            is Number -> out.append(number(v.toDouble(), null))
+            is JSONArray -> {
+                out.append('[')
+                for (i in 0 until v.length()) {
+                    if (i > 0) out.append(',')
+                    put(out, v.opt(i))
+                }
+                out.append(']')
+            }
+            is JSONObject -> {
+                out.append('{')
+                var first = true
+                for (k in v.keys()) {
+                    if (!first) out.append(',')
+                    first = false
+                    string(out, k)
+                    out.append(':')
+                    put(out, v.opt(k))
+                }
+                out.append('}')
+            }
+            else -> string(out, v.toString())
+        }
+    }
+
+    fun string(out: StringBuilder, s: String) {
+        out.append('"')
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            when {
+                c == '"' -> out.append("\\\"")
+                c == '\\' -> out.append("\\\\")
+                c == '\b' -> out.append("\\b")
+                c == '\u000C' -> out.append("\\f")
+                c == '\n' -> out.append("\\n")
+                c == '\r' -> out.append("\\r")
+                c == '\t' -> out.append("\\t")
+                c < ' ' -> out.append("\\u").append(String.format(java.util.Locale.ROOT, "%04x", c.code))
+                Character.isHighSurrogate(c) && i + 1 < s.length && Character.isLowSurrogate(s[i + 1]) -> {
+                    out.append(c).append(s[i + 1])
+                    i++
+                }
+                // Half a pair, as well-formed JSON.stringify writes it.
+                Character.isSurrogate(c) -> out.append("\\u").append(String.format(java.util.Locale.ROOT, "%04x", c.code))
+                else -> out.append(c)
+            }
+            i++
+        }
+        out.append('"')
+    }
+
+    // A number as JavaScript's Number#toString (NaN and Infinity are null). whole: the exact
+    // digits of an integer that was read as one.
+    fun number(d: Double, whole: String?): String {
+        if (d.isNaN() || d.isInfinite()) return "null"
+        if (d == 0.0) return "0"
+        if (whole != null && kotlin.math.abs(d) < 1e21 && whole.trimStart('-').length <= 15) {
+            return whole.trimStart('+')
+        }
+        // The shortest digits that read back as d, and where the point goes.
+        val bd = BigDecimal(d.toString()).stripTrailingZeros()
+        val digits = bd.unscaledValue().abs().toString()
+        val k = digits.length
+        val n = k - bd.scale()
+        val sign = if (d < 0) "-" else ""
+        val body = when {
+            n in k..21 -> digits + "0".repeat(n - k)
+            n in 1..21 -> digits.substring(0, n) + "." + digits.substring(n)
+            n in -5..0 -> "0." + "0".repeat(-n) + digits
+            else -> {
+                val e = n - 1
+                digits.substring(0, 1) + (if (k > 1) "." + digits.substring(1) else "") + "e" + (if (e >= 0) "+" else "-") + kotlin.math.abs(e)
+            }
+        }
+        return sign + body
+    }
+}
+
+// Too many messages from the shell in a second: not the shell's doing.
+class Flood(private val perSecond: Int = AppRules.FLOOD_PER_S) {
+    private val times = ArrayDeque<Long>()
+
+    // true: over the limit.
+    fun hit(now: Long): Boolean {
+        while (times.isNotEmpty() && now - times.first() >= 1_000) times.removeFirst()
+        times.addLast(now)
+        return times.size > perSecond
     }
 }
 
@@ -92,7 +221,7 @@ sealed interface FromShell {
                     val set = o.optJSONObject("set") ?: return null
                     val out = LinkedHashMap<String, String?>()
                     for (key in set.keys()) {
-                        if (!AppRules.KEY.matches(key)) return null
+                        if (!AppRules.keyOk(key)) return null
                         val v = set.get(key)
                         out[key] = if (v == JSONObject.NULL) null else AppRules.jsonText(v)
                     }
@@ -157,33 +286,56 @@ data class AppDoc(val id: String, val name: String, val version: Int, val html: 
 // The saved values of the app that is open, as JSON text: the host's own count of the limits
 // (the shell's may be bypassed by the app).
 class KvCopy(initial: JSONObject) {
+    // Each value's JSON text, and its weight (the key's length and the text's UTF-8 bytes, as
+    // the shell counts): the total is kept as it goes, not counted again each time.
     private val values = LinkedHashMap<String, String>()
+    private val weights = HashMap<String, Int>()
+
+    var total = 0
+        private set
 
     init {
         for (key in initial.keys()) {
             val v = initial.get(key)
-            if (AppRules.KEY.matches(key) && v != JSONObject.NULL) values[key] = AppRules.jsonText(v)
+            if (AppRules.keyOk(key) && v != JSONObject.NULL) put(key, AppRules.jsonText(v), weight(key, AppRules.jsonText(v)))
         }
     }
 
     private fun weight(key: String, value: String) = key.length + AppRules.utf8(value)
 
-    val total get() = values.entries.sumOf { weight(it.key, it.value) }
+    private fun put(key: String, value: String, w: Int) {
+        total += w - (weights[key] ?: 0)
+        values[key] = value
+        weights[key] = w
+    }
 
     // All of them, or none: null when written, else 'too_large'.
     fun write(set: Map<String, String?>): String? {
-        val next = LinkedHashMap(values)
+        var count = values.size
+        var sum = total
+        val new = HashMap<String, Int>()
         for ((key, value) in set) {
-            if (value == null) next.remove(key)
-            else {
-                if (AppRules.utf8(value) > AppRules.VALUE_MAX) return "too_large"
-                next[key] = value
+            val old = weights[key]
+            if (old != null) {
+                count--
+                sum -= old
+            }
+            if (value != null) {
+                val bytes = AppRules.utf8(value)
+                if (bytes > AppRules.VALUE_MAX) return "too_large"
+                val w = key.length + bytes
+                new[key] = w
+                count++
+                sum += w
             }
         }
-        if (next.size > AppRules.KEYS_MAX) return "too_large"
-        if (next.entries.sumOf { weight(it.key, it.value) } > AppRules.APP_MAX) return "too_large"
-        values.clear()
-        values.putAll(next)
+        if (count > AppRules.KEYS_MAX || sum > AppRules.APP_MAX) return "too_large"
+        for ((key, value) in set) {
+            if (value == null) {
+                values.remove(key)
+                total -= weights.remove(key) ?: 0
+            } else put(key, value, new.getValue(key))
+        }
         return null
     }
 
@@ -260,7 +412,8 @@ class SendGate {
         return null
     }
 
-    // Her answer: taken ('ok') counts.
+    // Her answer: taken counts (and so does one never answered, or cut off by closing: it
+    // may have gone).
     fun done(appId: String, now: Long, taken: Boolean) {
         if (going == appId) going = null
         if (!taken) return

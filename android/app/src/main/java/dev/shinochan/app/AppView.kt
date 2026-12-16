@@ -39,6 +39,11 @@ object AppView {
         fun gone()
     }
 
+    fun ownBytes(scheme: String?) = scheme == "data" || scheme == "blob"
+
+    fun frameMayLoad(mainFrame: Boolean, url: String?) =
+        !mainFrame && (url == "about:srcdoc" || url == "about:blank")
+
     // The major version of a WebView package's versionName ("120.0.6099.230"), or null.
     fun majorOf(versionName: String?): Int? =
         versionName?.substringBefore('.')?.toIntOrNull()
@@ -86,11 +91,16 @@ object AppView {
     private class Client(private val listener: Listener) : WebViewClient() {
         private var loaded = false
 
-        // Nothing is fetched: the shell is given as data, and the app is inside it.
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-            WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        // Nothing is fetched: the shell is given as data, and the app is inside it. data: and
+        // blob: are the page's own bytes (the CSP lets images, fonts and media be them), so
+        // the WebView makes those itself; everything else is refused.
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (ownBytes(request.url?.scheme)) null
+            else WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        // The app's own frame may be its srcdoc (or a blank one); nothing goes anywhere else.
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+            !frameMayLoad(request.isForMainFrame, request.url?.toString())
 
         override fun onPageFinished(view: WebView, url: String?) {
             if (loaded) return
