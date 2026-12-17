@@ -96,14 +96,17 @@ object Notices {
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, POST_NOTIFICATIONS) == PERMISSION_GRANTED)
 
-    // send: a mail's id, whose confirm screen a tap opens (not the conversation).
+    // send: a mail's id, whose trust screen a tap opens (not the conversation).
     fun show(context: Context, id: String, look: Look, send: String? = null) {
         if (!allowed(context)) return
         channels(context)
         // One intent per notice: its own data, so that Android does not take one for another.
+        // A send's opens its trust screen in the page (MainActivity, TrustHost).
         val tapped = if (send != null) {
-            SendActivity.intent(context, send).setData(Uri.parse("shinochan://send/$id"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Intent(context, MainActivity::class.java)
+                .setData(Uri.parse("shinochan://send/$id"))
+                .putExtra(MainActivity.TRUST, send)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         } else {
             Intent(context, MainActivity::class.java)
                 .setData(Uri.parse("shinochan://notice/$id"))

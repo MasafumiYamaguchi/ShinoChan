@@ -70,11 +70,27 @@ class AppHost(
     private var asking = 0
     private var reqs = 0
 
+    // A trust screen is up (TrustHost): no app opens, as its box would be over the screen in
+    // the same window, where no window flag sees it.
+    @Volatile var blocked = false
+
+    // An app's box is there (main thread): a trust screen acts only without one.
+    fun isOpen(): Boolean = open != null
+
+    // A trust screen opens: the app on the way is given up, the open one closes (its saved
+    // values still go).
+    fun shut() {
+        ++asking
+        closeSoon("trust")
+    }
+
     // Called from the JS thread. done: an OpenResult of src/native/apps.ts.
     fun open(id: String, theme: String, done: (String) -> Unit) {
         if (!AppRules.APP_ID.matches(id)) return done("unknown")
         if (!AppView.supported(activity)) return done("old-webview")
+        if (blocked) return done("blocked")
         main.post {
+            if (blocked) return@post done("blocked")
             closeSoon("other")
             val mine = ++asking
             io.execute {
@@ -83,6 +99,7 @@ class AppHost(
                     if (activity.isDestroyed) return@post done("lost")
                     // Given up meanwhile (the page went on, or another was asked for).
                     if (mine != asking) return@post done("cancelled")
+                    if (blocked) return@post done("blocked")
                     when (got) {
                         // A lost one says what it was (src/native/apps.ts, readLost).
                         is AppDoor.Got.No -> done(if (got.why == "lost" && got.detail.isNotEmpty()) "lost:${got.detail}" else got.why)
@@ -111,6 +128,7 @@ class AppHost(
     // In debug builds: a page of the APK's own as an app, with nothing saved (the attack
     // pages of the device check, docs/connection.md).
     fun openLocal(name: String, html: String, theme: String) = main.post {
+        if (blocked) return@post
         close("other")
         ++asking
         show(AppDoc("a_00000000", name, 1, html), JSONObject(), theme)
@@ -119,6 +137,7 @@ class AppHost(
     private fun show(app: AppDoc, kv: JSONObject, theme: String) {
         // One still closing goes now.
         close("other")
+        if (blocked) return
         val dark = theme == "dark"
         val bg = Color.parseColor(if (dark) "#161517" else "#f7f6f4")
         val ink = Color.parseColor(if (dark) "#f2f0f3" else "#1f1d21")
@@ -325,7 +344,8 @@ class AppHost(
     }
 
     // why: 'closed' (its × or shino.close), 'back', 'gone' (its renderer stopped), 'flood' (too
-    // many messages), 'other' (another app), 'page' (the page went away). The page hears of it
+    // many messages), 'other' (another app), 'page' (the page went away), 'trust' (a trust
+    // screen opened). The page hears of it
     // (the first reason, when it was already closing).
     fun close(why: String) {
         if (Looper.myLooper() != Looper.getMainLooper()) {

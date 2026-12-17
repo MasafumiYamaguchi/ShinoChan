@@ -18,12 +18,15 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // What this phone can draw and open: sent with every turn (an older PC drops it), and as the
 // X-Shino-Can header of GET /v1/state and /v1/notices (the PC keeps it in memory only).
 // sends: the host has the confirm screen for her mails (docs/connection.md, 「送る前の確認」).
-export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1; sends?: 1 };
+// trust: the page draws trust screens with the host's values (「信頼画面」); said beside sends
+// while the host keeps its own screen (0.6.x).
+export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1; sends?: 1; trust?: 1 };
 export const canHeader = (can: Can): string =>
   [
     can.ui ? `ui=${can.ui}` : '',
     can.apps ? 'apps=1' : '',
     can.sends ? 'sends=1' : '',
+    can.trust ? 'trust=1' : '',
   ]
     .filter((x) => x)
     .join(';');

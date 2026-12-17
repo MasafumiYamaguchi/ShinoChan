@@ -85,11 +85,15 @@ object SendRules {
             bcc = addresses(o.opt("bcc")) ?: return null,
             subject = subject,
             body = body,
-            reply = text(o, "inReplyTo") != null || text(o, "threadId") != null,
+            // A reply only with the mail it answers: Gmail gives every draft a threadId, so
+            // one alone is a new mail (the PC's table, phone-trust-v1.json `when.reply`).
+            reply = text(o, "inReplyTo") != null,
             replyOf = replyOf,
             htmlDropped = htmlDropped,
         )
-        view.takeIf { it.to.isNotEmpty() && !hidden(it.subject, subject = true) }
+        // To may be empty when Cc or Bcc is not (the PC's canonicalOf allows it).
+        val somebody = view.to.isNotEmpty() || view.cc.isNotEmpty() || view.bcc.isNotEmpty()
+        view.takeIf { somebody && !hidden(it.subject, subject = true) }
     } catch (e: JSONException) {
         null
     }
@@ -171,6 +175,10 @@ object SendWords {
     const val MISMATCH = "ハッシュが一致しないため表示しません（SHA-256 不一致）"
     const val UNREADABLE = "内容の形式エラーのため表示しません"
     const val NO_SUBJECT = "（件名なし）"
+    const val NO_TO = "（なし）"
+
+    // The trust screen's state line while the mail waits: a warning, as it can be sent.
+    const val WAITING = "未送信です。「送信」を押すまで送信されません"
 
     // lost: what the request came to (SendDoor.lostDetail).
     private fun lost(detail: String) = "通信エラー: ${detail.ifEmpty { "応答がありません" }}"
@@ -203,7 +211,10 @@ object SendWords {
     fun outcome(outcome: String, detail: String = "") = when (outcome) {
         "sent" -> "送信しました"
         "failed" -> FAILED
-        "unknown", "was_unknown" -> UNKNOWN
+        "unknown" -> UNKNOWN
+        "was_unknown" -> "前回の送信結果が不明のため送信しません（HTTP 409 unknown）"
+        "already_sent" -> "同じ内容を送信済みのため送信しません（HTTP 409 already_sent）"
+        "starting" -> "PC が起動中のため未送信です（HTTP 503 starting）"
         "cancelled" -> "キャンセルしました（未送信）"
         "not_waiting" -> "確認待ちではありません（HTTP 409。送信済み・キャンセル済み・期限切れ）"
         "hash_mismatch" -> "内容が PC と一致しないため未送信です（HTTP 412）"
@@ -233,9 +244,24 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
     sealed interface Fetched {
         data class Ok(val canonical: String, val hash: String, val state: String) : Fetched
 
-        // 'no_send', 'none' (an older PC), 'removed', 'unlinked', 'lost'.
+        // 'no_send', 'none' (an older PC), 'removed', 'unlinked', 'lost'; for the trust
+        // route also 'no_kind' and 'starting'.
         data class No(val why: String) : Fetched
     }
+
+    // GET /v1/trust/{kind}/{id}: the PC's record for a trust screen (docs/connection.md,
+    // 「信頼画面」). at: SystemClock.elapsedRealtime() when the answer came, read by the
+    // caller (the time left is counted from there, never by the phone's wall clock).
+    data class Trusted(
+        val kind: String,
+        val id: String,
+        val canonical: String,
+        val hash: String,
+        val state: String,
+        // expiresAt - now, both the PC's.
+        val leftMs: Long,
+        val note: String?,
+    ) : Fetched
 
     // What the last 'lost' was (SendWords says it): the network error, or the status.
     @Volatile var lostDetail = ""
@@ -250,6 +276,13 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
     fun get(id: String): Fetched {
         val (code, body) = call(id, "GET", null) ?: return Fetched.No(if (SendRules.ID.matches(id)) "unlinked" else "no_send")
         return readFetched(code, body).also { if (it is Fetched.No) noted(code, body, it.why) }
+    }
+
+    // A trust screen's record (GET only: the trust route takes nothing else).
+    fun trust(kind: String, id: String): Fetched {
+        if (!TrustRules.KIND.matches(kind) || !SendRules.ID.matches(id)) return Fetched.No("no_send")
+        val (code, body) = at("${TrustRules.PATH}/$kind/$id", "GET", null) ?: return Fetched.No("unlinked")
+        return readTrusted(kind, id, code, body).also { if (it is Fetched.No) noted(code, body, it.why) }
     }
 
     // One of the outcomes of readSent. requestId: the same for every try of one screen.
@@ -267,9 +300,13 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
+        return at("$PATH/$id", method, json)
+    }
+
+    private fun at(path: String, method: String, json: String?): Pair<Int, String>? {
         val at = link() ?: return null
         val request = Request.Builder()
-            .url("${at.base}$PATH/$id")
+            .url("${at.base}$path")
             .header("Authorization", "Bearer ${at.token}")
             .apply {
                 // The PC takes a send only with this: the confirm screen's mark. It can be
@@ -317,10 +354,12 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
                 code == 404 && error == "no_route" -> "none"
                 code == 404 && error.isNotEmpty() -> "no_send"
                 code == 409 && why == "unknown" -> "was_unknown"
+                code == 409 && why == "already_sent" -> "already_sent"
                 code == 409 && why.isNotEmpty() -> "not_waiting"
                 code == 412 -> "hash_mismatch"
                 code == 429 -> "day_limit"
                 code == 400 -> "bad_request"
+                code == 503 && error == "starting" -> "starting"
                 else -> "lost"
             }
         }
@@ -338,6 +377,39 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
             // A state not known (or none) is not taken as waiting.
             val state = str(o, "state").takeIf { it in SendRules.STATES } ?: return Fetched.No("lost")
             return Fetched.Ok(canonical, hash, state)
+        }
+
+        // GET /v1/trust/{kind}/{id}: the record, when it is of the kind and id asked for and
+        // of the wire's shape (phone-trust-v1.json); 404 no_route is an older PC ('none').
+        fun readTrusted(kind: String, id: String, code: Int, body: String): Fetched {
+            val o = objectOf(body)
+            if (code != 200) {
+                val error = str(o, "error")
+                return Fetched.No(
+                    when {
+                        code == 401 && error == "unauthorized" -> "removed"
+                        code == 404 && error == "no_route" -> "none"
+                        code == 404 && error == "no_kind" -> "no_kind"
+                        code == 404 && error == "no_send" -> "no_send"
+                        code == 503 && error == "starting" -> "starting"
+                        else -> "lost"
+                    },
+                )
+            }
+            val v = o.opt("v")
+            if (v !is Int || v != TrustRules.VERSION) return Fetched.No("lost")
+            if (str(o, "kind") != kind || str(o, "id") != id) return Fetched.No("lost")
+            val canonical = o.opt("canonical") as? String ?: return Fetched.No("lost")
+            val hash = o.opt("hash") as? String ?: return Fetched.No("lost")
+            val state = str(o, "state").takeIf { it in SendRules.STATES } ?: return Fetched.No("lost")
+            val expiresAt = TrustRules.time(str(o, "expiresAt")) ?: return Fetched.No("lost")
+            val now = TrustRules.time(str(o, "now")) ?: return Fetched.No("lost")
+            val note = when (val n = o.opt("note")) {
+                null, JSONObject.NULL -> null
+                is String -> n
+                else -> return Fetched.No("lost")
+            }
+            return Trusted(kind, id, canonical, hash, state, expiresAt - now, note)
         }
 
         // 'sent', 'failed', 'unknown' (the PC's answer), or what refusal says.

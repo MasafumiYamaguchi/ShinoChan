@@ -2,7 +2,7 @@ import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { ProbeScene } from './dev/ProbeScene.js';
 import { PROBE_ON, probe } from './dev/probe.js';
 import { StartScene } from './dev/startScene.js';
@@ -10,6 +10,7 @@ import { Host } from './Host.js';
 import { Drawer } from './overlays/Drawer.js';
 import { Apps } from './screens/Apps.js';
 import { Companion } from './screens/Companion.js';
+import { Confirm } from './screens/Confirm.js';
 import { Connect, Welcome } from './screens/Connect.js';
 import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
@@ -23,6 +24,8 @@ import { Screen } from './ui/Screen.js';
 // Rendered inside a MemoryRouter (index.tsx; tests give their own).
 export function App() {
   const theme = useTheme((s) => s.theme);
+  // A trust screen has nothing over it: no drawer, no sheet, no dev scene.
+  const trusted = useLocation().pathname.startsWith('/confirm/');
   return (
     <view {...probe('root')} className={`theme-${theme} app`}>
       <Routes>
@@ -34,11 +37,12 @@ export function App() {
         <Route path="/sends" element={<Sends />} />
         <Route path="/search" element={<Search />} />
         <Route path="/history/:day" element={<DayScreen />} />
+        <Route path="/confirm/:kind/:id" element={<Confirm />} />
       </Routes>
-      <Drawer />
+      {trusted ? null : <Drawer />}
       <Host />
-      <ProbeScene />
-      {PROBE_ON ? <StartScene /> : null}
+      {trusted ? null : <ProbeScene />}
+      {PROBE_ON && !trusted ? <StartScene /> : null}
     </view>
   );
 }

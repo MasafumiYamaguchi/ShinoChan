@@ -38,6 +38,13 @@ import {
   type Surface,
   str,
 } from '../../a2ui/model.js';
+import {
+  isolate,
+  TRUST_NOTE,
+  type TrustActionDef,
+  type TrustSlot,
+  trustLike,
+} from '../../a2ui/trust.js';
 import { apps } from '../../native/apps.js';
 import { act, canTalk, useChat } from '../../state/chat.js';
 import { useLink } from '../../state/link.js';
@@ -73,6 +80,24 @@ type Ctx = {
   budget: { left: number };
   // A surface of the shino-1 catalog: its functions' steps in this drawing.
   steps?: Steps;
+  // A trust screen (TrustView): its slots, note and actions, from the host and the table.
+  // Without it (every surface of the conversation) none of them is drawn.
+  trust?: TrustDraw;
+};
+
+// What a trust screen draws beside its components: never in its data model.
+export type TrustDraw = {
+  slots: Map<string, TrustSlot>;
+  note: string | null;
+  // The slot whose line is replaced by what happened (said), when there is something.
+  stateSlot: string;
+  said: string | null;
+  actions: {
+    def: TrustActionDef;
+    label: string;
+    on: boolean;
+    press: () => void;
+  }[];
 };
 type At = { base: string[]; depth: number; trail: string[]; tone: Tone };
 
@@ -222,6 +247,8 @@ function node(ctx: Ctx, id: unknown, at: At): ReactNode | null {
     return null;
   const c = ctx.surface.components.get(id);
   if (!c) return null;
+  // A slot, a trusted part, or a name of one: never in the conversation.
+  if (!ctx.trust && trustLike(c)) return null;
   ctx.budget.left--;
   const inner: At = { ...at, depth: at.depth + 1, trail: [...at.trail, id] };
   const value = (v: unknown) =>
@@ -300,6 +327,19 @@ function node(ctx: Ctx, id: unknown, at: At): ReactNode | null {
       return <ChoicePicker ctx={ctx} c={c} at={at} />;
     case 'Slider':
       return <Slider ctx={ctx} c={c} at={at} />;
+    // A trust screen's own (TrustView only).
+    case 'Slot': {
+      const slot = ctx.trust?.slots.get(str(c.slot));
+      if (!ctx.trust || !slot) return null;
+      const said = slot.slot === ctx.trust.stateSlot ? ctx.trust.said : null;
+      return <SlotView slot={slot} said={said} />;
+    }
+    case 'TrustNote':
+      return ctx.trust?.note ? <NoteView note={ctx.trust.note} /> : null;
+    case 'TrustActions':
+      return ctx.trust?.actions.length ? (
+        <ActionsView actions={ctx.trust.actions} />
+      ) : null;
     // The shino-1 catalog's own.
     case 'Chart':
       return ctx.surface.ext ? (
@@ -807,6 +847,121 @@ function Slider({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
           <SliderThumb className={styles.thumb} />
         </SliderTrack>
       </SliderRoot>
+    </view>
+  );
+}
+
+// --- A trust screen ------------------------------------------------------------------------
+
+// The trust screen's surface (src/a2ui/trust.ts trustSurface), drawn by the same renderer with
+// its slots beside it: 'root' (the note and the slots) scrolls; 'actions' stays under it.
+export function TrustView({
+  surface,
+  draw,
+}: {
+  surface: Surface;
+  draw: TrustDraw;
+}) {
+  const ctx: Ctx = {
+    surface,
+    can: true,
+    budget: { left: BUDGET },
+    trust: draw,
+  };
+  const at: At = { base: [], depth: 0, trail: [], tone: 'ink' };
+  const root = node(ctx, 'root', at);
+  const actions = node(ctx, 'actions', at);
+  return (
+    <view className={styles.trust}>
+      <scroll-view scroll-orientation="vertical" className={styles.trustScroll}>
+        {root}
+        <view className={styles.trustEnd} />
+      </scroll-view>
+      {actions}
+    </view>
+  );
+}
+
+// A slot: its heading with the lock, in its own frame; each value on its own, never cut,
+// isolated; the body in a frame of its own that scrolls.
+function SlotView({ slot, said }: { slot: TrustSlot; said: string | null }) {
+  const lines = said === null ? slot.lines : [said];
+  const drawn = lines.map((line, i) => (
+    <text key={i} className={styles.slotLine}>
+      {isolate(line)}
+    </text>
+  ));
+  return (
+    <view
+      className={styles.slot}
+      accessibility-element
+      accessibility-label={`${slot.heading}: ${lines.join(' ')}`}
+    >
+      <view className={styles.slotHead}>
+        <Icon name="lock" size="xs" color="ink-muted" />
+        <text className={styles.slotHeading}>{slot.heading}</text>
+      </view>
+      {slot.frame === 'scroll' ? (
+        <scroll-view
+          scroll-orientation="vertical"
+          className={styles.slotScroll}
+        >
+          {drawn}
+        </scroll-view>
+      ) : (
+        drawn
+      )}
+    </view>
+  );
+}
+
+// The clerk's note: its own frame, faint, before the slots, isolated.
+function NoteView({ note }: { note: string }) {
+  return (
+    <view
+      className={styles.note}
+      accessibility-element
+      accessibility-label={`${TRUST_NOTE.frame}: ${note}`}
+    >
+      <text className={styles.noteHead}>{TRUST_NOTE.frame}</text>
+      <text className={styles.noteText}>{isolate(note)}</text>
+    </view>
+  );
+}
+
+// The table's actions: its words, tones and places, nothing of a component's.
+function ActionsView({ actions }: { actions: TrustDraw['actions'] }) {
+  const placed = [
+    ...actions.filter((a) => a.def.place === 'start'),
+    ...actions.filter((a) => a.def.place !== 'start'),
+  ];
+  return (
+    <view className={styles.trustBar}>
+      {placed.map((a, i) => [
+        i ? <view key={`gap${i}`} className={styles.trustGap} /> : null,
+        <view
+          key={a.def.action}
+          className={`${styles.trustBtn} ${
+            !a.on
+              ? styles.btnOff
+              : a.def.tone === 'strong'
+                ? styles.btnPrimary
+                : styles.btnDefault
+          }`}
+          accessibility-element
+          accessibility-label={a.on ? a.label : `${a.label}、無効`}
+          accessibility-traits="button"
+          bindtap={a.on ? a.press : undefined}
+        >
+          <text
+            className={`${styles.trustBtnText} ${
+              a.on && a.def.tone === 'strong' ? styles.trustBtnStrong : ''
+            }`}
+          >
+            {a.label}
+          </text>
+        </view>,
+      ])}
     </view>
   );
 }

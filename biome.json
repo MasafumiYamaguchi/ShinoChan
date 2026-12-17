@@ -6,6 +6,7 @@
       "!**/skills-lock.json",
       "!android/app/src/debug/assets/app-attacks",
       "!scripts/fake-apps",
+      "!src/__tests__/fixtures/phone-trust-v1.json",
       "!src/styles/tokens.css",
       "!src/theme/colors.ts"
     ]

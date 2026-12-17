@@ -82,7 +82,11 @@ class SendViewTest {
             "[]",
             with { put("subject", "a\r\nBcc: x@example.com") },
             with { put("subject", "a\u200Bb") },
-            with { put("to", JSONArray()) },
+            // Nobody at all (To may be empty only beside a Cc or a Bcc).
+            with {
+                put("to", JSONArray())
+                put("cc", JSONArray())
+            },
             with { put("to", JSONArray().put(JSONObject().put("name", "").put("address", "no-at-sign"))) },
             with { put("to", JSONArray().put(JSONObject().put("name", "").put("address", "a b@example.com"))) },
             with { put("cc", JSONArray().put(JSONObject().put("name", "x\u2066y").put("address", "a@example.com"))) },
@@ -106,9 +110,13 @@ class SendViewTest {
         assertNull(SendRules.read(with { put("replyOf", JSONObject.NULL) })!!.replyOf)
         // A body is the PC's to send as it is: its line ends and tabs too.
         assertNotNull(SendRules.read(with { put("body", "a\tb\r\n\u200Fc") }))
-        // A reply is known by either.
-        assertTrue(SendRules.read(with { put("threadId", "18c0") })!!.reply)
+        // A reply is known by the mail it answers; a threadId alone is not one (Gmail gives
+        // every draft one).
+        assertFalse(SendRules.read(with { put("threadId", "18c0") })!!.reply)
         assertTrue(SendRules.read(with { put("inReplyTo", "<a@b>") })!!.reply)
+        // To or Cc or Bcc: a mail to Cc only is one.
+        val ccOnly = SendRules.read(with { put("to", JSONArray()) })!!
+        assertTrue(ccOnly.to.isEmpty() && ccOnly.cc.isNotEmpty())
         assertFalse(SendRules.read(with { put("references", "<a@b>") })!!.reply)
     }
 
@@ -182,7 +190,7 @@ class SendAnswerTest {
     @Test
     fun `each answer has its words, and unknown says to look in Gmail`() {
         assertEquals("送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください", SendWords.outcome("unknown"))
-        assertEquals(SendWords.UNKNOWN, SendWords.outcome("was_unknown"))
+        assertEquals("前回の送信結果が不明のため送信しません（HTTP 409 unknown）", SendWords.outcome("was_unknown"))
         assertEquals(SendWords.UNKNOWN, SendWords.stateOf("unknown"))
         assertNull(SendWords.stateOf("waiting"))
         assertEquals("送信中", SendWords.stateOf("sending"))

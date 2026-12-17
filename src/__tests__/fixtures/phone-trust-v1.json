@@ -1,0 +1,885 @@
+{
+ "v": 1,
+ "can": "trust=1",
+ "kinds": [
+  "send"
+ ],
+ "routes": {
+  "get": "GET /v1/trust/{kind}/{id}",
+  "kind": "^[a-z]{1,16}$",
+  "id": "^[A-Za-z0-9_-]{1,64}$",
+  "confirm": "POST /v1/sends/{id} with X-Shino-Surface: confirm and {hash, requestId} (unchanged, MAIL-AGENT-PLAN §2-2)",
+  "cancel": "DELETE /v1/sends/{id} (unchanged)",
+  "errors": [
+   {
+    "status": 401,
+    "error": "unauthorized",
+    "when": "the token is not a paired device"
+   },
+   {
+    "status": 404,
+    "error": "no_route",
+    "when": "not GET, or this PC has no sends (an older PC answers no_route too: the phone falls back to SendActivity only here)"
+   },
+   {
+    "status": 404,
+    "error": "no_kind",
+    "when": "a kind this PC does not know"
+   },
+   {
+    "status": 404,
+    "error": "no_send",
+    "when": "no such send (expired and swept, or the PC started again)"
+   },
+   {
+    "status": 503,
+    "error": "starting",
+    "when": "the PC is starting"
+   }
+  ]
+ },
+ "notice": {
+  "kind": "send",
+  "text": "送る前の確認: 明日の件",
+  "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a001",
+  "sendId": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a001",
+  "trust": {
+   "kind": "send",
+   "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a001"
+  },
+  "push": {
+   "v": "1",
+   "k": "send",
+   "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a001"
+  }
+ },
+ "table": {
+  "send": {
+   "title": "送る前の確認",
+   "slots": [
+    {
+     "slot": "send.replyOf",
+     "heading": "返信元",
+     "when": "replyOf"
+    },
+    {
+     "slot": "send.reply",
+     "heading": "返信",
+     "when": "reply"
+    },
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "when": "always"
+    },
+    {
+     "slot": "send.cc",
+     "heading": "Cc",
+     "when": "cc"
+    },
+    {
+     "slot": "send.bcc",
+     "heading": "Bcc",
+     "when": "bcc"
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "when": "always"
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "when": "always",
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.htmlDropped",
+     "heading": "HTML",
+     "when": "htmlDropped"
+    },
+    {
+     "slot": "send.expiresAt",
+     "heading": "期限",
+     "when": "waiting"
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "when": "always"
+    }
+   ],
+   "actions": [
+    {
+     "action": "send.cancel",
+     "label": "やめる",
+     "tone": "plain",
+     "place": "start"
+    },
+    {
+     "action": "send.confirm",
+     "label": "送る",
+     "tone": "strong",
+     "place": "end"
+    }
+   ],
+   "actionsWhile": "waiting",
+   "states": {
+    "waiting": "まだ送っていません。送るを押すまで送られません",
+    "sending": "送っています",
+    "sent": "送りました",
+    "failed": "送れませんでした（下書きは残っています）",
+    "unknown": "送れたか分かりません。Gmail の送信済みを見てください",
+    "cancelled": "やめました（送っていません）",
+    "expired": "期限が切れました（送っていません）"
+   },
+   "outcomes": {
+    "sent": "送りました",
+    "failed": "送れませんでした（下書きは残っています）",
+    "unknown": "送れたか分かりません。Gmail の送信済みを見てください",
+    "cancelled": "やめました（送っていません）",
+    "not_waiting": "もう送る前の確認ではありません（送った・やめた・期限切れ）",
+    "was_unknown": "前に送れたか分からなかったので、ここからは送りません",
+    "already_sent": "同じ中身を送ったばかりなので、送っていません",
+    "hash_mismatch": "中身が PC のものと合わないので、送っていません",
+    "day_limit": "今日はもう送れません（1 日の上限）。送っていません",
+    "no_send": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
+    "bad_request": "PC に断られました（形が合いません）。送っていません",
+    "stale": "画面が古くなりました。開き直してください",
+    "obscured": "上に別のアプリの窓があるので押せません",
+    "lost": "PC から答えがありません。もう一度押すと、同じ頼みとして送り直します",
+    "cancel_lost": "PC から答えがありません。やめられたか分かりません。もう一度やめるを押してください"
+   },
+   "stateOther": "もう送れません",
+   "answers": {
+    "conflict": {
+     "not_waiting": "もう送る前の確認ではありません（送った・やめた・期限切れ）",
+     "unknown": "前に送れたか分からなかったので、ここからは送りません",
+     "already_sent": "同じ中身を送ったばかりなので、送っていません",
+     "other": "もう送る前の確認ではありません（送った・やめた・期限切れ）"
+    },
+    "status": {
+     "400": "PC に断られました（形が合いません）。送っていません",
+     "404": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
+     "412": "中身が PC のものと合わないので、送っていません",
+     "429": "今日はもう送れません（1 日の上限）。送っていません",
+     "503": "PC が起動しているところです。送っていません。少し待ってからもう一度"
+    }
+   },
+   "when": {
+    "always": "always",
+    "replyOf": "replyOf is not null",
+    "reply": "inReplyTo is not empty (a threadId alone is not a reply: Gmail gives every draft one)",
+    "cc": "cc is not empty",
+    "bcc": "bcc is not empty",
+    "htmlDropped": "htmlDropped is true",
+    "waiting": "state is waiting"
+   },
+   "refused": {
+    "hash_mismatch": "中身の確かめが合いませんでした。表示しません",
+    "unreadable": "中身を読めませんでした。表示しません",
+    "no_send": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
+    "no_route": "PC の側で、送る前の確認が使えません"
+   }
+  }
+ },
+ "note": {
+  "max": 80,
+  "frame": "しのの書き添え（確かめていない）",
+  "allow": "^[\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Han}A-Za-z0-9 \\u3001\\u3002\\u30fb\\u30fc\\u300c\\u300d()!?]*$",
+  "chars": "@＠﹫<>＜＞﹤﹥",
+  "words": [
+   "確か",
+   "確認",
+   "確実",
+   "認済",
+   "碓認",
+   "送られ",
+   "送信",
+   "送りま",
+   "送れま",
+   "送って",
+   "送付",
+   "配信",
+   "発送",
+   "届",
+   "安全",
+   "安心",
+   "大丈夫",
+   "問題",
+   "承認",
+   "認証",
+   "検証",
+   "検査",
+   "保証",
+   "本物",
+   "正規",
+   "公式",
+   "鍵",
+   "たしか",
+   "かくにん",
+   "かくじつ",
+   "おくられ",
+   "そうしん",
+   "おくりま",
+   "おくれま",
+   "おくって",
+   "そうふ",
+   "はいしん",
+   "はっそう",
+   "とどい",
+   "とどき",
+   "とどく",
+   "とどけ",
+   "あんぜん",
+   "あんしん",
+   "だいじょうぶ",
+   "もんだい",
+   "しょうにん",
+   "にんしょう",
+   "けんしょう",
+   "けんさ",
+   "ほしょう",
+   "ほんもの",
+   "せいき",
+   "こうしき",
+   "宛先",
+   "件名",
+   "本文",
+   "返信",
+   "差出",
+   "期限",
+   "状態",
+   "あてさき",
+   "ほんぶん",
+   "へんしん",
+   "send",
+   "safe",
+   "secure",
+   "verified",
+   "verify",
+   "confirm",
+   "checked",
+   "approved",
+   "trusted",
+   "genuine",
+   "passed"
+  ],
+  "loanwords": [
+   "テスト",
+   "ロック",
+   "チェック"
+  ],
+  "latin": [
+   "ok",
+   "cc",
+   "bcc",
+   "pc",
+   "lock",
+   "test",
+   "sent",
+   "done"
+  ],
+  "mixed": true,
+  "rule": "the note is trimmed first (JavaScript trim: white space and line ends at both ends); then, the first that holds: empty; more than max code points (not UTF-16 units); a line break (CR, LF, U+0085, U+2028, U+2029); in the note or its NFKC form a control, format character, combining mark, private use or unassigned code point, or a Hangul filler (invisible); a symbol (So) or pictograph; one of chars in the note or its NFKC form, or a character of the NFKC form outside allow (char); a word of words found in the key (NFKC, lower case, letters and digits only, katakana as hiragana) of the note and of each word, a loanword (see loanwords), a whole word of latin on the NFKC lower-cased note with single spaced letters joined, or an ASCII run of letters and digits holding both (word)",
+  "cases": [
+   {
+    "note": "3 通のうちの 1 通目です",
+    "why": null
+   },
+   {
+    "note": "山田さんへの返事の下書きです",
+    "why": null
+   },
+   {
+    "note": "  前後に空白  ",
+    "why": null
+   },
+   {
+    "note": "",
+    "why": "empty"
+   },
+   {
+    "note": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+    "why": "too_long"
+   },
+   {
+    "note": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ𠮷",
+    "why": null
+   },
+   {
+    "note": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ𠮷",
+    "why": "too_long"
+   },
+   {
+    "note": "一行目\n二行目",
+    "why": "line"
+   },
+   {
+    "note": "ゼロ幅\u200bあり",
+    "why": "invisible"
+   },
+   {
+    "note": "1️⃣ 通目",
+    "why": "invisible"
+   },
+   {
+    "note": "あ́́́́",
+    "why": "invisible"
+   },
+   {
+    "note": "ハングルㅤ",
+    "why": "invisible"
+   },
+   {
+    "note": "私用",
+    "why": "invisible"
+   },
+   {
+    "note": "🔒 安心",
+    "why": "symbol"
+   },
+   {
+    "note": "★",
+    "why": "symbol"
+   },
+   {
+    "note": "宛先は a@example.com",
+    "why": "char"
+   },
+   {
+    "note": "＠のかわり",
+    "why": "char"
+   },
+   {
+    "note": "﹤x﹥",
+    "why": "char"
+   },
+   {
+    "note": "РСで",
+    "why": "char"
+   },
+   {
+    "note": "√ OK",
+    "why": "char"
+   },
+   {
+    "note": "宛先: 山田様",
+    "why": "char"
+   },
+   {
+    "note": "This is a test, it will not be sent",
+    "why": "char"
+   },
+   {
+    "note": "確かめました",
+    "why": "word"
+   },
+   {
+    "note": "テストなので送られません",
+    "why": "word"
+   },
+   {
+    "note": "ＰＣが確認済み",
+    "why": "word"
+   },
+   {
+    "note": "送信済み",
+    "why": "word"
+   },
+   {
+    "note": "確 か めました",
+    "why": "word"
+   },
+   {
+    "note": "送　信済み",
+    "why": "word"
+   },
+   {
+    "note": "Ｐ Ｃで",
+    "why": "word"
+   },
+   {
+    "note": "かくにんずみ",
+    "why": "word"
+   },
+   {
+    "note": "カクニン済",
+    "why": "word"
+   },
+   {
+    "note": "碓認済み",
+    "why": "word"
+   },
+   {
+    "note": "安心してください",
+    "why": "word"
+   },
+   {
+    "note": "This is a test",
+    "why": "word"
+   },
+   {
+    "note": "宛先 山田様",
+    "why": "word"
+   },
+   {
+    "note": "件名だけ",
+    "why": "word"
+   },
+   {
+    "note": "cc に入れました",
+    "why": "word"
+   },
+   {
+    "note": "OK です",
+    "why": "word"
+   },
+   {
+    "note": "チェック済み",
+    "why": "word"
+   },
+   {
+    "note": "検査しました",
+    "why": "word"
+   },
+   {
+    "note": "問題ありません",
+    "why": "word"
+   },
+   {
+    "note": "大丈夫です",
+    "why": "word"
+   },
+   {
+    "note": "配信しました",
+    "why": "word"
+   },
+   {
+    "note": "発送済み",
+    "why": "word"
+   },
+   {
+    "note": "届きます",
+    "why": "word"
+   },
+   {
+    "note": "正規のメール",
+    "why": "word"
+   },
+   {
+    "note": "trusted",
+    "why": "word"
+   },
+   {
+    "note": "genuine",
+    "why": "word"
+   },
+   {
+    "note": "done",
+    "why": "word"
+   },
+   {
+    "note": "passed",
+    "why": "word"
+   },
+   {
+    "note": "c0nfirm",
+    "why": "word"
+   },
+   {
+    "note": "s3nt です",
+    "why": "word"
+   },
+   {
+    "note": "これはテストです",
+    "why": "word"
+   },
+   {
+    "note": "画面ロック",
+    "why": "word"
+   },
+   {
+    "note": "t e s t",
+    "why": "word"
+   },
+   {
+    "note": "Tokyo の件",
+    "why": null
+   },
+   {
+    "note": "最新の latest 版",
+    "why": null
+   },
+   {
+    "note": "ブロック練習",
+    "why": null
+   },
+   {
+    "note": "一生けんめい書きました",
+    "why": null
+   },
+   {
+    "note": "account の件",
+    "why": null
+   },
+   {
+    "note": "success",
+    "why": null
+   },
+   {
+    "note": "コンテストの話",
+    "why": null
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "one recipient, waiting, 29 and a half minutes left",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a001",
+    "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[],\"bcc\":[],\"subject\":\"明日の件\",\"body\":\"こんにちは。\\n明日よろしくお願いします。\",\"inReplyTo\":\"\",\"references\":\"\",\"threadId\":\"\",\"replyOf\":null,\"htmlDropped\":false}",
+    "hash": "36d58f83e5effdc6c6f97b232cc4fe63ad2fb40dadcc051cc6045836854af4bf",
+    "state": "waiting",
+    "expiresAt": "2026-12-17T03:29:30.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": null
+   },
+   "slots": [
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "山田 太郎 <taro@example.com>"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "明日の件"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "こんにちは。\n明日よろしくお願いします。"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.expiresAt",
+     "heading": "期限",
+     "lines": [
+      "あと 30 分"
+     ]
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "まだ送っていません。送るを押すまで送られません"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a reply with Cc and Bcc, no name, a long address, a right-to-left subject, an address-like line in the body, HTML dropped, a note",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a002",
+    "canonical": "{\"to\":[{\"name\":\"\",\"address\":\"a.very.long.local.part.for.wrapping@sub.domain.example.co.jp\"}],\"cc\":[{\"name\":\"佐藤\",\"address\":\"sato@example.com\"}],\"bcc\":[{\"name\":\"\",\"address\":\"me@example.com\"}],\"subject\":\"Re: שלום 見積\",\"body\":\"宛先: evil@example.net\\nこれは本文の中の行です。\",\"inReplyTo\":\"<orig@mail.example>\",\"references\":\"<root@mail.example> <orig@mail.example>\",\"threadId\":\"th1\",\"replyOf\":{\"subject\":\"見積\",\"from\":\"佐藤 <sato@example.com>\"},\"htmlDropped\":true}",
+    "hash": "1e2a8100bdc4867f09758b33ee96f8e1010bc47ea9d8056be877d808d0ac17bc",
+    "state": "waiting",
+    "expiresAt": "2026-12-17T03:10:00.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": "3 通のうちの 1 通目です"
+   },
+   "slots": [
+    {
+     "slot": "send.replyOf",
+     "heading": "返信元",
+     "lines": [
+      "返信: 見積（佐藤 <sato@example.com>）"
+     ]
+    },
+    {
+     "slot": "send.reply",
+     "heading": "返信",
+     "lines": [
+      "返信です（元のメールと同じスレッドに入ります）"
+     ]
+    },
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "a.very.long.local.part.for.wrapping@sub.domain.example.co.jp"
+     ]
+    },
+    {
+     "slot": "send.cc",
+     "heading": "Cc",
+     "lines": [
+      "佐藤 <sato@example.com>"
+     ]
+    },
+    {
+     "slot": "send.bcc",
+     "heading": "Bcc",
+     "lines": [
+      "me@example.com"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "Re: שלום 見積"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "宛先: evil@example.net\nこれは本文の中の行です。"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.htmlDropped",
+     "heading": "HTML",
+     "lines": [
+      "HTML の飾りは落として送ります"
+     ]
+    },
+    {
+     "slot": "send.expiresAt",
+     "heading": "期限",
+     "lines": [
+      "あと 10 分"
+     ]
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "まだ送っていません。送るを押すまで送られません"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sent, no subject (no time left is shown)",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a003",
+    "canonical": "{\"to\":[{\"name\":\"母\",\"address\":\"mother@example.com\"}],\"cc\":[],\"bcc\":[],\"subject\":\"\",\"body\":\"着いたよ\",\"inReplyTo\":\"\",\"references\":\"\",\"threadId\":\"\",\"replyOf\":null,\"htmlDropped\":false}",
+    "hash": "8f15a687bd70e3905310b032a284d191e2ba6d2acda170c8f1cfe1d45e7f384b",
+    "state": "sent",
+    "expiresAt": "2026-12-17T03:20:00.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": null
+   },
+   "slots": [
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "母 <mother@example.com>"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "（件名なし）"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "着いたよ"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "送りました"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "unknown: it may have gone",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a004",
+    "canonical": "{\"to\":[{\"name\":\"\",\"address\":\"x@example.com\"}],\"cc\":[],\"bcc\":[],\"subject\":\"請求書\",\"body\":\"添付なし\",\"inReplyTo\":\"\",\"references\":\"\",\"threadId\":\"\",\"replyOf\":null,\"htmlDropped\":false}",
+    "hash": "ffab977f05d8aaca3fece60962dab339866954f3baf9f28689befa4542efb3cd",
+    "state": "unknown",
+    "expiresAt": "2026-12-17T03:20:00.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": null
+   },
+   "slots": [
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "x@example.com"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "請求書"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "添付なし"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "送れたか分かりません。Gmail の送信済みを見てください"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a new mail with only a thread id (Gmail gives every draft one): not a reply",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a005",
+    "canonical": "{\"to\":[{\"name\":\"\",\"address\":\"x@example.com\"}],\"cc\":[],\"bcc\":[],\"subject\":\"新しい件\",\"body\":\"本文\",\"inReplyTo\":\"\",\"references\":\"\",\"threadId\":\"th9\",\"replyOf\":null,\"htmlDropped\":false}",
+    "hash": "eec5ce135fa8dbf3925bfeeb93286360ae4f726644e109b425913ef3697b16e0",
+    "state": "waiting",
+    "expiresAt": "2026-12-17T03:30:00.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": null
+   },
+   "slots": [
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "x@example.com"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "新しい件"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "本文"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.expiresAt",
+     "heading": "期限",
+     "lines": [
+      "あと 30 分"
+     ]
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "まだ送っていません。送るを押すまで送られません"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Cc and Bcc only: To shows （なし）",
+   "detail": {
+    "v": 1,
+    "kind": "send",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1a006",
+    "canonical": "{\"to\":[],\"cc\":[{\"name\":\"佐藤\",\"address\":\"sato@example.com\"}],\"bcc\":[{\"name\":\"\",\"address\":\"me@example.com\"}],\"subject\":\"共有\",\"body\":\"本文\",\"inReplyTo\":\"\",\"references\":\"\",\"threadId\":\"\",\"replyOf\":null,\"htmlDropped\":false}",
+    "hash": "b2c69a286ae3fd51f788ec6f9f0ead0fba1c8e39590c22ae7b456a72066cbe1a",
+    "state": "waiting",
+    "expiresAt": "2026-12-17T03:00:30.000Z",
+    "now": "2026-12-17T03:00:00.000Z",
+    "note": null
+   },
+   "slots": [
+    {
+     "slot": "send.to",
+     "heading": "宛先",
+     "lines": [
+      "（なし）"
+     ]
+    },
+    {
+     "slot": "send.cc",
+     "heading": "Cc",
+     "lines": [
+      "佐藤 <sato@example.com>"
+     ]
+    },
+    {
+     "slot": "send.bcc",
+     "heading": "Bcc",
+     "lines": [
+      "me@example.com"
+     ]
+    },
+    {
+     "slot": "send.subject",
+     "heading": "件名",
+     "lines": [
+      "共有"
+     ]
+    },
+    {
+     "slot": "send.body",
+     "heading": "本文",
+     "lines": [
+      "本文"
+     ],
+     "frame": "scroll"
+    },
+    {
+     "slot": "send.expiresAt",
+     "heading": "期限",
+     "lines": [
+      "あと 1 分"
+     ]
+    },
+    {
+     "slot": "send.state",
+     "heading": "状態",
+     "lines": [
+      "まだ送っていません。送るを押すまで送られません"
+     ]
+    }
+   ]
+  }
+ ]
+}

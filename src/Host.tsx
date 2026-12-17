@@ -1,9 +1,10 @@
-import { useEffect, useRef } from '@lynx-js/react';
+import { useEffect, useRef, useState } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { apps } from './native/apps.js';
 import { onBack, onHostProps, onShown } from './native/host.js';
 import { notify } from './native/notify.js';
+import { trust } from './native/trust.js';
 import { cancelOpening, checkJobs } from './state/apps.js';
 import { follow, resume, sendFromApp } from './state/chat.js';
 import { readInsets } from './state/insets.js';
@@ -15,6 +16,7 @@ import {
   seeIfLooking,
   useNotices,
 } from './state/notices.js';
+import { trustCame } from './state/trust.js';
 import { tellMe, useUi } from './state/ui.js';
 import { followPhone, restoreTheme } from './theme/store.js';
 
@@ -43,13 +45,33 @@ export function Host() {
     if (pathname !== '/') nav('/', { replace: true });
   };
 
+  // A send's notification: its trust screen. Gone to from an effect of its own, once the
+  // router is there (its navigate does nothing while the app is still being mounted).
+  const [trustAsked, askTrust] = useState<{ kind: string; id: string } | null>(
+    null,
+  );
+  const goToTrust = (kind: string, id: string) => {
+    const { nav, pathname } = here.current;
+    useUi.getState().setDrawer(false);
+    useUi.getState().setSheet(null);
+    const to = `/confirm/${kind}/${id}`;
+    if (pathname === to) return;
+    nav(to, { replace: pathname.startsWith('/confirm/') });
+  };
+
   useEffect(() => {
     void restoreTheme();
     void restoreLink();
     // The app was started by tapping a notification.
     const pending = notify.pendingOpen();
     if (pending) goToNotice(pending);
+    const trustPending = trust.pending();
+    if (trustPending) askTrust(trustPending);
+    trust.listen(true);
     const stops = [
+      trust.onMessage(trustCame),
+      trust.onOpen((kind, id) => askTrust({ kind, id })),
+      () => trust.listen(false),
       onShown((on) => {
         setShown(on);
         // Out of sight: an app still on its way is not opened when nobody looks.
@@ -98,6 +120,10 @@ export function Host() {
       for (const stop of stops) stop();
     };
   }, []);
+
+  useEffect(() => {
+    if (trustAsked) goToTrust(trustAsked.kind, trustAsked.id);
+  }, [trustAsked]);
 
   useEffect(() => {
     if (!openApp) return;

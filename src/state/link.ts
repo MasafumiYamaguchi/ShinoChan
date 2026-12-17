@@ -15,6 +15,7 @@ import { apps } from '../native/apps.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
 import { sends } from '../native/sends.js';
+import { trust } from '../native/trust.js';
 
 // The link to the PC she lives on: whether there is one, and how she is right now.
 // In our own host app the token is kept in the phone's key store (src/native/keep); in
@@ -139,6 +140,7 @@ export const phoneCan = (): Can => ({
   ui: 'shino-1',
   ...(apps.canOpen() ? { apps: 1 } : {}),
   ...(sends.available ? { sends: 1 } : {}),
+  ...(trust.available ? { trust: 1 } : {}),
 });
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {

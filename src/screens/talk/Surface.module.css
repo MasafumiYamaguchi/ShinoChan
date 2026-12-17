@@ -405,3 +405,114 @@
   color: var(--ink);
   margin: 4px 0 10px;
 }
+
+/* A trust screen (TrustView): the slots scroll; the actions stay under them. */
+.trust {
+  flex: 1;
+  flex-direction: column;
+}
+
+.trustScroll {
+  flex: 1;
+  flex-direction: column;
+  padding: 0 var(--space-4);
+}
+
+.trustEnd {
+  height: var(--space-4);
+}
+
+/* A slot: only a slot has this frame, this heading and the lock. */
+.slot {
+  flex-direction: column;
+  margin-top: 10px;
+  padding: 12px 14px;
+  background-color: var(--surface);
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.slotHead {
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.slotHeading {
+  margin-left: 6px;
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink-muted);
+}
+
+/* Never cut: no lines at most, long addresses broken anywhere. */
+.slotLine {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.slotScroll {
+  height: 240px;
+  flex-direction: column;
+}
+
+/* The clerk's note: not a slot's look (dashed, faint, no lock). */
+.note {
+  flex-direction: column;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-width: 1px;
+  border-style: dashed;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.noteHead {
+  font-family: "ShinoRounded-500", sans-serif;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+
+.noteText {
+  font-family: "ShinoRounded-400", sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink-muted);
+  word-break: break-all;
+}
+
+.trustBar {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.trustBtn {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border-radius: var(--radius-pill);
+}
+
+.trustGap {
+  width: var(--space-3);
+}
+
+.trustBtnText {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.trustBtnStrong {
+  color: var(--on-primary);
+}

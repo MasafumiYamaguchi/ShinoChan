@@ -3,6 +3,7 @@ package dev.shinochan.app
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -12,8 +13,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.lynx.react.bridge.JavaOnlyArray
+import com.lynx.tasm.LynxError
 import com.lynx.tasm.LynxView
 import com.lynx.tasm.LynxViewBuilder
+import com.lynx.tasm.LynxViewClient
 import com.lynx.tasm.TemplateData
 import com.lynx.xelement.XElementBehaviors
 
@@ -22,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var view: LynxView
     private lateinit var ear: Ear
     private lateinit var apps: AppHost
+    private lateinit var trust: TrustHost
     private var props: HostProps? = null
     private var keyboard = false
 
@@ -58,6 +62,16 @@ class MainActivity : ComponentActivity() {
             },
         )
         val remind = RemindAsk(this)
+        trust = TrustHost(
+            this,
+            SendDoor(HttpService.client) { Link.of(notify.keep) },
+            apps,
+            toPage = { message -> send("shinoTrust", message) },
+            openOnPage = { kind, id -> runOnUiThread { if (props != null) send("shinoOpenTrust", kind, id) } },
+            fallback = { id -> runOnUiThread { if (!isFinishing) startActivity(SendActivity.intent(this, id)) } },
+        )
+        // Started by tapping a send's notification: its trust screen, once the page is there.
+        if (savedInstanceState == null) trustOf(intent)?.let { trust.openFromNotice(it) }
         view = LynxViewBuilder().apply {
             val own = TextBoxes.behaviors
             addBehaviors(XElementBehaviors().create().filter { x -> own.none { it.name == x.name } } + own)
@@ -70,10 +84,21 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoNotify", NotifyModule::class.java, NotifyModule.Calls(notify.registrar, ask))
             registerModule("ShinoApps", AppsModule::class.java, AppsModule.Calls(apps, remind))
             registerModule("ShinoSends", SendsModule::class.java, SendsModule.Calls(::openSend))
+            registerModule("ShinoTrust", TrustModule::class.java, trust)
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".
         view.defaultFocusHighlightEnabled = false
+        // A page that starts again or stops: no ticket of the trust screen it had is good.
+        view.addLynxViewClient(
+            object : LynxViewClient() {
+                override fun onPageStart(url: String?) = trust.pageGone()
+
+                override fun onReceivedError(error: LynxError?) {
+                    if (error?.isFatal == true) trust.pageGone()
+                }
+            },
+        )
         Dev.watch(view)
         setContentView(
             root.apply {
@@ -131,6 +156,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        trustOf(intent)?.let { return trust.openFromNotice(it) }
         val id = noticeOf(intent) ?: return
         if (props != null) send("shinoOpenNotice", id) else Front.pendingOpen = id
     }
@@ -144,6 +170,37 @@ class MainActivity : ComponentActivity() {
     private fun noticeOf(intent: Intent?): String? =
         intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
             ?.getStringExtra(NOTICE)?.takeIf(Signal::isId)
+
+    // A send's notification: the send's id.
+    private fun trustOf(intent: Intent?): String? =
+        intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+            ?.getStringExtra(TRUST)?.takeIf { SendRules.ID.matches(it) }
+
+    // While a trust screen is up, a touch through any window over the app, whole or in part,
+    // goes nowhere: what the page had of the gesture is cancelled, and the page is told.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!::trust.isInitialized || !trust.up || !TouchRules.obscured(ev.flags)) return super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) trust.obscured()
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        return true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        trust.resumed(true)
+    }
+
+    override fun onPause() {
+        trust.resumed(false)
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        trust.focused(hasFocus)
+    }
 
     // For the page to stop asking the PC while nobody looks. Before there is a page nobody
     // needs to know.
@@ -200,6 +257,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        trust.destroy()
         apps.destroy()
         view.destroy()
         super.onDestroy()
@@ -208,5 +266,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         // The extra of a notification's intent: its notice's id.
         const val NOTICE = "notice"
+
+        // The extra of a send's notification: the send's id (its trust screen opens).
+        const val TRUST = "trust"
     }
 }

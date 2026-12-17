@@ -27,7 +27,9 @@ import androidx.core.view.WindowInsetsCompat
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-// The phone's own screen before a mail goes (docs/connection.md, 「送る前の確認」): Android's
+// The phone's own screen before a mail goes (docs/connection.md, 「送る前の確認」), kept in
+// 0.6.x for a PC without the trust route (404 no_route) and a page that is not there yet; the
+// page's trust screen (TrustHost.kt) is the one now. To go in 0.7.0. Android's
 // views, not the page and not a WebView, so nothing the page or a mini-app draws can stand in
 // for it. It reads the mail from the PC itself, shows it only when its hash is the PC's, and
 // sends it only when 「送る」 is pressed, at least SendRules.WAIT_MS after it was shown (and
@@ -245,7 +247,8 @@ class SendActivity : ComponentActivity() {
 
     private fun fill(mail: SendView) {
         content.removeAllViews()
-        addresses("宛先", mail.to)
+        // A mail to Cc or Bcc only has no To.
+        if (mail.to.isEmpty()) field("宛先", SendWords.NO_TO) else addresses("宛先", mail.to)
         if (mail.cc.isNotEmpty()) addresses("Cc", mail.cc)
         if (mail.bcc.isNotEmpty()) addresses("Bcc", mail.bcc)
         field("件名", mail.subject.ifEmpty { SendWords.NO_SUBJECT })

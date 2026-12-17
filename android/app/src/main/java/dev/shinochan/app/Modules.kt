@@ -149,6 +149,35 @@ class SendsModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun open(id: String): Boolean = calls.open(id)
 }
 
+// The trust screen of the page (TrustHost.kt): the page says which screen it shows, draws the
+// values the host gives it, and acts only with the ticket that came with them.
+class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val host = param as TrustHost
+
+    // 'opening' or 'invalid'.
+    @LynxMethod
+    fun open(kind: String, id: String): String = host.open(kind, id)
+
+    @LynxMethod
+    fun drawn(ticket: String) = host.drawn(ticket)
+
+    @LynxMethod
+    fun act(ticket: String, action: String, done: Callback) = host.act(ticket, action) { done.invoke(it) }
+
+    @LynxMethod
+    fun close(kind: String, id: String) = host.close(kind, id)
+
+    @LynxMethod
+    fun listen(on: Boolean) = host.listen(on)
+
+    // "send/<id>": a notification's screen, tapped before the page was there.
+    @LynxMethod
+    fun pending(): String? = host.takePending()
+
+    // The page went away (a reload): its ticket goes with it.
+    override fun destroy() = host.pageGone()
+}
+
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     class Calls(val host: AppHost, val remind: RemindAsk)
 

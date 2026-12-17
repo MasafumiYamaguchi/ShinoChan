@@ -192,6 +192,7 @@ const OPEN_WORDS: Record<
   removed: REMOVED,
   'old-webview': 'WebView のバージョンが古いため開けません',
   unsupported: 'このホストは道具の表示に対応していません',
+  blocked: '送る前の確認を表示中のため開けません',
 };
 const openWords = (r: Exclude<OpenResult, 'ok' | 'cancelled'>) => {
   if (r !== 'lost') return OPEN_WORDS[r];

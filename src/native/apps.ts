@@ -13,6 +13,7 @@ import { hasModule, listen, nativeModule } from './host.js';
 // 'lost'         no answer
 // 'unsupported'  no host, or a host without apps
 // 'cancelled'    the page gave up on it before it came (cancelOpen): nothing shown
+// 'blocked'      a trust screen is up (android/.../TrustHost.kt): no app opens over it
 export type OpenResult =
   | 'ok'
   | 'unknown'
@@ -22,6 +23,7 @@ export type OpenResult =
   | 'lost'
   | 'old-webview'
   | 'cancelled'
+  | 'blocked'
   | 'unsupported';
 // The phone's own question before a reminder is made from a surface: 'yes' only when
 // 「入れる」 was pressed. 'limit': asked too often; 'invalid': words or time it will not show.
@@ -56,6 +58,7 @@ const OPEN = new Set([
   'lost',
   'old-webview',
   'cancelled',
+  'blocked',
 ]);
 const CONFIRM = new Set(['yes', 'no', 'limit', 'invalid']);
 
