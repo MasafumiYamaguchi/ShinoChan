@@ -31,6 +31,8 @@ object Looks {
         Channel("talk", "しのから", NotificationManager.IMPORTANCE_LOW),
         // A mini-app she was asked for is made (or could not be).
         Channel("app", "しのの道具", NotificationManager.IMPORTANCE_DEFAULT),
+        // A mail she made ready waits for 「送る」 on this phone.
+        Channel("send", "送る前の確認", NotificationManager.IMPORTANCE_HIGH),
     )
 
     private val TITLE = mapOf(
@@ -39,6 +41,7 @@ object Looks {
         "talk" to "しのから",
         "test" to "通知のテスト",
         "app" to "しのの道具",
+        "send" to "送る前の確認",
     )
 
     const val FAILED = "返事を届けられませんでした"
@@ -54,6 +57,11 @@ object Looks {
     }
 
     fun contentless(signal: Signal) = Look(channelOf(signal.kind), TITLE[signal.kind] ?: PUBLIC, CONTENTLESS)
+
+    // What a tap opens instead of the conversation: a mail's confirm screen.
+    fun sendOf(notice: Notice): String? = if (notice.kind == "send") notice.sendId ?: notice.id else null
+
+    fun sendOf(signal: Signal): String? = if (signal.kind == "send") signal.id else null
 }
 
 // The phone's notifications of her notices. Each is tagged with its notice's id, so that it
@@ -73,17 +81,24 @@ object Notices {
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, POST_NOTIFICATIONS) == PERMISSION_GRANTED)
 
-    fun show(context: Context, id: String, look: Look) {
+    // send: a mail's id, whose confirm screen a tap opens (not the conversation).
+    fun show(context: Context, id: String, look: Look, send: String? = null) {
         if (!allowed(context)) return
         channels(context)
         // One intent per notice: its own data, so that Android does not take one for another.
-        val open = PendingIntent.getActivity(
-            context,
-            0,
+        val tapped = if (send != null) {
+            SendActivity.intent(context, send).setData(Uri.parse("shinochan://send/$id"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
             Intent(context, MainActivity::class.java)
                 .setData(Uri.parse("shinochan://notice/$id"))
                 .putExtra(MainActivity.NOTICE, id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            tapped,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val hidden = NotificationCompat.Builder(context, look.channel)
@@ -97,7 +112,13 @@ object Notices {
             .setStyle(NotificationCompat.BigTextStyle().bigText(look.text))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden)
-            .setCategory(if (look.channel == "reminder") Notification.CATEGORY_REMINDER else Notification.CATEGORY_MESSAGE)
+            .setCategory(
+                when (look.channel) {
+                    "reminder" -> Notification.CATEGORY_REMINDER
+                    "send" -> Notification.CATEGORY_STATUS
+                    else -> Notification.CATEGORY_MESSAGE
+                },
+            )
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

@@ -26,9 +26,10 @@ class PhoneOutput(context: Context) : NoticeOutput {
         Front.activity?.let { it.runOnUiThread { it.noticeCame(id) } }
     }
 
-    override fun show(notice: Notice) = Notices.show(context, notice.id, Looks.of(notice))
+    override fun show(notice: Notice) = Notices.show(context, notice.id, Looks.of(notice), Looks.sendOf(notice))
 
-    override fun showContentless(signal: Signal) = Notices.show(context, signal.id, Looks.contentless(signal))
+    override fun showContentless(signal: Signal) =
+        Notices.show(context, signal.id, Looks.contentless(signal), Looks.sendOf(signal))
 }
 
 // The parts notifications need, one of each for the app (the page and FCM's service share them).

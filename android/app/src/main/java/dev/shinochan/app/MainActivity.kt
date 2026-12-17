@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoPick", PickModule::class.java, pickers)
             registerModule("ShinoNotify", NotifyModule::class.java, NotifyModule.Calls(notify.registrar, ask))
             registerModule("ShinoApps", AppsModule::class.java, AppsModule.Calls(apps, remind))
+            registerModule("ShinoSends", SendsModule::class.java, SendsModule.Calls(::openSend))
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".
@@ -118,6 +119,13 @@ class MainActivity : ComponentActivity() {
 
     private fun send(event: String, vararg args: Any) =
         view.sendGlobalEvent(event, JavaOnlyArray.of(*args))
+
+    // The page asked for a mail's confirm screen. Any thread.
+    private fun openSend(id: String): Boolean {
+        if (!SendRules.ID.matches(id)) return false
+        runOnUiThread { if (!isFinishing) startActivity(SendActivity.intent(this, id)) }
+        return true
+    }
 
     // A notification was tapped while the app was running.
     override fun onNewIntent(intent: Intent) {

@@ -76,7 +76,7 @@ class LookTest {
 
     @Test
     fun `each kind has its channel and title, and a test goes with the replies`() {
-        assertEquals(listOf("reply", "reminder", "talk", "app"), Looks.CHANNELS.map { it.id })
+        assertEquals(listOf("reply", "reminder", "talk", "app", "send"), Looks.CHANNELS.map { it.id })
         assertEquals(Look("reminder", "リマインド", "15時から歯医者です。"), Looks.of(sample(0)))
         assertEquals("talk", Looks.of(sample(3)).channel)
         assertEquals("しのから", Looks.of(sample(3)).title)

@@ -137,6 +137,18 @@ class NotifyModule(context: Context, param: Any?) : LynxModule(context, param) {
         Notices.clearExcept(mContext, (0 until ids.size()).map { ids.getString(it) }.toSet())
 }
 
+// The confirm screen of a mail she made ready (SendActivity.kt). The page only says which;
+// the screen reads it from the PC, and sends it, itself.
+class SendsModule(context: Context, param: Any?) : LynxModule(context, param) {
+    class Calls(val open: (String) -> Boolean)
+
+    private val calls = param as Calls
+
+    // false: not an id.
+    @LynxMethod
+    fun open(id: String): Boolean = calls.open(id)
+}
+
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     class Calls(val host: AppHost, val remind: RemindAsk)
 

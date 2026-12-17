@@ -11,7 +11,7 @@ import org.json.JSONObject
 // What the PC sends over FCM: a kind and an id, never the words (docs/connection.md, 「通知」).
 data class Signal(val kind: String, val id: String) {
     companion object {
-        val KINDS = setOf("reply", "reminder", "talk", "test", "app")
+        val KINDS = setOf("reply", "reminder", "talk", "test", "app", "send")
         private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
         fun isId(id: String) = UUID.matches(id)
@@ -34,6 +34,9 @@ data class Notice(
     // A reply's: "stop" she said it (the usual end), "failed" there is none (text null).
     val reason: String?,
     val seen: Boolean,
+    // A mail waiting for 「送る」 ('send'): the send it is about (docs/connection.md,
+    // 「送る前の確認」). Without one, the notice's own id is the send's.
+    val sendId: String? = null,
 ) {
     companion object {
         fun read(body: String): Notice? = try {
@@ -47,6 +50,7 @@ data class Notice(
                 text = if (o.isNull("text")) null else o.getString("text"),
                 reason = o.optString("reason").ifEmpty { null },
                 seen = o.optBoolean("seen", false),
+                sendId = o.optString("sendId").takeIf { kind == "send" && SendRules.ID.matches(it) },
             )
         } catch (e: JSONException) {
             null

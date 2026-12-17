@@ -1,0 +1,365 @@
+{
+  "about": "The confirm-before-send part of the contract (docs/connection.md, 「送る前の確認」). The hashes are sha256 over the UTF-8 bytes of canonical, as the PC makes them.",
+  "can": {
+    "body": {
+      "ui": "shino-1",
+      "apps": 1,
+      "sends": 1
+    },
+    "header": "ui=shino-1;apps=1;sends=1",
+    "sendsOnly": {
+      "body": {
+        "ui": "shino-1",
+        "sends": 1
+      },
+      "header": "ui=shino-1;sends=1"
+    }
+  },
+  "state": {
+    "response": {
+      "state": "ready",
+      "sends": {
+        "waiting": 2
+      }
+    },
+    "none": {
+      "state": "ready"
+    }
+  },
+  "list": {
+    "response": {
+      "sends": [
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+          "subject": "明日の打ち合わせ",
+          "to": [
+            {
+              "name": "山田 太郎",
+              "address": "taro@example.com"
+            }
+          ],
+          "cc": [
+            {
+              "name": "",
+              "address": "hanako@example.org"
+            }
+          ],
+          "bcc": [],
+          "state": "waiting",
+          "expiresAt": "2026-12-17T03:30:00.000Z"
+        },
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000a002",
+          "subject": "Re: 見積もりの件 🙇‍♀️",
+          "to": [
+            {
+              "name": "Sato \"Ken\"",
+              "address": "ken@xn--r8jz45g.example"
+            }
+          ],
+          "cc": [],
+          "bcc": [
+            {
+              "name": "自分",
+              "address": "me@example.com"
+            }
+          ],
+          "state": "waiting",
+          "expiresAt": "2026-12-17T03:30:00.000Z"
+        },
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000a003",
+          "subject": "先週の写真",
+          "to": [
+            {
+              "name": "",
+              "address": "aki@example.net"
+            }
+          ],
+          "cc": [],
+          "bcc": [],
+          "state": "sent",
+          "expiresAt": "2026-12-16T03:30:00.000Z"
+        },
+        {
+          "id": "0b0c0d0e-0000-4000-8000-00000000a004",
+          "subject": "請求書",
+          "to": [
+            {
+              "name": "経理",
+              "address": "keiri@example.com"
+            }
+          ],
+          "cc": [],
+          "bcc": [],
+          "state": "unknown",
+          "expiresAt": "2026-12-16T02:30:00.000Z"
+        }
+      ]
+    },
+    "rejected": [
+      {
+        "id": "../v1/apps",
+        "subject": "x",
+        "to": [],
+        "cc": [],
+        "bcc": [],
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      },
+      {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "subject": "x",
+        "to": [],
+        "cc": [],
+        "bcc": [],
+        "state": "later",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      },
+      {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "subject": 3,
+        "to": [],
+        "cc": [],
+        "bcc": [],
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    ],
+    "empty": {
+      "sends": []
+    },
+    "notOffered": {
+      "status": 404,
+      "body": {
+        "error": "no_route"
+      }
+    }
+  },
+  "one": {
+    "plain": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 10 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "ad764cca867950846f2c2fa52e9e2950458361297cbf32aa6454987ca5593f8f",
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      },
+      "show": {
+        "to": [
+          "山田 太郎 <taro@example.com>"
+        ],
+        "cc": [
+          "hanako@example.org"
+        ],
+        "bcc": [],
+        "subject": "明日の打ち合わせ",
+        "body": "山田さん\n\n明日の 10 時でお願いします。\n会議室は 3 階です。\n",
+        "reply": false,
+        "htmlDropped": false
+      }
+    },
+    "reply": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a002",
+        "canonical": "{\"to\":[{\"name\":\"Sato \\\"Ken\\\"\",\"address\":\"ken@xn--r8jz45g.example\"}],\"cc\":[],\"bcc\":[{\"name\":\"自分\",\"address\":\"me@example.com\"}],\"subject\":\"Re: 見積もりの件 🙇‍♀️\",\"body\":\"ありがとうございます。\\r\\n確認しました。\\r\\n\",\"inReplyTo\":\"<CAF00d@mail.example.com>\",\"references\":\"<CAF00a@mail.example.com> <CAF00d@mail.example.com>\",\"threadId\":\"18c0ffee0000abcd\",\"htmlDropped\":true}",
+        "hash": "c5677ea56ea7cb951cd153c79eabee4924f98d161749043342af8e7de6a9715d",
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      },
+      "show": {
+        "to": [
+          "Sato \"Ken\" <ken@xn--r8jz45g.example>"
+        ],
+        "cc": [],
+        "bcc": [
+          "自分 <me@example.com>"
+        ],
+        "subject": "Re: 見積もりの件 🙇‍♀️",
+        "body": "ありがとうございます。\r\n確認しました。\r\n",
+        "reply": true,
+        "htmlDropped": true
+      }
+    },
+    "tampered": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 11 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "ad764cca867950846f2c2fa52e9e2950458361297cbf32aa6454987ca5593f8f",
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    },
+    "upperHash": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 10 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "AD764CCA867950846F2C2FA52E9E2950458361297CBF32AA6454987CA5593F8F",
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    },
+    "hidden": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"evil\u202emoc.elgoog\",\"address\":\"x@example.com\"}],\"cc\":[],\"bcc\":[],\"subject\":\"x\",\"body\":\"x\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "887763338f6a1e59cf0ea5f26feabf257429a6b6655f440ddf5f82fec841b62a",
+        "state": "waiting",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    },
+    "unknown": {
+      "status": 404,
+      "body": {
+        "error": "no_send"
+      }
+    }
+  },
+  "post": {
+    "header": {
+      "name": "X-Shino-Surface",
+      "value": "confirm"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": {
+          "state": "sent"
+        },
+        "outcome": "sent"
+      },
+      {
+        "status": 200,
+        "body": {
+          "state": "failed"
+        },
+        "outcome": "failed"
+      },
+      {
+        "status": 200,
+        "body": {
+          "state": "unknown"
+        },
+        "outcome": "unknown"
+      },
+      {
+        "status": 200,
+        "body": {
+          "state": "later"
+        },
+        "outcome": "lost"
+      },
+      {
+        "status": 400,
+        "body": {
+          "error": "bad_request"
+        },
+        "outcome": "bad_request"
+      },
+      {
+        "status": 404,
+        "body": {
+          "error": "no_send"
+        },
+        "outcome": "no_send"
+      },
+      {
+        "status": 404,
+        "body": {
+          "error": "no_route"
+        },
+        "outcome": "none"
+      },
+      {
+        "status": 404,
+        "body": {},
+        "outcome": "lost"
+      },
+      {
+        "status": 409,
+        "body": {
+          "why": "not_waiting"
+        },
+        "outcome": "not_waiting"
+      },
+      {
+        "status": 409,
+        "body": {
+          "why": "unknown"
+        },
+        "outcome": "was_unknown"
+      },
+      {
+        "status": 412,
+        "body": {
+          "error": "hash_mismatch"
+        },
+        "outcome": "hash_mismatch"
+      },
+      {
+        "status": 429,
+        "body": {
+          "error": "day_limit"
+        },
+        "outcome": "day_limit"
+      },
+      {
+        "status": 401,
+        "body": {
+          "error": "unauthorized"
+        },
+        "outcome": "removed"
+      },
+      {
+        "status": 502,
+        "body": {},
+        "outcome": "lost"
+      }
+    ]
+  },
+  "delete": {
+    "answers": [
+      {
+        "status": 200,
+        "body": {
+          "state": "cancelled"
+        },
+        "outcome": "cancelled"
+      },
+      {
+        "status": 404,
+        "body": {
+          "error": "no_send"
+        },
+        "outcome": "no_send"
+      },
+      {
+        "status": 409,
+        "body": {
+          "why": "not_waiting"
+        },
+        "outcome": "not_waiting"
+      },
+      {
+        "status": 502,
+        "body": {},
+        "outcome": "lost"
+      }
+    ]
+  },
+  "push": {
+    "data": {
+      "v": "1",
+      "k": "send",
+      "id": "0b0c0d0e-0000-4000-8000-00000000a001"
+    }
+  },
+  "notice": {
+    "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+    "kind": "send",
+    "at": "2026-12-17T03:00:00.000Z",
+    "text": "送る前の確認: 明日の打ち合わせ",
+    "sendId": "0b0c0d0e-0000-4000-8000-00000000a001",
+    "seen": false
+  }
+}

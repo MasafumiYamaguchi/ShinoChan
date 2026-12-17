@@ -38,10 +38,10 @@ class AppDoor(client: OkHttpClient, private val link: () -> Link?) {
         call(id, "/kv", body.toRequestBody(JSON)) { Unit }
 
     private fun <T> call(id: String, path: String, put: okhttp3.RequestBody? = null, read: (String) -> T?): Got<T> {
-        if (!AppRules.APP_ID.matches(id)) return Got.No("unknown")
+        val route = routeOf(id, path) ?: return Got.No("unknown")
         val at = link() ?: return Got.No("removed")
         val request = Request.Builder()
-            .url("${at.base}/v1/apps/$id$path")
+            .url("${at.base}$route")
             .header("Authorization", "Bearer ${at.token}")
             .apply { if (put != null) put(put) }
             .build()
@@ -57,6 +57,14 @@ class AppDoor(client: OkHttpClient, private val link: () -> Link?) {
     }
 
     companion object {
+        // All the host asks the PC for an app: the app, and its saved values. Nothing else is
+        // reachable from a mini-app (not her mails' sends, docs/connection.md 「送る前の確認」:
+        // AppBridgeTest.kt).
+        val ROUTES = setOf("", "/kv")
+
+        fun routeOf(id: String, path: String): String? =
+            if (AppRules.APP_ID.matches(id) && path in ROUTES) "/v1/apps/$id$path" else null
+
         // An app is up to 64 KiB, over Tailscale.
         const val CALL_TIMEOUT_S = 20L
         private val JSON = "application/json".toMediaType()
