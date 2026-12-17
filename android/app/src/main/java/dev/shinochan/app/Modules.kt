@@ -154,6 +154,9 @@ class SendsModule(context: Context, param: Any?) : LynxModule(context, param) {
 class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
     private val host = param as TrustHost
 
+    // This page's generation: a late destroy() of it does not stop a newer page listening.
+    private val page = host.newPage()
+
     // 'opening' or 'invalid'.
     @LynxMethod
     fun open(kind: String, id: String): String = host.open(kind, id)
@@ -168,14 +171,14 @@ class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun close(kind: String, id: String) = host.close(kind, id)
 
     @LynxMethod
-    fun listen(on: Boolean) = host.listen(on)
+    fun listen(on: Boolean) = host.listen(page, on)
 
     // "send/<id>": a notification's screen, tapped before the page was there.
     @LynxMethod
     fun pending(): String? = host.takePending()
 
     // The page went away (a reload): its ticket goes with it.
-    override fun destroy() = host.pageGone()
+    override fun destroy() = host.pageGone(page)
 }
 
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {

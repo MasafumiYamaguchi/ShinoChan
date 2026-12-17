@@ -90,8 +90,12 @@ class TrustMachine(private val ports: TrustPorts) {
     private var hidOverlays = false
 
     // The page listens for shinoOpenTrust (it is there); a notification's id waits for it
-    // otherwise. listen() and takePending() come from the JS thread.
-    @Volatile private var listening = false
+    // otherwise. listen(), leave() and takePending() come from the JS thread. Each page (its
+    // TrustModule) has its own generation: an older page's late "not listening" (its module
+    // destroyed after the new page listened) is not the new page's.
+    private var pages = 0
+    @Volatile private var listener = 0
+    private val listening get() = listener != 0
     private var pending: String? = null
     private var pendingTimer: (() -> Unit)? = null
 
@@ -142,8 +146,26 @@ class TrustMachine(private val ports: TrustPorts) {
         end()
     }
 
-    fun listen(on: Boolean) {
-        listening = on
+    // A new page's generation (its TrustModule's).
+    @Synchronized
+    fun newPage(): Int = ++pages
+
+    @Synchronized
+    fun listen(page: Int, on: Boolean) {
+        if (on) {
+            if (page >= listener) listener = page
+        } else if (page == listener) {
+            listener = 0
+        }
+    }
+
+    // A page went: page null is whichever is there (a page started again, a fatal error).
+    // false: an older page's, after a newer one listened; nothing of the newer one's ends.
+    @Synchronized
+    fun leave(page: Int?): Boolean {
+        if (page != null && listener != 0 && listener != page) return false
+        listener = 0
+        return true
     }
 
     // The trust screen a notification asked for before the page listened: "kind/id".
@@ -157,11 +179,12 @@ class TrustMachine(private val ports: TrustPorts) {
     }
 
     // The page went away (a reload, its module destroyed, a fatal error): no ticket of it is
-    // good any more. (TrustHost stops listening at once, on the JS thread.)
-    fun pageGone() {
-        listening = false
-        end()
+    // good any more. (TrustHost leaves at once, on the JS thread, and ends on the main one.)
+    fun pageGone(page: Int? = null) {
+        if (leave(page)) end()
     }
+
+    fun endPage() = end()
 
     // --- From the activity ------------------------------------------------------------------
 

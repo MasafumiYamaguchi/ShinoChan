@@ -280,6 +280,11 @@ class TrustRelayTest {
         val manifest = File(REPO, "android/app/src/main/AndroidManifest.xml").readText()
         val relay = Regex("""<activity\s+android:name="\.TrustRelay"[^>]*>""").find(manifest)!!.value
         assertTrue(relay, relay.contains("android:exported=\"false\""))
+        // Not the root of the app's task: ShinoChan stays in the recent apps.
+        assertTrue(relay, relay.contains("android:taskAffinity=\"\""))
+        // From the recent apps, the old intent gives no new pass.
+        val code = File(REPO, "android/app/src/main/java/dev/shinochan/app/TrustRelay.kt").readText()
+        assertTrue(code.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0"))
         val notices = File(REPO, "android/app/src/main/java/dev/shinochan/app/Notices.kt").readText()
         assertTrue(notices.contains("TrustRelay.intent("))
         assertFalse(notices.contains("putExtra(MainActivity.TRUST"))

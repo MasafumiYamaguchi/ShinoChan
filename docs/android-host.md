@@ -117,6 +117,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
   - [ ] 信頼画面の間は道具が開かない（「送る前の確認を表示中のため開けません」）。
   - [ ] 答えが無い送信（PC を止める）: ［再送信］で同じ requestId、PC を戻すと本当の状態が出る。
   - [ ] 別のアプリから `trust` の extra で `MainActivity` を開いても、信頼画面にならない。
+  - [ ] アプリが止まっているときに送信の通知をタップ: 信頼画面が出て、最近のアプリに ShinoChan が残る（`TrustRelay` は `taskAffinity=""` で、アプリの task の根にならない）。最近のアプリから戻しても、通知の信頼画面が開き直らない（`LAUNCHED_FROM_HISTORY` は合い札を出さない）。
 - 送る前の確認の画面（0.5.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail` で、通知から・一覧から開く、0.7 秒、送る・やめる・答えが無いときの送り直し、`mailbad` で何も出ないことを見る。
 - 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。その一部の計装のテスト（`app/src/androidTest`、`connectedDebugAndroidTest`）は書いただけで、まだ流していない（ビルドもしていない: `androidx.test:runner` を取ってから）。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。

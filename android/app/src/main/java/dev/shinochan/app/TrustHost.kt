@@ -116,14 +116,16 @@ class TrustHost(
         main.post { machine.close(kind, id) }
     }
 
-    fun listen(on: Boolean) = machine.listen(on)
+    fun newPage(): Int = machine.newPage()
+
+    fun listen(page: Int, on: Boolean) = machine.listen(page, on)
 
     fun takePending(): String? = machine.takePending()
 
-    // At once: a notification tapped meanwhile waits for the page that comes next.
-    fun pageGone() {
-        machine.listen(false)
-        main.post { machine.pageGone() }
+    // At once: a notification tapped meanwhile waits for the page that comes next. page null:
+    // whichever page is there (MainActivity: a page started again, a fatal error).
+    fun pageGone(page: Int? = null) {
+        if (machine.leave(page)) main.post { machine.endPage() }
     }
 
     // --- From the activity (main thread) ----------------------------------------------------

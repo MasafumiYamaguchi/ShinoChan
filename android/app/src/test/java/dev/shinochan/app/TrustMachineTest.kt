@@ -202,7 +202,7 @@ class TrustMachineTest {
         ports.advance(TrustMachine.PAGE_WAIT_MS)
         assertEquals(listOf(idOf(0)), ports.fallbacks)
         // A page that listens is told at once.
-        m.listen(true)
+        m.listen(m.newPage(), true)
         m.openFromNotice(idOf(1))
         assertEquals(listOf("send/${idOf(1)}"), ports.onPage)
         // Gone again: waiting.
@@ -213,6 +213,40 @@ class TrustMachineTest {
         m.openFromNotice("../x")
         ports.advance(TrustMachine.PAGE_WAIT_MS)
         assertEquals(listOf(idOf(0), idOf(0)), ports.fallbacks)
+    }
+
+    @Test
+    fun `an older page's late going does not stop the new page listening, nor end its screen`() {
+        val old = m.newPage()
+        m.listen(old, true)
+        // The page starts again: the new one listens before the old one's module is destroyed.
+        val new = m.newPage()
+        m.listen(new, true)
+        m.listen(old, false)
+        m.openFromNotice(idOf(0))
+        assertEquals(listOf("send/${idOf(0)}"), ports.onPage)
+        val t = openShown()
+        m.pageGone(old)
+        assertTrue(m.up)
+        assertEquals(emptyList<String>(), act(t))
+        // An older page cannot listen over a newer one either.
+        m.listen(old, true)
+        m.pageGone(new)
+        m.openFromNotice(idOf(1))
+        assertEquals(1, ports.onPage.size)
+        assertFalse(m.up)
+        assertEquals(listOf("stale"), act(t))
+        // A page that starts again or fails (no generation) ends whichever is there.
+        val third = m.newPage()
+        m.listen(third, true)
+        openShown()
+        m.pageGone()
+        assertFalse(m.up)
+        m.openFromNotice(idOf(1))
+        assertEquals(1, ports.onPage.size)
+        ports.advance(TrustMachine.PAGE_WAIT_MS)
+        // The second tap took the first one's place: SendActivity once.
+        assertEquals(listOf(idOf(1)), ports.fallbacks)
     }
 
     @Test
