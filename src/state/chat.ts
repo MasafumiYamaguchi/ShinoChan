@@ -53,6 +53,10 @@ export type Mine = {
   read: boolean;
   // What became of it, when that is not simply a reply.
   note: 'silent' | 'failed' | 'stopped' | null;
+  // Why it failed: too big to send ('too-big'), the PC's 400 ('refused') or 413
+  // ('too-large'), the turn ended failed ('turn'), the PC lost it ('gone'), or it ended
+  // without its done event ('no-done').
+  cause?: FailCause;
   // A button of a surface was pressed: text is what it says.
   action?: Action;
   // A mini-app sent it: text is 「<name>から: <its words>」, as the PC keeps it.
@@ -108,6 +112,26 @@ type ChatState = {
 };
 
 // The contract's limits.
+export type FailCause =
+  | 'too-big'
+  | 'refused'
+  | 'too-large'
+  | 'turn'
+  | 'gone'
+  | 'no-done';
+
+// What a failed message says (src/screens/talk/Messages.tsx), and the toast for a turn that
+// failed with no message of this phone's.
+export const FAILED_WORDS: Record<FailCause, string> = {
+  'too-big':
+    'ボタン操作のデータがサイズ上限（4,000 文字）を超えたため未送信です',
+  refused: '送信内容を拒否されました（HTTP 400）',
+  'too-large': '送信サイズの上限を超えました（HTTP 413）',
+  turn: '応答の生成に失敗しました（done: failed）',
+  gone: 'PC 側で会話のターンが失われました（HTTP 404/410。PC の再起動など）',
+  'no-done': '応答が完了通知なしで終了しました（done イベントなし）',
+};
+
 export const MAX_TEXT = 2000;
 export const MAX_ACTION = 4000;
 
@@ -129,6 +153,9 @@ let exchange = 0;
 let typist: ReturnType<typeof setTimeout> | null = null;
 // Set once her reply has ended and only the typing out is left.
 let ending: (TurnEvent & { type: 'done' }) | null = null;
+// A failed ending the app made itself: the PC lost the turn ('gone'), or said it was over
+// without its done event ('no-done').
+let endedBy: 'gone' | 'no-done' | null = null;
 
 export const useChat = create<ChatState>((set, get) => ({
   messages: [],
@@ -434,6 +461,7 @@ function say(
         turnId: null,
         read: false,
         note: tooBig ? 'failed' : null,
+        ...(tooBig ? { cause: 'too-big' as const } : {}),
         ...(action ? { action } : {}),
         ...(app ? { app } : {}),
       },
@@ -487,26 +515,29 @@ async function run(
     );
     if (mine !== exchange) return;
     if (answer === undefined || answer === 'removed') {
-      takeBack(id);
+      takeBack(id, answer === 'removed' ? 'HTTP 401 unauthorized' : '未接続');
       return forgetLink(door);
     }
     if (answer === 'lost') {
       // Nobody knows whether it arrived: the same id again, until somebody does.
       await pause(missed());
       if (mine !== exchange) return;
-    } else if (answer === 'invalid') {
+    } else if (answer === 'invalid' || answer === 'too-large') {
       reached();
-      patchMine(id, { note: 'failed' });
+      patchMine(id, {
+        note: 'failed',
+        cause: answer === 'invalid' ? 'refused' : 'too-large',
+      });
       return rest();
     } else if (answer === 'no-pictures') {
       reached();
-      takeBack(id);
+      takeBack(id, 'HTTP 415 no_pictures');
       useLink.setState({ pictures: false });
-      tellMe('いまのしのは、写真を見られません');
+      tellMe('PC 側で画像入力が無効です（HTTP 415 no_pictures）');
       return free();
     } else if (typeof answer === 'string') {
       // She cannot talk now: the words go back to the message box.
-      takeBack(id);
+      takeBack(id, TAKEN_BACK[answer]);
       reached({ state: answer });
       return free();
     } else turnId = answer.turnId;
@@ -605,7 +636,10 @@ async function listenTo(
       // The PC's app started anew, or the turn is long over.
       const all = await kept();
       if (mine !== exchange) return;
-      if (!all) return end({ n: 0, type: 'done', reason: 'failed' });
+      if (!all) {
+        endedBy = 'gone';
+        return end({ n: 0, type: 'done', reason: 'failed' });
+      }
       stale = true;
       return rest();
     }
@@ -616,15 +650,25 @@ async function listenTo(
       take(event, turnId);
     }
     after = Math.max(after, answer.next);
-    if (answer.done) return end({ n: 0, type: 'done', reason: 'failed' });
+    if (answer.done) {
+      endedBy = 'no-done';
+      return end({ n: 0, type: 'done', reason: 'failed' });
+    }
     // An empty answer should have taken the server's whole wait: never ask in a tight loop.
     if (!answer.events.length && Date.now() - asked < 500) await pause(500);
     if (mine !== exchange) return;
   }
 }
 
-// The message was not taken: it goes back to where it was typed.
-function takeBack(id: string) {
+const TAKEN_BACK = {
+  busy: 'HTTP 409 busy',
+  sleeping: 'HTTP 423 sleeping',
+  starting: 'HTTP 503 starting',
+} as const;
+
+// The message was not taken: it goes back to where it was typed. why: the cause, said for
+// what cannot go back to the box.
+function takeBack(id: string, why: string) {
   const { draft, photo, messages } = useChat.getState();
   const back = messages.find((m) => m.id === id);
   if (back?.role !== 'me') return;
@@ -636,14 +680,14 @@ function takeBack(id: string) {
     });
     tellMe(
       back.app
-        ? `${back.app.name}からの文は送れませんでした`
-        : 'ボタンの操作は送れませんでした',
+        ? `「${back.app.name}」からの送信に失敗しました（${why}）`
+        : `ボタン操作の送信に失敗しました（${why}）`,
     );
     return;
   }
   // Its own picture goes with it; there is room for one.
   if (back.photo && photo)
-    tellMe('送れなかった写真を戻しました。あとから選んだ写真は外れています');
+    tellMe('未送信の写真を戻しました。後から選択した写真は破棄されました');
   useChat.setState({
     messages: messages.filter((m) => m !== back),
     phase: 'idle',
@@ -792,9 +836,11 @@ function finish() {
           },
         ],
       }));
-    if (reason === 'failed' && !asked)
-      tellMe('さっきの返事は、うまく届きませんでした');
-    if (asked && reason === 'failed') patchMine(asked.id, { note: 'failed' });
+    const cause = endedBy ?? 'turn';
+    endedBy = null;
+    if (reason === 'failed' && !asked) tellMe(FAILED_WORDS[cause]);
+    if (asked && reason === 'failed')
+      patchMine(asked.id, { note: 'failed', cause });
     else if (asked && !full && !asked.note)
       patchMine(asked.id, {
         note: reason === 'cancelled' ? 'stopped' : 'silent',
@@ -823,7 +869,7 @@ useLink.subscribe((now, before) => {
   if (now.nth <= before.nth) return;
   const { messages, phase } = useChat.getState();
   const last = lastOf(messages);
-  if (phase === 'sending' && last) takeBack(last.id);
+  if (phase === 'sending' && last) takeBack(last.id, '接続先が変更されました');
   const { draft, draftRev, photo } = useChat.getState();
   resetChat();
   useChat.setState({ draft, draftRev, photo });

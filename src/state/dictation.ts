@@ -20,15 +20,27 @@ export const useDictation = create<{ on: boolean; hearing: boolean }>(() => ({
   hearing: false,
 }));
 
-const WHY: Record<EarError | Exclude<EarState, 'ready' | 'ask'>, string> = {
-  'nothing-heard': '聞き取れませんでした',
-  'no-model': '日本語の聞き取りが、このスマホにまだ入っていません',
-  denied: 'マイクが使えません。スマホの設定で許してください',
-  busy: 'ほかのアプリがマイクを使っています',
-  unsupported: 'このスマホでは、声で入力できません',
-  failed: '聞き取りが止まりました。もう一度押してください',
-  unknown: 'スマホの聞き取りが支度中です。もう一度押してください',
+const WHY: Record<
+  Exclude<EarError, `error-${number}`> | Exclude<EarState, 'ready' | 'ask'>,
+  string
+> = {
+  'nothing-heard': '音声を認識できませんでした（ERROR_NO_MATCH）',
+  'no-speech': '音声が入力されませんでした（ERROR_SPEECH_TIMEOUT）',
+  'no-model': '日本語の音声認識モデルが未インストールです',
+  denied: 'マイクの権限がありません（RECORD_AUDIO 拒否）',
+  busy: '音声認識サービスが使用中です（ERROR_RECOGNIZER_BUSY）',
+  'too-many':
+    '音声認識のリクエスト数が上限を超えました（ERROR_TOO_MANY_REQUESTS）',
+  unsupported: 'この端末はオンデバイス音声認識に未対応です',
+  timeout: '音声認識サービスの応答タイムアウト（5 秒）',
+  background: 'アプリがバックグラウンドのため音声入力を開始できません',
+  failed: '音声認識エラー',
+  unknown: '音声認識の対応状況を確認できません（応答なしまたはエラー）',
 };
+const whyOf = (code: EarError | Exclude<EarState, 'ready' | 'ask'>) =>
+  code.startsWith('error-')
+    ? `音声認識エラー（SpeechRecognizer ${code.slice(6)}）`
+    : WHY[code as keyof typeof WHY];
 
 // The round that writes now (0: none), what was in the box before it, and what it wrote
 // that the box has not said back yet.
@@ -50,10 +62,8 @@ export async function startDictation() {
   if (state !== 'ready') {
     endDictation();
     if (state === 'no-model' && (await ear.download()))
-      return tellMe(
-        '日本語の聞き取りを取り込んでいます。少し待って、もう一度押してください',
-      );
-    return tellMe(WHY[state === 'ask' ? 'denied' : state]);
+      return tellMe('日本語の音声認識モデルをダウンロード中です');
+    return tellMe(whyOf(state === 'ask' ? 'denied' : state));
   }
   before = useChat.getState().draft;
   written.clear();
@@ -112,7 +122,7 @@ function hear(event: EarEvent) {
       return;
     }
     case 'error':
-      return tellMe(WHY[event.code]);
+      return tellMe(whyOf(event.code));
     case 'end':
       round = 0;
       return endDictation();

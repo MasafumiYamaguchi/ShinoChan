@@ -38,7 +38,7 @@ class Dictation(private val now: () -> Long, private val emit: (type: String, va
     fun error(code: String) {
         if (over) return
         // Stopped by hand, or fell silent: what was understood so far is the text.
-        if (partial.isNotBlank() && (stopping || code == "nothing-heard")) return result(partial)
+        if (partial.isNotBlank() && (stopping || code == "nothing-heard" || code == "no-speech")) return result(partial)
         emit("error", code)
         end()
     }

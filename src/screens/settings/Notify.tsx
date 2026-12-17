@@ -7,26 +7,30 @@ import {
   type PcAnswer,
 } from '../../native/notify.js';
 import { currentDoor, forgetLink, useLink } from '../../state/link.js';
+import { lostWords } from '../../state/words.js';
 import { Group, GroupLabel, Row } from '../../ui/Row.js';
 import { Switch } from '../../ui/Switch.js';
 
 // Why the PC cannot send (its pushReason).
 export const PUSH_REASON: Record<PushReason, string> = {
-  no_key: 'PC に通知の鍵がありません',
-  unhealthy: 'PC から通知を送れていません（しばらくして直ります）',
+  no_key: 'PC に FCM の認証鍵がありません（no_key）',
+  unhealthy: 'PC から FCM への送信が失敗しています（unhealthy）',
 };
 // The PC has no such route: an older one, or notifications are off there.
-export const NOT_OFFERED = 'いまの PC では通知を使えません';
+export const NOT_OFFERED = 'PC 側で通知機能が無効です（HTTP 404）';
 
 // What the test button came to.
 export function testWords(answer: PushTest): string {
   if (answer === 'none') return NOT_OFFERED;
   if (answer === 'no-token')
-    return 'このスマホの宛先が PC にまだありません。通知を入れ直してください';
-  if (answer === 'lost') return 'PC から返事がありません';
-  if (answer === 'removed') return 'この接続は外されています';
-  if ('sent' in answer) return '送りました';
-  return answer.off ? PUSH_REASON[answer.off] : 'PC の通知が止まっています';
+    return 'FCM トークンが PC に未登録です（HTTP 409 no_token）';
+  if (answer === 'lost') return lostWords();
+  if (answer === 'removed')
+    return 'この端末の登録が PC にありません（HTTP 401 unauthorized）';
+  if ('sent' in answer) return '送信しました';
+  return answer.off
+    ? `${PUSH_REASON[answer.off]}（HTTP 409 push_off）`
+    : 'PC 側で通知が停止中です（HTTP 409 push_off）';
 }
 
 // Notifications: whether the PC wakes this phone when she has something to say. Shown only
@@ -98,7 +102,7 @@ export function NotifyGroup() {
         {on ? (
           <Row
             icon="check"
-            label="通知のテスト"
+            label="テスト通知を送信"
             value={tested ?? undefined}
             divider
             onTap={() => void test()}
@@ -114,14 +118,13 @@ function why(
   status: NotifyStatus,
   pc: PcAnswer,
   reason: PushReason | null,
-): string {
+): string | undefined {
   if (status === 'denied')
-    return 'スマホの設定で、このアプリの通知が許可されていません';
-  if (status !== 'on')
-    return '返事やリマインドを、アプリを閉じているときに知らせます';
+    return '通知の権限がありません（POST_NOTIFICATIONS 拒否）';
+  if (status !== 'on') return undefined;
   if (pc === 'none') return NOT_OFFERED;
   if (pc === 'no_key' || pc === 'unhealthy') return PUSH_REASON[pc];
   if (reason) return PUSH_REASON[reason];
-  if (pc === 'lost') return 'PC に届いたときに、宛先を知らせます';
-  return '返事やリマインドを、アプリを閉じているときに知らせます';
+  if (pc === 'lost') return 'FCM トークン未登録（PC 応答なし。後で再送）';
+  return undefined;
 }

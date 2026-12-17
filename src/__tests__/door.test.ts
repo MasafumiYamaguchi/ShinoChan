@@ -1,7 +1,9 @@
 import { expect, test } from '@rstest/core';
 
 import { codeDigits, groupCode, parsePlace } from '../door/address';
-import { type Fetch, openDoor, pair } from '../door/client';
+import { type Fetch, lastFailure, openDoor, pair } from '../door/client';
+import { readLost } from '../native/apps';
+import { failureWords, lostWords, pairWords } from '../state/words';
 import fixture from './fixtures/door-v1.json';
 import places from './places.json';
 
@@ -151,7 +153,7 @@ test('sending a text', async () => {
   for (const [error, status] of Object.entries(fixture.refusals))
     expect(await door(status, { error }).post('c-000001', 'x')).toBe(error);
   expect(await door(200, response).post('c-000001', 'x')).toEqual(response);
-  expect(await door(413, {}).post('c-000001', 'x')).toBe('invalid');
+  expect(await door(413, {}).post('c-000001', 'x')).toBe('too-large');
   const shown = fixture.turnWithPicture;
   const photo = answering(202, shown.response);
   const { clientTurnId, text, picture } = shown.request;
@@ -451,4 +453,59 @@ test('events read out of sight say so', async () => {
     fixture.eventsShown.query,
     'after=2',
   ]);
+});
+
+test('a request that came to nothing says what it was', async () => {
+  expect(await door(502, {}).state()).toBe('lost');
+  expect(lostWords()).toBe('通信エラー: HTTP 502');
+  expect(await door(500, { error: 'oops' }).apps()).toBe('lost');
+  expect(failureWords(lastFailure())).toBe('HTTP 500 oops');
+  expect(await door(200, {}).job('j')).toBe('lost');
+  expect(failureWords(lastFailure())).toBe('応答の形式エラー（HTTP 200）');
+  // The Android host's no-answer: 499, its text the exception.
+  const host: Fetch = async () => ({
+    status: 499,
+    statusText: 'javax.net.ssl.SSLHandshakeException: Chain validation failed',
+    text: async () => '',
+  });
+  expect(await openDoor(host, BASE, 't').state()).toBe('lost');
+  expect(failureWords(lastFailure())).toBe(
+    'TLS エラー（SSLHandshakeException）',
+  );
+  const thrown: Fetch = async () => {
+    throw new Error('java.net.UnknownHostException: Unable to resolve host');
+  };
+  expect(await openDoor(thrown, BASE, 't').state()).toBe('lost');
+  expect(failureWords(lastFailure())).toBe(
+    '名前解決エラー（DNS）（UnknownHostException）',
+  );
+  expect(failureWords({ kind: 'timeout', seconds: 12 })).toBe(
+    '応答タイムアウト（12 秒）',
+  );
+  // A list route's 'starting' is said as its status too.
+  expect(await door(503, { error: 'starting' }).apps()).toBe('starting');
+  expect(failureWords(lastFailure())).toBe('HTTP 503 starting');
+  // The host's open of a mini-app says its own (AppDoor.kt).
+  expect(readLost('http:502')).toEqual({
+    kind: 'http',
+    status: 502,
+    error: null,
+  });
+  expect(readLost('http:404:no_route')).toEqual({
+    kind: 'http',
+    status: 404,
+    error: 'no_route',
+  });
+  expect(
+    failureWords(readLost('net:SocketTimeoutException') ?? lastFailure()),
+  ).toBe('接続タイムアウト（SocketTimeoutException）');
+  expect(readLost('x')).toBeNull();
+});
+
+test('pairing says the cause', async () => {
+  expect(pairWords('wrong')).toBe('コードが一致しません（HTTP 403 wrong）');
+  expect(
+    await pair(answering(400, { error: 'origin' }).fetch, BASE, '1', 'p'),
+  ).toBe('rejected');
+  expect(pairWords('rejected')).toBe('PC に拒否されました（HTTP 400 origin）');
 });

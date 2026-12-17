@@ -155,65 +155,69 @@ data class SendView(
 // The words of the confirm screen.
 object SendWords {
     const val TITLE = "送る前の確認"
-    const val LOADING = "読んでいます…"
-    const val SEND = "送る"
-    const val CANCEL = "やめる"
+    const val LOADING = "読み込み中…"
+    const val SEND = "送信"
+    const val CANCEL = "キャンセル"
     const val CLOSE = "閉じる"
-    const val AGAIN = "もう一度送る"
-    const val CANCEL_AGAIN = "もう一度やめる"
-    const val SENDING_NOW = "送っています"
-    const val SENDING_LOST = "送っているところでした。結果は一覧で見てください"
-    const val OBSCURED = "上に別のアプリの窓があるので押せません"
-    const val SENDING = "送っています…"
-    const val CANCELLING = "やめています…"
+    const val AGAIN = "再送信"
+    const val CANCEL_AGAIN = "キャンセルを再試行"
+    const val SENDING_NOW = "送信中"
+    const val SENDING_LOST = "送信処理中に応答が途絶えました。結果は一覧で確認してください"
+    const val OBSCURED = "他のアプリのウィンドウが重なっているため操作できません"
+    const val SENDING = "送信中…"
+    const val CANCELLING = "キャンセル中…"
     const val REPLY = "返信です（元のメールと同じスレッドに入ります）"
-    const val HTML_DROPPED = "HTML の飾りは落として送ります"
-    const val MISMATCH = "中身の確かめが合いませんでした。表示しません"
-    const val UNREADABLE = "中身を読めませんでした。表示しません"
+    const val HTML_DROPPED = "HTML の書式は削除して送信します"
+    const val MISMATCH = "ハッシュが一致しないため表示しません（SHA-256 不一致）"
+    const val UNREADABLE = "内容の形式エラーのため表示しません"
     const val NO_SUBJECT = "（件名なし）"
 
+    // lost: what the request came to (SendDoor.lostDetail).
+    private fun lost(detail: String) = "通信エラー: ${detail.ifEmpty { "応答がありません" }}"
+
     // What GET /v1/sends/{id} could not give.
-    fun fetchFailed(why: String) = when (why) {
-        "no_send" -> "この確認はもうありません（期限が切れたか、PC が起動し直しました）"
-        "none" -> "PC の側で、送る前の確認が使えません"
-        "removed" -> "PC がこのスマホを覚えていません。つなぎ直してください"
-        "unlinked" -> "PC につないでいません"
-        else -> "PC から答えがありません"
+    fun fetchFailed(why: String, detail: String = "") = when (why) {
+        "no_send" -> "送信確認が見つかりません（HTTP 404。期限切れまたは PC の再起動）"
+        "none" -> "PC 側で送信前の確認が無効です（HTTP 404 no_route）"
+        "removed" -> "この端末の登録が PC にありません（HTTP 401 unauthorized）"
+        "unlinked" -> "未接続です"
+        else -> lost(detail)
     }
 
     // The state of a send that is not waiting any more (GET gives it).
     fun stateOf(state: String) = when (state) {
         "waiting" -> null
         "sending" -> SENDING_NOW
-        "sent" -> "送りました"
-        "failed" -> "送れませんでした"
+        "sent" -> "送信しました"
+        "failed" -> FAILED
         "unknown" -> UNKNOWN
-        "cancelled" -> "やめました"
-        "expired" -> "期限が切れました（送っていません）"
-        else -> "もう送れません"
+        "cancelled" -> "キャンセルしました"
+        "expired" -> "期限切れのため送信していません（state: expired）"
+        else -> "送信できない状態です（state: $state）"
     }
 
-    const val UNKNOWN = "送れたか分かりません。Gmail の送信済みを見てください"
+    const val FAILED = "送信に失敗しました（state: failed）"
+    const val UNKNOWN = "送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください"
 
     // What POST and DELETE answered.
-    fun outcome(outcome: String) = when (outcome) {
-        "sent" -> "送りました"
-        "failed" -> "送れませんでした"
+    fun outcome(outcome: String, detail: String = "") = when (outcome) {
+        "sent" -> "送信しました"
+        "failed" -> FAILED
         "unknown", "was_unknown" -> UNKNOWN
-        "cancelled" -> "やめました（送っていません）"
-        "not_waiting" -> "もう送る前の確認ではありません（送った・やめた・期限切れ）"
-        "hash_mismatch" -> "中身が PC のものと合わないので、送っていません"
-        "day_limit" -> "今日はもう送れません（1 日の上限）。送っていません"
+        "cancelled" -> "キャンセルしました（未送信）"
+        "not_waiting" -> "確認待ちではありません（HTTP 409。送信済み・キャンセル済み・期限切れ）"
+        "hash_mismatch" -> "内容が PC と一致しないため未送信です（HTTP 412）"
+        "day_limit" -> "1 日の送信上限に達しました。未送信です（HTTP 429）"
         "no_send" -> fetchFailed("no_send")
-        "bad_request" -> "PC に断られました（形が合いません）。送っていません"
+        "bad_request" -> "リクエストを拒否されました。未送信です（HTTP 400）"
         "none" -> fetchFailed("none")
         "removed" -> fetchFailed("removed")
         "unlinked" -> fetchFailed("unlinked")
-        else -> "PC から答えがありません。もう一度押すと、同じ頼みとして送り直します"
+        else -> "${lost(detail)}。送信されたかは不明です（再送信は同じリクエストとして扱われます）"
     }
 
     // A cancel that got no answer: it may have been done. Never a word of sending again.
-    const val CANCEL_LOST = "PC から答えがありません。やめられたか分かりません。もう一度やめるを押してください"
+    fun cancelLost(detail: String = "") = "${lost(detail)}。キャンセルされたかは不明です"
 
     // Answers after which nothing more can be done here.
     fun final(outcome: String) = outcome != "lost"
@@ -233,21 +237,31 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         data class No(val why: String) : Fetched
     }
 
+    // What the last 'lost' was (SendWords says it): the network error, or the status.
+    @Volatile var lostDetail = ""
+        private set
+    private var netError = ""
+
+    private fun noted(code: Int, body: String, why: String): String {
+        if (why == "lost") lostDetail = if (code == LOST) netError else lostOf(code, body)
+        return why
+    }
+
     fun get(id: String): Fetched {
         val (code, body) = call(id, "GET", null) ?: return Fetched.No(if (SendRules.ID.matches(id)) "unlinked" else "no_send")
-        return readFetched(code, body)
+        return readFetched(code, body).also { if (it is Fetched.No) noted(code, body, it.why) }
     }
 
     // One of the outcomes of readSent. requestId: the same for every try of one screen.
     fun send(id: String, hash: String, requestId: String): String {
         val body = JSONObject().put("hash", hash).put("requestId", requestId).toString()
         val (code, text) = call(id, "POST", body) ?: return if (SendRules.ID.matches(id)) "unlinked" else "no_send"
-        return readSent(code, text)
+        return noted(code, text, readSent(code, text))
     }
 
     fun cancel(id: String): String {
         val (code, text) = call(id, "DELETE", null) ?: return if (SendRules.ID.matches(id)) "unlinked" else "no_send"
-        return readCancelled(code, text)
+        return noted(code, text, readCancelled(code, text))
     }
 
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
@@ -267,6 +281,7 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return try {
             client.newCall(request).execute().use { res -> res.code to (res.body?.string().orEmpty()) }
         } catch (e: IOException) {
+            netError = NetWords.of(e)
             LOST to ""
         }
     }
@@ -287,6 +302,11 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
 
         // A string the PC wrote, or "" (not Android's "null" for a JSON null).
         private fun str(o: JSONObject, key: String): String = o.opt(key) as? String ?: ""
+
+        // A status that came to 'lost': not the route's own, or a 2xx not in the contract's shape.
+        fun lostOf(code: Int, body: String): String =
+            if (code in 200..299) "応答の形式エラー（HTTP $code）"
+            else "HTTP $code${str(objectOf(body), "error").let { if (it.isEmpty()) "" else " $it" }}"
 
         // The PC's own words for what it did not do (a tunnel's 404 has none).
         private fun refusal(code: Int, o: JSONObject): String {

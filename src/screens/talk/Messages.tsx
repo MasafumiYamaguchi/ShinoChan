@@ -2,7 +2,13 @@ import { memo } from '@lynx-js/react';
 
 import { probe } from '../../dev/probe.js';
 import { clip } from '../../native/clip.js';
-import { canResend, canTalk, type Mine, useChat } from '../../state/chat.js';
+import {
+  canResend,
+  canTalk,
+  FAILED_WORDS,
+  type Mine,
+  useChat,
+} from '../../state/chat.js';
 import { useLink } from '../../state/link.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { Icon } from '../../ui/Icon.js';
@@ -16,10 +22,16 @@ import styles from './Messages.module.css';
 // reply where our own host app gives the page a clipboard.
 
 const NOTE: Record<NonNullable<Mine['note']>, string> = {
-  silent: 'しのは何も言いませんでした',
-  failed: 'うまく返せませんでした',
-  stopped: 'ここで止めました',
+  silent: '応答なし（silent）',
+  failed: '送信に失敗しました',
+  stopped: '停止しました',
 };
+const noteOf = (m: Mine) =>
+  m.note === 'failed' && m.cause
+    ? FAILED_WORDS[m.cause]
+    : m.note
+      ? NOTE[m.note]
+      : null;
 
 export const MyMessage = memo(function MyMessage({
   message,
@@ -64,7 +76,7 @@ export const MyMessage = memo(function MyMessage({
           </view>
         ) : null}
       </view>
-      {note ? <text className={styles.meNote}>{NOTE[note]}</text> : null}
+      {note ? <text className={styles.meNote}>{noteOf(message)}</text> : null}
       {note === 'failed' && canResend(message) ? <Again id={id} /> : null}
     </view>
   );
@@ -80,13 +92,13 @@ function Again({ id }: { id: string }) {
     <view
       className={styles.again}
       accessibility-element
-      accessibility-label={can ? 'もう一度送る' : 'もう一度送る、無効'}
+      accessibility-label={can ? '再送信' : '再送信、無効'}
       accessibility-traits="button"
       bindtap={can ? () => resend(id) : undefined}
     >
       <Icon name="refresh" size="xs" color={can ? 'ink' : 'ink-muted'} />
       <text className={`${styles.againText} ${can ? '' : styles.cannot}`}>
-        もう一度送る
+        再送信
       </text>
     </view>
   );
@@ -138,7 +150,7 @@ export const ShinoMessage = memo(function ShinoMessage({
             <view className={styles.acts}>
               <IconButton
                 icon="copy"
-                label="写す"
+                label="コピー"
                 variant="muted"
                 iconSize="sm"
                 onTap={() => void clip.copy(text)}

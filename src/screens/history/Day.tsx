@@ -47,9 +47,6 @@ export function DayScreen() {
         <TopBar
           left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
           title={dayLabel(day)}
-          subtitle={
-            shown.length ? '吹き出しを押すと、忘れてもらえます' : undefined
-          }
         />
         {shown.length === 0 ? (
           <Blank

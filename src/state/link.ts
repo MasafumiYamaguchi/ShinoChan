@@ -114,7 +114,7 @@ export const useLink = create<LinkState>((set) => ({
 
   connect: async (place, code, deviceName) => {
     const base = parsePlace(place);
-    if (!base) return 'unreachable';
+    if (!base) return 'bad-place';
     const answer = await pair(fetchLynx, base, code, deviceName);
     if (typeof answer === 'string') return answer;
     const kept: Kept = { place: place.trim(), token: answer.token };

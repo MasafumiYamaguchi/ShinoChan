@@ -47,9 +47,7 @@ export function Sends() {
         ) : list.length === 0 ? (
           <Blank
             load={load}
-            empty={
-              'いま送る前のメールはありません。\nしのがメールを送る前に、ここで確かめます。'
-            }
+            empty="確認待ちのメールはありません"
             onRetry={() => void loadSends()}
           />
         ) : (

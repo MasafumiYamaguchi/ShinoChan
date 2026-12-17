@@ -13,7 +13,7 @@ export function Photo({ photo, small }: { photo: Shown; small?: boolean }) {
     return (
       <view className={styles.kept}>
         <Icon name="image" size="sm" color="ink-muted" />
-        <text className={styles.keptText}>写真を見せました</text>
+        <text className={styles.keptText}>写真を送信しました</text>
       </view>
     );
   const by = Math.min(WIDE / photo.width, TALL / photo.height);

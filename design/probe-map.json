@@ -24,12 +24,11 @@
       "elements": {
         "connect.avatar": ".hd .oy-ava",
         "connect.title": ".hd h1",
-        "connect.lead": ".hd p",
         "connect.fields": ".oy-group",
         "connect.code": ".code input"
       },
       "anchor": {
-        "centerX": ["connect.title", "connect.lead"]
+        "centerX": ["connect.title"]
       }
     },
     "home": {
@@ -124,7 +123,6 @@
         "glabel0": ".oy-glabel@0",
         "group0": ".oy-group@0",
         "row0": ".oy-srow@0",
-        "note": "p.note",
         "glabel1": ".oy-glabel@1",
         "group1": ".oy-group@1"
       },

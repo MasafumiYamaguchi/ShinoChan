@@ -116,7 +116,7 @@ test('one being sent is listed as such, with the waiting ones', async () => {
     't',
   ).sends()) as SendItem[];
   expect(ordered(got).map((s) => s.state)).toEqual(['sending', 'unknown']);
-  expect(SEND_STATE.sending).toBe('送っています');
+  expect(SEND_STATE.sending).toBe('送信中');
 });
 
 test('waiting first; where they go, and until when', () => {
@@ -252,7 +252,7 @@ test('the home shows the count; the list opens the confirm screen, and the page 
   });
   await settle();
   expect(getByText('送る前の確認 2 件')).toBeInTheDocument();
-  await tap(label('確かめる'));
+  await tap(label('確認'));
   expect(getByText('明日の打ち合わせ')).toBeInTheDocument();
   expect(getByText('Re: 見積もりの件 🙇\u200D♀️')).toBeInTheDocument();
   expect(getByText('先週の写真')).toBeInTheDocument();
@@ -290,11 +290,7 @@ test('a phone without the confirm screen says so', async () => {
   );
   await settle();
   await tap(label('明日の打ち合わせ'));
-  expect(
-    getByText(
-      'この端末では確かめられません。ShinoChan のアプリで開いてください',
-    ),
-  ).toBeInTheDocument();
+  expect(getByText('このホストは送信確認画面に未対応です')).toBeInTheDocument();
 });
 
 // --- No other way to /v1/sends ---------------------------------------------------------

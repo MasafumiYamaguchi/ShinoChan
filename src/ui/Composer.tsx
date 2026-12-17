@@ -62,7 +62,7 @@ export function Composer() {
           <Photo photo={photo} small />
           <IconButton
             icon="close"
-            label="写真をやめる"
+            label="写真を削除"
             variant="muted"
             iconSize="sm"
             onTap={() => showPhoto(null)}
@@ -73,7 +73,7 @@ export function Composer() {
         {pick.available ? (
           <IconButton
             icon="plus"
-            label={pictures ? '写真やファイルを足す' : 'ファイルを足す'}
+            label={pictures ? '写真やファイルを添付' : 'ファイルを添付'}
             onTap={() => (pictures ? setSheet('add') : void addFile())}
           />
         ) : null}
@@ -82,9 +82,9 @@ export function Composer() {
           className={styles.field}
           placeholder={
             hearing
-              ? '聞いています…'
+              ? '音声入力中…'
               : dictating
-                ? 'マイクの支度をしています…'
+                ? 'マイクを準備しています…'
                 : 'しのにメッセージ'
           }
           maxlength={MAX_TEXT}
@@ -93,7 +93,7 @@ export function Composer() {
         {ear.available ? (
           <IconButton
             icon="mic"
-            label={dictating ? '聞き取りを終える' : '声で入力する'}
+            label={dictating ? '音声入力を停止' : '音声入力'}
             variant={dictating ? 'danger' : 'muted'}
             onTap={() =>
               dictating ? finishDictation() : void startDictation()
@@ -103,7 +103,7 @@ export function Composer() {
         {phase === 'answering' ? (
           <IconButton
             icon="stop"
-            label="止める"
+            label="停止"
             // Without a signal the stop would not arrive either.
             variant={stopping || presence.state !== 'ready' ? 'off' : 'ink'}
             onTap={stop}
@@ -111,7 +111,7 @@ export function Composer() {
         ) : (
           <IconButton
             icon="arrow-up"
-            label="送る"
+            label="送信"
             iconSize="sm"
             variant={
               canSend({ phase, draft, photo }, { status, presence, pictures })

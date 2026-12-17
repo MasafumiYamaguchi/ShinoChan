@@ -64,13 +64,13 @@ export function toLine(item: SendItem): string {
 const nameOf = (a: SendAddress) => a.name.trim() || a.address;
 
 export const SEND_STATE: Record<SendState, string> = {
-  waiting: '送る前',
-  sending: '送っています',
-  sent: '送りました',
-  failed: '送れませんでした',
-  unknown: '送れたか分かりません（Gmail の送信済みを見てください）',
-  cancelled: 'やめました',
-  expired: '期限切れ（送っていません）',
+  waiting: '確認待ち',
+  sending: '送信中',
+  sent: '送信済み',
+  failed: '送信失敗（state: failed）',
+  unknown: '送信結果不明（state: unknown。Gmail の送信済みを確認）',
+  cancelled: 'キャンセル済み',
+  expired: '期限切れ（未送信）',
 };
 
 // "15:30 まで"; null when it is over, or not said.
@@ -81,9 +81,8 @@ export function untilLabel(item: SendItem, now = Date.now()): string | null {
   return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} まで`;
 }
 
-export const NO_SENDS = 'PC の側で、送る前の確認が使えません';
-export const NO_SCREEN =
-  'この端末では確かめられません。ShinoChan のアプリで開いてください';
+export const NO_SENDS = 'PC 側で送信前の確認が無効です（HTTP 404）';
+export const NO_SCREEN = 'このホストは送信確認画面に未対応です';
 
 // The count on the home changed (one was sent, cancelled, or came): the list is read again
 // while it is shown.

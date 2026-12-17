@@ -35,18 +35,17 @@ export const AppCardView = memo(function AppCardView({
   let acts: Act[] = [];
   const open = (appId: string): Act[] =>
     opening === appId
-      ? [{ label: 'やめる', onTap: cancelOpening }]
+      ? [{ label: 'キャンセル', onTap: cancelOpening }]
       : [{ label: '開く', onTap: () => void openApp(appId) }];
   const openingThis = (appId: string | null) =>
     appId !== null && opening === appId;
   if (card.op === 'open' && card.appId) {
     acts = open(card.appId);
-    if (openingThis(card.appId)) sub = '開いています…';
+    if (openingThis(card.appId)) sub = '読み込み中…';
   } else if (job === 'unknown') {
-    sub = '道具箱で見られます';
     if (onApps) acts = [{ label: '道具箱', onTap: onApps }];
   } else if (job === 'off') {
-    sub = 'PC の側で道具が使えなくなったので、どうなったか分かりません';
+    sub = '状態不明（PC 側で道具機能が無効）';
   } else {
     // Not asked yet: being made, as she said.
     const now = job ?? {
@@ -64,17 +63,17 @@ export const AppCardView = memo(function AppCardView({
         acts = [
           { label: '続ける', onTap: () => setAsking(false) },
           {
-            label: 'やめる',
+            label: '中止',
             onTap: () => {
               setAsking(false);
               void cancelJob(named);
             },
           },
         ];
-      } else acts = [{ label: 'やめる', onTap: () => setAsking(true) }];
+      } else acts = [{ label: '中止', onTap: () => setAsking(true) }];
     } else if (now.state === 'done' && now.id) {
       acts = open(now.id);
-      if (openingThis(now.id)) sub = '開いています…';
+      if (openingThis(now.id)) sub = '読み込み中…';
     }
   }
   return (

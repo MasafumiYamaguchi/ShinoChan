@@ -121,13 +121,13 @@ test('words given back while she listens stay', async () => {
 test('why the microphone does not come on', async () => {
   earState = 'ask';
   await startDictation();
-  expect(useUi.getState().said).toContain('設定で許してください');
+  expect(useUi.getState().said).toContain('RECORD_AUDIO');
   earState = 'no-model';
   await startDictation();
-  expect(useUi.getState().said).toContain('取り込んでいます');
+  expect(useUi.getState().said).toContain('ダウンロード中');
   earState = 'unknown';
   await startDictation();
-  expect(useUi.getState().said).toContain('支度中');
+  expect(useUi.getState().said).toContain('対応状況を確認できません');
   expect(calls).toEqual([]);
   expect(useDictation.getState().on).toBe(false);
 });

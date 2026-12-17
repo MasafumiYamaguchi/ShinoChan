@@ -91,15 +91,15 @@ export const dropNotice = (id: string) =>
   useNotices.setState((s) => ({ list: s.list.filter((n) => n.id !== id) }));
 
 // How a notice is written in the conversation. A failed reply has no words of its own.
-export const FAILED_REPLY = '返事を届けられませんでした';
+export const FAILED_REPLY = '応答の生成に失敗しました';
 export const noticeText = (n: Notice) => n.text ?? FAILED_REPLY;
 
 // Its tag over the bubble; a reply has none, as it is one of her replies.
 export const NOTICE_TAG: Record<Notice['kind'], string | null> = {
   reply: null,
-  reminder: 'リマインド',
+  reminder: 'リマインダー',
   talk: 'しのから',
-  test: '通知のテスト',
+  test: 'テスト通知',
   app: '道具',
   send: '送る前の確認',
 };

@@ -200,12 +200,20 @@ export type TurnEvent =
 // 'removed': the PC does not know this phone's token.
 type Broken = 'lost' | 'removed';
 
+// What the last 'lost' (or list route's 'starting') was, for its words (src/state/words.ts, failureWords): the app's own
+// give-up, the host's network error (its exception, as the Android host says it), a status
+// the route does not answer with, or a 2xx whose body is not the contract's.
+export type Failure =
+  | { kind: 'timeout'; seconds: number }
+  | { kind: 'net'; what: string }
+  | { kind: 'http'; status: number; error: string | null }
+  | { kind: 'shape'; status: number };
+let lastLost: Failure = { kind: 'net', what: '' };
+export const lastFailure = (): Failure => lastLost;
+
 export type PairFailure =
-  | 'wrong'
-  | 'over'
-  | 'full'
-  | 'unreachable'
-  | 'rejected';
+  // The place typed is not an address.
+  'bad-place' | 'wrong' | 'over' | 'full' | 'unreachable' | 'rejected';
 export type PairAnswer = { token: string } | PairFailure;
 export type PostAnswer =
   | { turnId: string }
@@ -213,6 +221,8 @@ export type PostAnswer =
   | 'sleeping'
   | 'starting'
   | 'invalid'
+  // 413: over the PC's size limit.
+  | 'too-large'
   // She takes no pictures (the PC has no key for it).
   | 'no-pictures'
   | Broken;
@@ -259,10 +269,31 @@ type Init = {
 export type Fetch = (
   url: string,
   init: Init,
-) => Promise<{ status: number; text(): Promise<string> }>;
+) => Promise<{ status: number; statusText?: string; text(): Promise<string> }>;
 
-type Raw = { status: number; body: Record<string, unknown> };
-const LOST: Raw = { status: 499, body: {} };
+type Raw = { status: number; body: Record<string, unknown>; failure?: Failure };
+// The Android host's status when there was no answer (HttpService.kt): its text is the
+// exception.
+const NO_ANSWER = 499;
+const netFailure = (what: unknown): Raw => ({
+  status: NO_ANSWER,
+  body: {},
+  failure: { kind: 'net', what: String(what ?? '').slice(0, 200) },
+});
+
+// A request that came to nothing: what it was is kept for the words.
+function lost(r: Raw): 'lost' {
+  lastLost =
+    r.failure ??
+    (r.status >= 200 && r.status < 300
+      ? { kind: 'shape', status: r.status }
+      : {
+          kind: 'http',
+          status: r.status,
+          error: typeof r.body.error === 'string' ? r.body.error : null,
+        });
+  return 'lost';
+}
 
 // The server holds a request for up to 8 s, and Lynx on Android drops it at 10. This is
 // for hosts that never give up by themselves.
@@ -281,7 +312,15 @@ async function call(
 ): Promise<Raw> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Raw>((resolve) => {
-    timer = setTimeout(() => resolve(LOST), giveUpMs);
+    timer = setTimeout(
+      () =>
+        resolve({
+          status: NO_ANSWER,
+          body: {},
+          failure: { kind: 'timeout', seconds: Math.round(giveUpMs / 1000) },
+        }),
+      giveUpMs,
+    );
   });
   const answer = (async (): Promise<Raw> => {
     try {
@@ -294,6 +333,7 @@ async function call(
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
+      if (res.status === NO_ANSWER) return netFailure(res.statusText);
       const text = await res.text();
       let parsed: unknown = {};
       try {
@@ -308,8 +348,8 @@ async function call(
             ? (parsed as Record<string, unknown>)
             : {},
       };
-    } catch {
-      return LOST;
+    } catch (e) {
+      return netFailure(e instanceof Error ? e.message : e);
     }
   })();
   try {
@@ -333,8 +373,11 @@ export async function pair(
   if (r.status === 409) return 'full';
   // It answered in the contract's own words, but with a no (an Origin header, a bad name,
   // the device list could not be saved).
-  if (typeof r.body.error === 'string' && r.body.error !== 'no_route')
+  if (typeof r.body.error === 'string' && r.body.error !== 'no_route') {
+    lost(r);
     return 'rejected';
+  }
+  lost(r);
   return 'unreachable';
 }
 
@@ -603,15 +646,18 @@ function noPush(r: Raw): 'none' | Broken {
   if (removed(r)) return 'removed';
   // The PC's own words: no such route (an older PC, or notifications off there).
   if (r.status === 404 && hasError(r)) return 'none';
-  return 'lost';
+  return lost(r);
 }
 
 // Why a book route gave nothing.
 function noBook(r: Raw): NoBook {
   if (removed(r)) return 'removed';
   if (r.status === 404 && typeof r.body.error === 'string') return 'none';
-  if (r.status === 503 && r.body.error === 'starting') return 'starting';
-  return 'lost';
+  if (r.status === 503 && r.body.error === 'starting') {
+    lost(r);
+    return 'starting';
+  }
+  return lost(r);
 }
 
 // Why an apps route gave nothing.
@@ -619,8 +665,11 @@ function noApps(r: Raw): NoApps {
   if (removed(r)) return 'removed';
   if (r.status === 404 && r.body.error === 'no_memory') return 'no-memory';
   if (r.status === 404 && r.body.error === 'no_route') return 'none';
-  if (r.status === 503 && r.body.error === 'starting') return 'starting';
-  return 'lost';
+  if (r.status === 503 && r.body.error === 'starting') {
+    lost(r);
+    return 'starting';
+  }
+  return lost(r);
 }
 const unknownApp = (r: Raw) => r.status === 404 && r.body.error === 'unknown';
 
@@ -668,7 +717,7 @@ export function openDoor(
       if (r.status === 503 && r.body.error === 'starting')
         return answer({ state: 'starting' });
       if (r.status !== 200 || !PRESENCE.has(String(r.body.state)))
-        return 'lost';
+        return lost(r);
       const state = r.body.state as Presence['state'];
       return answer(
         state === 'sleeping' && typeof r.body.until === 'string'
@@ -713,8 +762,9 @@ export function openDoor(
       if (r.status === 503 && r.body.error === 'starting') return 'starting';
       if (r.status === 415 && r.body.error === 'no_pictures')
         return 'no-pictures';
-      if (r.status === 400 || r.status === 413) return 'invalid';
-      return 'lost';
+      if (r.status === 400) return 'invalid';
+      if (r.status === 413) return 'too-large';
+      return lost(r);
     },
 
     // shown: the app is on the screen. Read while it is not, the reply is not seen, and the
@@ -744,7 +794,7 @@ export function openDoor(
         !Array.isArray(r.body.events) ||
         typeof r.body.next !== 'number'
       )
-        return 'lost';
+        return lost(r);
       return {
         events: r.body.events
           .map(readEvent)
@@ -836,13 +886,13 @@ export function openDoor(
         token,
       );
       if (removed(r)) return 'removed';
-      if (r.status === 200) return readNotice(r.body) ?? 'lost';
+      if (r.status === 200) return readNotice(r.body) ?? lost(r);
       if (
         (r.status === 404 || r.status === 410) &&
         typeof r.body.error === 'string'
       )
         return 'gone';
-      return 'lost';
+      return lost(r);
     },
 
     // Returns how many are left unseen, or null when the PC did not say.
@@ -867,7 +917,7 @@ export function openDoor(
         'PUT',
       );
       if (r.status === 200)
-        return readPush(r.body.push, r.body.reason) ?? 'lost';
+        return readPush(r.body.push, r.body.reason) ?? lost(r);
       return noPush(r);
     },
 
@@ -920,7 +970,7 @@ export function openDoor(
       id: string,
     ): Promise<AppInfo | 'unknown' | 'no-previous' | NoApps> {
       const r = await call(fetch, `${base}${app(id)}/previous`, token);
-      if (r.status === 200) return readAppInfo(r.body) ?? 'lost';
+      if (r.status === 200) return readAppInfo(r.body) ?? lost(r);
       if (r.status === 409 && r.body.error === 'no_previous')
         return 'no-previous';
       return unknownApp(r) ? 'unknown' : noApps(r);
@@ -928,7 +978,7 @@ export function openDoor(
 
     async job(id: string): Promise<AppJob | 'unknown' | NoApps> {
       const r = await get(job(id));
-      if (r.status === 200) return readJob(r.body) ?? 'lost';
+      if (r.status === 200) return readJob(r.body) ?? lost(r);
       return r.status === 404 && r.body.error === 'unknown'
         ? 'unknown'
         : noApps(r);
@@ -951,7 +1001,7 @@ export function openDoor(
       });
       if (r.status === 201 || r.status === 200) {
         const at = time(r.body.at);
-        return at === null ? 'lost' : { at };
+        return at === null ? lost(r) : { at };
       }
       if (removed(r)) return 'removed';
       if (r.status === 409 && r.body.error === 'past') return 'past';
@@ -960,7 +1010,7 @@ export function openDoor(
       if (r.status === 503) return 'keeper';
       if (r.status === 404 && hasError(r)) return 'none';
       if (r.status === 400) return 'invalid';
-      return 'lost';
+      return lost(r);
     },
 
     // Her mails waiting for 「送る」, and the ones over in the last day. Only the list: the

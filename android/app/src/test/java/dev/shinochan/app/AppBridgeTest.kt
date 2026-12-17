@@ -411,7 +411,10 @@ class AppDoorTest {
         }
         // A tunnel's 404 has no word of the PC's.
         server.enqueue(MockResponse().setResponseCode(404).setBody("Not Found"))
-        assertEquals(AppDoor.Got.No("lost"), door.doc("a_k3f9x2m1"))
+        val tunnel = door.doc("a_k3f9x2m1")
+        assertEquals(AppDoor.Got.No("lost"), tunnel)
+        // It says what it was, for the page (src/native/apps.ts, readLost).
+        assertEquals("http:404", (tunnel as AppDoor.Got.No).detail)
         // No request for what is not an app's id, or without a PC.
         val before = server.requestCount
         assertEquals(AppDoor.Got.No("unknown"), door.doc("../state"))

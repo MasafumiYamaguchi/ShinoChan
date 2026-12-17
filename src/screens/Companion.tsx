@@ -73,9 +73,7 @@ export function Companion() {
             {memories.length === 0 ? (
               <Blank
                 load={load}
-                empty={
-                  'まだ何も覚えていません。\n話したことは、夜のあいだに整理します。'
-                }
+                empty="まだ何も覚えていません"
                 onRetry={() => void loadMemories()}
               />
             ) : (

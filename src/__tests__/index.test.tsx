@@ -70,10 +70,10 @@ test('picking an option selects it and closes the sheet', async () => {
 test('every screen renders', async () => {
   for (const [path, words] of [
     ['/companion', '覚えていること'],
-    ['/search', '会話をさがす'],
+    ['/search', '会話を検索'],
     ['/history/2026-12-01', '12月1日(火)'],
     ['/settings', 'しののいる PC'],
-    ['/connect', 'しのにつなぐ'],
+    ['/connect', 'しのに接続'],
   ] as const) {
     const { findByText, unmount } = renderAt(path);
     expect(await findByText(words)).toBeInTheDocument();
@@ -83,13 +83,13 @@ test('every screen renders', async () => {
 
 test('each state of the conversation says what it is', () => {
   const says: Record<string, string[]> = {
-    connect: ['しのにつなぐ', '数字は 5 分で使えなくなります'],
-    welcome: ['つながりました', 'さあ、始めましょう'],
+    connect: ['しのに接続', 'ペアリングコード'],
+    welcome: ['接続しました', 'さあ、始めましょう'],
     home: ['オンライン'],
-    asleep: ['おやすみ中です', 'しのは朝 8:00 に起きます。', '眠っています'],
-    starting: ['いま支度しています', '支度中'],
-    unreachable: ['しのに届きません', '再接続中', '届きません'],
-    removed: ['接続が外れました', 'もう一度接続', '未接続'],
+    asleep: ['おやすみ中です', '朝 8:00 に再開', 'おやすみ中'],
+    starting: ['PC が起動処理中です', '起動中'],
+    unreachable: ['PC に接続できません', '再接続中', 'オフライン'],
+    removed: ['接続が解除されました', '再接続', '未接続'],
     chat: ['オンライン'],
     'chat+thread': ['オンライン'],
     'chat+sending': ['オンライン'],
@@ -100,8 +100,8 @@ test('each state of the conversation says what it is', () => {
     'chat+failed': ['オンライン'],
     'chat+forgotten': ['オンライン'],
     'chat+photo': ['オンライン'],
-    'chat+busy': ['PC で話している途中です', 'PC で話しています'],
-    'chat+lost': ['電波を待っています', '届きません'],
+    'chat+busy': ['PC で会話中です', 'PC で会話中'],
+    'chat+lost': ['再接続中', 'オフライン'],
   };
   expect(Object.keys(says)).toEqual(Object.keys(SAMPLES));
   for (const [scene, words] of Object.entries(says)) {
@@ -120,14 +120,14 @@ const label = (text: string) =>
 test('the button sends, is off when nothing can be sent, and stops her answer', async () => {
   showSample('home');
   renderAt('/');
-  expect(label('送る、無効')).not.toBeNull();
+  expect(label('送信、無効')).not.toBeNull();
   await act(async () => useChat.getState().type('ただいま'));
-  expect(label('送る')).not.toBeNull();
+  expect(label('送信')).not.toBeNull();
   await act(async () => useLink.setState({ presence: { state: 'busy' } }));
-  expect(label('送る、無効')).not.toBeNull();
+  expect(label('送信、無効')).not.toBeNull();
   await act(async () => showSample('chat+thinking'));
   await act(async () => useLink.setState({ presence: { state: 'ready' } }));
-  expect(label('止める')).not.toBeNull();
+  expect(label('停止')).not.toBeNull();
 });
 
 test('the thread is a native list, and the reply keeps its cell when it is whole', async () => {
@@ -170,9 +170,9 @@ test('the theme is chosen in a sheet', async () => {
   showSample('home');
   const { findByText } = renderAt('/settings');
   expect(await findByText('my-pc.example.ts.net')).toBeInTheDocument();
-  expect(await findByText('つながっています')).toBeInTheDocument();
+  expect(await findByText('接続済み')).toBeInTheDocument();
   await tapLabel('テーマ');
-  expect(await findByText('端末の設定に合わせる')).toBeInTheDocument();
+  expect(await findByText('ライト')).toBeInTheDocument();
   await tapLabel('ダーク');
   expect(useTheme.getState()).toMatchObject({ mode: 'dark', theme: 'dark' });
 });
@@ -206,9 +206,9 @@ test('back goes to the conversation when the screen was opened first', async () 
   showSample('removed');
   const { findByText } = renderAt('/settings');
   await tapLabel('戻る');
-  expect(await findByText('接続が外れました')).toBeInTheDocument();
-  await tapLabel('もう一度接続');
-  expect(await findByText('しのにつなぐ')).toBeInTheDocument();
+  expect(await findByText('接続が解除されました')).toBeInTheDocument();
+  await tapLabel('再接続');
+  expect(await findByText('しのに接続')).toBeInTheDocument();
 });
 
 test('connecting: what went wrong is said under the code', async () => {
@@ -227,19 +227,23 @@ test('connecting: what went wrong is said under the code', async () => {
           new CustomEvent('bindEvent:input', { detail: { value } }),
         );
       });
-    expect(label('つなぐ、無効')).not.toBeNull();
-    await input('PC の場所', 'my-pc.example.ts.net');
-    await input('PC に出た数字', '48291760');
+    expect(label('接続、無効')).not.toBeNull();
+    await input('PC のアドレス', 'my-pc.example.ts.net');
+    await input('ペアリングコード', '48291760');
     expect(written[written.length - 1]).toBe('4829 1760');
-    await tapLabel('つなぐ');
+    await tapLabel('接続');
     expect(
-      await findByText('数字が違います。PC の画面をもう一度見てください。'),
+      await findByText('コードが一致しません（HTTP 403 wrong）'),
     ).toBeInTheDocument();
+    answer = [502, {}];
+    await input('ペアリングコード', '4829 1761');
+    await tapLabel('接続');
+    expect(await findByText('通信エラー: HTTP 502')).toBeInTheDocument();
     answer = [200, { token: 'x', deviceId: 'd' }];
-    await input('PC に出た数字', '4829 1706');
-    await tapLabel('つなぐ');
-    expect(await findByText('つながりました')).toBeInTheDocument();
-    await tapLabel('話しはじめる');
+    await input('ペアリングコード', '4829 1706');
+    await tapLabel('接続');
+    expect(await findByText('接続しました')).toBeInTheDocument();
+    await tapLabel('開始');
     expect(label('メニュー')).not.toBeNull();
   } finally {
     resetLink();
@@ -371,15 +375,13 @@ test('a line is forgotten after asking, and is then off every screen', async () 
     );
     expect(await findByText('「おいしそうです。」')).toBeInTheDocument();
     pc.refuse(409, 'busy');
-    await tapLabel('忘れる');
+    await tapLabel('削除');
     expect(
-      await findByText(
-        '返事の途中です。終わってから、もう一度押してください。',
-      ),
+      await findByText('応答の生成中は削除できません（HTTP 409 busy）'),
     ).toBeInTheDocument();
     expect(useBook.getState().lines).toHaveLength(2);
     pc.allow();
-    await tapLabel('忘れる');
+    await tapLabel('削除');
     await answers();
     expect(pc.asked).toContain('/v1/forget {"line":"b"}');
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -396,11 +398,11 @@ test('a search shows who said it, and what she keeps is listed', async () => {
     await linkTo();
     const found = renderAt('/search');
     await act(async () => {
-      label('さがす言葉')?.dispatchEvent(
+      label('検索語句')?.dispatchEvent(
         new CustomEvent('bindEvent:input', { detail: { value: ' カレー ' } }),
       );
     });
-    await tapLabel('さがす');
+    await tapLabel('検索');
     expect(await found.findByText('カレーを食べた')).toBeInTheDocument();
     expect(pc.asked).toContain('/v1/search {"text":"カレー"}');
     found.unmount();

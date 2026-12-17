@@ -3,12 +3,3 @@
   flex-direction: column;
   padding: 0 var(--space-3);
 }
-
-.note {
-  font-family: "ShinoRounded-500", sans-serif;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ink-muted);
-  padding: 0 16px;
-  margin-bottom: 12px;
-}

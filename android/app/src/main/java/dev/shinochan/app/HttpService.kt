@@ -15,6 +15,23 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
+// A network error as its cause, with the exception's class (the page says the same from the
+// class name it is given: src/state/words.ts, failureWords).
+object NetWords {
+    fun of(e: IOException): String {
+        val name = e.javaClass.simpleName
+        val kind = when {
+            e is java.net.SocketTimeoutException || (e is java.io.InterruptedIOException && e.message == "timeout") -> "接続タイムアウト"
+            e is javax.net.ssl.SSLException -> "TLS エラー"
+            e is java.net.UnknownHostException -> "名前解決エラー（DNS）"
+            e is java.net.NoRouteToHostException -> "ホストへの経路がありません"
+            e is java.net.ConnectException -> "接続を拒否されました"
+            else -> "ネットワークエラー"
+        }
+        return "$kind（$name）"
+    }
+}
+
 // lynx.fetch. Lynx's own service drops a request that is silent for 10 s, and the PC holds
 // one for 8 (docs/connection.md): too close. Otherwise it does what Lynx's does.
 object HttpService : ILynxHttpService {

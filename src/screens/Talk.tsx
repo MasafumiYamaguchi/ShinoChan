@@ -1,6 +1,7 @@
 import { useEffect, useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
+import { lastFailure } from '../door/client.js';
 import { AddSheet } from '../overlays/AddSheet.js';
 import { ForgetSheet, type Pressed } from '../overlays/ForgetSheet.js';
 import { useChat } from '../state/chat.js';
@@ -8,7 +9,7 @@ import { checkNow, type LinkPresence, useLink } from '../state/link.js';
 import { setLooking, useNotices } from '../state/notices.js';
 import { waitingCount, waitingTitle } from '../state/sends.js';
 import { useUi } from '../state/ui.js';
-import { wakeTime } from '../state/words.js';
+import { failureWords, wakeTime } from '../state/words.js';
 import { Button } from '../ui/Button.js';
 import { Composer } from '../ui/Composer.js';
 import { DOCK_BOTTOM, Dock, useDockLift } from '../ui/Dock.js';
@@ -72,8 +73,7 @@ export function Talk() {
             <Notice
               icon="warning"
               title={waitingTitle(waiting)}
-              sub="送るのは、確かめて押したときだけです"
-              action={{ label: '確かめる', onTap: () => nav('/sends') }}
+              action={{ label: '確認', onTap: () => nav('/sends') }}
             />
           ) : (
             <Why presence={presence} empty={empty} />
@@ -95,22 +95,20 @@ export function Talk() {
 function Why({ presence, empty }: { presence: LinkPresence; empty: boolean }) {
   switch (presence.state) {
     case 'busy':
-      return (
-        <Notice
-          icon="chat"
-          title="PC で話している途中です"
-          sub="終わると、ここから送れます"
-        />
-      );
+      return <Notice icon="chat" title="PC で会話中です" />;
     case 'unreachable':
       return empty ? (
         <Notice
           icon="refresh"
           title="再接続中"
-          action={{ label: '今すぐ確認', onTap: checkNow }}
+          action={{ label: '再試行', onTap: checkNow }}
         />
       ) : (
-        <Notice icon="refresh" title="電波を待っています" />
+        <Notice
+          icon="refresh"
+          title="再接続中"
+          sub={failureWords(lastFailure())}
+        />
       );
     case 'sleeping': {
       const wake = wakeTime(presence.until);
@@ -118,13 +116,13 @@ function Why({ presence, empty }: { presence: LinkPresence; empty: boolean }) {
         <Notice
           icon="moon"
           title="おやすみ中です"
-          sub={wake && `${wake} に起きます`}
+          sub={wake && `${wake} に再開`}
         />
       );
     }
     case 'starting':
       return empty ? null : (
-        <Notice icon="refresh" title="いま支度しています" />
+        <Notice icon="refresh" title="PC が起動処理中です" />
       );
     default:
       return null;
@@ -139,7 +137,7 @@ function Removed() {
       <StatusHeader />
       <Hero presence={null} />
       <view className={styles.foot}>
-        <Button label="もう一度接続" onTap={() => nav('/connect')} />
+        <Button label="再接続" onTap={() => nav('/connect')} />
       </view>
     </Screen>
   );

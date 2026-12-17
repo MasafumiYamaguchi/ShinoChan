@@ -2,6 +2,7 @@ import { BIDI, PHONE_REMIND_TEXT_MAX } from '../door/client.js';
 import { apps } from '../native/apps.js';
 import { currentDoor, forgetLink, pause } from './link.js';
 import { tellMe } from './ui.js';
+import { lostWords } from './words.js';
 
 // A reminder from a surface's button (shino-1): the words and the time as the button gives
 // them, shown by the phone's own question, and made by the PC only once 「入れる」 is pressed.
@@ -67,18 +68,19 @@ export async function remindFrom(
   if (asking) return;
   const words = remindText(text);
   const when = withOffset(at);
-  if (!words) return tellMe('リマインドの文が使えません');
-  if (!when) return tellMe('リマインドの時刻が読めません');
-  if (Date.parse(when) <= now) return tellMe('過ぎた時刻には入れられません');
+  if (!words) return tellMe('リマインダーの本文が不正です');
+  if (!when) return tellMe('リマインダーの日時を解析できません');
+  if (Date.parse(when) <= now) return tellMe(PAST);
   asking = true;
   try {
     const answer = await apps.confirmRemind(words, when);
     if (answer === 'limit')
-      return tellMe('少し待ってから、もう一度押してください');
-    if (answer === 'invalid') return tellMe('リマインドの文が使えません');
+      return tellMe('確認ダイアログの表示回数の制限中です（10 秒に 1 回）');
+    if (answer === 'invalid')
+      return tellMe('リマインダーの本文または日時が不正です（端末側の検査）');
     if (answer !== 'yes') return;
     const door = currentDoor();
-    if (!door) return tellMe('いまは PC に届きません');
+    if (!door) return tellMe('未接続です');
     const ask = { requestId: requestId(), text: words, at: when, surface };
     let made = await door.remind(ask);
     // It may have got there: the same request once more, which the PC makes only once.
@@ -87,19 +89,23 @@ export async function remindFrom(
       made = await door.remind(ask);
     }
     if (made === 'removed') return forgetLink(door);
-    if (typeof made === 'object') return tellMe('リマインドを入れました');
-    tellMe(REFUSED[made]);
+    if (typeof made === 'object') return tellMe('リマインダーを追加しました');
+    tellMe(
+      made === 'lost'
+        ? `${lostWords()}。登録されたかは不明です`
+        : REFUSED[made],
+    );
   } finally {
     asking = false;
   }
 }
 
+const PAST = '過去の日時は指定できません';
 const REFUSED = {
-  past: '過ぎた時刻には入れられません',
-  limit: '今日はもうリマインドを入れられません',
-  keeper: 'いまはリマインドを入れられません',
-  invalid: 'このリマインドは入れられませんでした',
-  none: 'PC の側で、リマインドが使えません',
-  starting: 'PC がまだ支度中です',
-  lost: 'いまは PC に届きません。入ったかは、あとで確かめてください',
+  past: `${PAST}（HTTP 409 past）`,
+  limit: '1 日の登録数の上限に達しました（HTTP 429 limit）',
+  keeper: 'リマインダーの保存に失敗しました（HTTP 503 keeper）',
+  invalid: 'リマインダーを拒否されました（HTTP 400）',
+  none: 'PC 側でリマインダー機能が無効です（HTTP 404）',
+  starting: 'PC が起動処理中です（HTTP 503 starting）',
 } as const;

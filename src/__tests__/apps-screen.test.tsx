@@ -106,14 +106,14 @@ test('the tool box lists the apps and the job going on; a tap opens one', async 
   expect(getByText('家計簿')).toBeInTheDocument();
   expect(getByText('出費を入れて、月の合計を見ます')).toBeInTheDocument();
   expect(getByText('漢字クイズ')).toBeInTheDocument();
-  expect(getByText('「ポモドーロ」を作っています')).toBeInTheDocument();
+  expect(getByText('「ポモドーロ」を作成中')).toBeInTheDocument();
   await tap('家計簿');
   expect(opened).toEqual([['a_k3f9x2m1', 'light']]);
   // Stopping the job: asked first (it is paid for).
-  await tap('やめる');
+  await tap('中止');
   expect(getByText(STOP_ASK)).toBeInTheDocument();
   expect(asked.some((a) => a.path.endsWith('/cancel'))).toBe(false);
-  await tap('やめる');
+  await tap('中止');
   expect(asked).toContainEqual({
     method: 'POST',
     path: '/v1/apps/jobs/j_0b0c0d0e0001/cancel',
@@ -127,15 +127,15 @@ test('an app goes back to its version before, or goes, after asking', async () =
   expect(getByText('版 3（前の版 2 もあります）')).toBeInTheDocument();
   // Its button is not a tap on the row: nothing was opened.
   expect(opened).toEqual([]);
-  await tap('前の版へ');
+  await tap('前の版に戻す');
   expect(useApps.getState().list[0]).toMatchObject({ version: 2, previous: 3 });
 
   await tap('漢字クイズのこと');
-  await tap('消す');
-  expect(getByText('この道具を消しますか？')).toBeInTheDocument();
+  await tap('削除');
+  expect(getByText('この道具を削除しますか？')).toBeInTheDocument();
   // Asked first: nothing gone yet.
   expect(asked.some((a) => a.method === 'DELETE')).toBe(false);
-  await tap('消す');
+  await tap('削除');
   expect(asked).toContainEqual({
     method: 'DELETE',
     path: '/v1/apps/a_0q8w7e6r',
@@ -148,7 +148,9 @@ test('what the tool box says when there are none', async () => {
   routes['GET /v1/apps'] = [404, { error: 'no_memory' }];
   const { getByText } = screen();
   await settle();
-  expect(getByText('記憶が off の間は道具を使えません')).toBeInTheDocument();
+  expect(
+    getByText('記憶が off のため道具は使えません（HTTP 404 no_memory）'),
+  ).toBeInTheDocument();
 });
 
 test('an app that cannot be opened says why', async () => {
@@ -156,7 +158,9 @@ test('an app that cannot be opened says why', async () => {
   screen();
   await settle();
   await tap('家計簿');
-  expect(useUi.getState().said).toBe('その道具は見つかりませんでした');
+  expect(useUi.getState().said).toBe(
+    '道具が見つかりません（HTTP 404 unknown）',
+  );
   expect(useApps.getState().list.map((a) => a.id)).toEqual(['a_0q8w7e6r']);
   // And without a host nothing opens.
   rs.stubGlobal('NativeModules', {});
@@ -192,13 +196,13 @@ test('a card says how the job goes, and opens what was made', async () => {
     job: null,
   });
   const writing = render(<AppCardView id="app-t1-2" />);
-  expect(writing.getByText('「ポモドーロ」を作っています')).toBeInTheDocument();
-  await tap('やめる');
+  expect(writing.getByText('「ポモドーロ」を作成中')).toBeInTheDocument();
+  await tap('中止');
   await tap('続ける');
   expect(asked.some((a) => a.path.endsWith('/cancel'))).toBe(false);
-  await tap('やめる');
+  await tap('中止');
   expect(writing.getByText(STOP_ASK)).toBeInTheDocument();
-  await tap('やめる');
+  await tap('中止');
   expect(asked).toContainEqual({
     method: 'POST',
     path: '/v1/apps/jobs/j_0b0c0d0e0001/cancel',
@@ -216,7 +220,7 @@ test('a card says how the job goes, and opens what was made', async () => {
       },
     });
   });
-  expect(writing.getByText('「ポモドーロ」ができました')).toBeInTheDocument();
+  expect(writing.getByText('「ポモドーロ」を作成しました')).toBeInTheDocument();
   await tap('開く');
   expect(opened).toEqual([['a_p0m0d0r0', 'light']]);
   writing.unmount();
@@ -244,8 +248,8 @@ test('opening: shown on its row, given up from there or by leaving; a late one i
   const { getByText, unmount } = screen();
   await settle();
   await tap('家計簿');
-  expect(getByText('開いています…')).toBeInTheDocument();
-  await tap('開くのをやめる');
+  expect(getByText('読み込み中…')).toBeInTheDocument();
+  await tap('キャンセル');
   expect(cancelled).toBe(1);
   expect(useApps.getState().opening).toBeNull();
   // The host says so; nothing is told.
@@ -277,13 +281,13 @@ test('given up, then opened again: the first answer coming late leaves the secon
   const { getByText, unmount } = screen();
   await settle();
   await tap('家計簿');
-  await tap('開くのをやめる');
+  await tap('キャンセル');
   await act(() => new Promise<void>((r) => setTimeout(r, 450)));
   await tap('家計簿');
   expect(answers).toHaveLength(2);
   await act(async () => answers[0]?.('cancelled'));
   expect(useApps.getState().opening).toBe('a_k3f9x2m1');
-  expect(getByText('開いています…')).toBeInTheDocument();
+  expect(getByText('読み込み中…')).toBeInTheDocument();
   await act(async () => answers[1]?.('ok'));
   expect(useApps.getState().opening).toBeNull();
   unmount();
@@ -303,7 +307,5 @@ test('a card whose job the PC can no longer tell of says so', async () => {
     useApps.setState({ jobs: { j_gone: 'off' } });
   });
   const { getByText } = render(<AppCardView id="app-t2-1" />);
-  expect(
-    getByText('PC の側で道具が使えなくなったので、どうなったか分かりません'),
-  ).toBeInTheDocument();
+  expect(getByText('状態不明（PC 側で道具機能が無効）')).toBeInTheDocument();
 });

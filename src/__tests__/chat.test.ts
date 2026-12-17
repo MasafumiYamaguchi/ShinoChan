@@ -729,7 +729,9 @@ test('a button refused: not put in the message box; an old PC: not sent', async 
   await settle();
   expect(texts()).toEqual(['夕ごはん', 'どれにしますか。']);
   expect(useChat.getState().draft).toBe('');
-  expect(useUi.getState().said).toBe('ボタンの操作は送れませんでした');
+  expect(useUi.getState().said).toBe(
+    'ボタン操作の送信に失敗しました（HTTP 409 busy）',
+  );
 
   useLink.setState({ presence: { state: 'ready' } });
   answer('turns', [400, { error: 'bad_request' }]);
@@ -738,6 +740,7 @@ test('a button refused: not put in the message box; an old PC: not sent', async 
   expect(useChat.getState().messages[2]).toMatchObject({
     text: 'これにする',
     note: 'failed',
+    cause: 'refused',
   });
   expect(useChat.getState().phase).toBe('idle');
 });
@@ -1012,5 +1015,7 @@ test("an app's words she cannot take now, and words that are not to be sent", as
   await settle();
   expect(useChat.getState().messages).toEqual([]);
   expect(useChat.getState().draft).toBe('');
-  expect(useUi.getState().said).toBe('家計簿からの文は送れませんでした');
+  expect(useUi.getState().said).toBe(
+    '「家計簿」からの送信に失敗しました（HTTP 409 busy）',
+  );
 });

@@ -77,11 +77,11 @@ class LookTest {
     @Test
     fun `each kind has its channel and title, and a test goes with the replies`() {
         assertEquals(listOf("reply", "reminder", "talk", "app", "send"), Looks.CHANNELS.map { it.id })
-        assertEquals(Look("reminder", "リマインド", "15時から歯医者です。"), Looks.of(sample(0)))
+        assertEquals(Look("reminder", "リマインダー", "15時から歯医者です。"), Looks.of(sample(0)))
         assertEquals("talk", Looks.of(sample(3)).channel)
         assertEquals("しのから", Looks.of(sample(3)).title)
         val test = Notice.read(FIXTURE.getJSONObject("push").getJSONObject("test").getJSONObject("notice").toString())!!
-        assertEquals(Look("reply", "通知のテスト", "通知のテストです"), Looks.of(test))
+        assertEquals(Look("reply", "テスト通知", "通知のテストです"), Looks.of(test))
     }
 
     @Test
@@ -93,7 +93,7 @@ class LookTest {
             Looks.of(sample(1)),
         )
         val look = Looks.contentless(Signal("reminder", "0b0c0d0e-0000-4000-8000-000000000021"))
-        assertEquals(Look("reminder", "リマインド", "しのからお知らせがあります（開くと読めます）"), look)
+        assertEquals(Look("reminder", "リマインダー", "お知らせがあります（本文の取得に失敗）"), look)
     }
 }
 

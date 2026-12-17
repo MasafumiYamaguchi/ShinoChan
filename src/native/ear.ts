@@ -15,13 +15,21 @@ export type EarState =
   | 'ask'
   | 'unknown';
 
+// The host's codes (Ear.kt, errorCode): SpeechRecognizer's errors, 'timeout' (the recognizer
+// did not answer in 5 s), 'background' (asked for after the app was left), 'error-<n>' any
+// other SpeechRecognizer error by its number.
 export type EarError =
   | 'nothing-heard'
+  | 'no-speech'
   | 'no-model'
   | 'denied'
   | 'busy'
+  | 'too-many'
   | 'unsupported'
-  | 'failed';
+  | 'timeout'
+  | 'background'
+  | 'failed'
+  | `error-${number}`;
 
 type Happening =
   // The words so far: each one replaces the one before. A round can end without a 'final'

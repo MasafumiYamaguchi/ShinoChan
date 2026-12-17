@@ -20,7 +20,14 @@ class AppDoor(client: OkHttpClient, private val link: () -> Link?) {
 
         // 'unknown' (no such app), 'none' (no apps on the PC), 'no-memory', 'removed' (the PC
         // does not know the phone), 'too_large', 'lost' (no answer, or not one to use).
-        data class No(val why: String) : Got<Nothing>
+        // detail: for 'lost', what it was (src/native/apps.ts, readLost): "http:<status>[:<error>]",
+        // "shape:<status>" or "net:<exception>". Not part of equality.
+        data class No(val why: String) : Got<Nothing> {
+            var detail = ""
+                private set
+
+            fun with(detail: String) = apply { this.detail = detail }
+        }
     }
 
     fun doc(id: String): Got<AppDoc> = call(id, "") { AppDoc.read(it, id) }
@@ -48,11 +55,11 @@ class AppDoor(client: OkHttpClient, private val link: () -> Link?) {
         return try {
             client.newCall(request).execute().use { res ->
                 val body = res.body?.string().orEmpty()
-                if (res.code == 200) read(body)?.let { Got.Ok(it) } ?: Got.No("lost")
-                else Got.No(whyOf(res.code, body))
+                if (res.code == 200) read(body)?.let { Got.Ok(it) } ?: Got.No("lost").with("shape:200")
+                else Got.No(whyOf(res.code, body)).with("http:${res.code}${errorOf(body).let { if (it.isEmpty()) "" else ":$it" }}")
             }
         } catch (e: IOException) {
-            Got.No("lost")
+            Got.No("lost").with("net:${e.javaClass.simpleName}")
         }
     }
 
@@ -70,12 +77,14 @@ class AppDoor(client: OkHttpClient, private val link: () -> Link?) {
         private val JSON = "application/json".toMediaType()
 
         // The PC's own words (a tunnel's 404 has none), as src/door/client.ts reads them.
+        private fun errorOf(body: String): String = try {
+            JSONObject(body).optString("error").filter { it.isLetterOrDigit() || it == '_' }.take(40)
+        } catch (e: JSONException) {
+            ""
+        }
+
         fun whyOf(code: Int, body: String): String {
-            val error = try {
-                JSONObject(body).optString("error")
-            } catch (e: JSONException) {
-                ""
-            }
+            val error = errorOf(body)
             return when {
                 code == 401 && error == "unauthorized" -> "removed"
                 code == 404 && error == "unknown" -> "unknown"

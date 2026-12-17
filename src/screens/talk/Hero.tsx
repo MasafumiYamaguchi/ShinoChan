@@ -1,6 +1,7 @@
 import { probe } from '../../dev/probe.js';
+import { lastFailure } from '../../door/client.js';
 import type { LinkPresence } from '../../state/link.js';
-import { wakeTime } from '../../state/words.js';
+import { failureWords, wakeTime } from '../../state/words.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { KEYBOARD_TRANSITION } from '../../ui/Dock.js';
 import styles from './Hero.module.css';
@@ -16,8 +17,8 @@ function wordsFor(presence: LinkPresence | null): Words {
   if (!presence)
     return {
       mark: 'away',
-      title: '接続が外れました',
-      lead: 'PC の側で外されたか、記録が消えています。\nもう一度、接続してください。',
+      title: '接続が解除されました',
+      lead: 'この端末の登録が PC にありません（HTTP 401 unauthorized）',
     };
   switch (presence.state) {
     case 'sleeping': {
@@ -25,20 +26,20 @@ function wordsFor(presence: LinkPresence | null): Words {
       return {
         mark: 'asleep',
         title: 'おやすみ中です',
-        lead: wake && `しのは${wake} に起きます。`,
+        lead: wake && `${wake} に再開`,
       };
     }
     case 'starting':
       return {
         mark: 'away',
-        title: 'いま支度しています',
-        lead: '少しお待ちください。',
+        title: 'PC が起動処理中です',
+        lead: null,
       };
     case 'unreachable':
       return {
         mark: 'away',
-        title: 'しのに届きません',
-        lead: 'PC の電源と、しののアプリを\n確かめてください。\nスマホの電波が無い場合もあります。',
+        title: 'PC に接続できません',
+        lead: failureWords(lastFailure()),
       };
     default:
       return {

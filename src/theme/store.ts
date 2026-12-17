@@ -12,7 +12,7 @@ export const THEME_LABEL: Record<ThemeMode, string> = {
 };
 
 export const THEME_MODES = [
-  { value: 'auto', label: THEME_LABEL.auto, sub: '端末の設定に合わせる' },
+  { value: 'auto', label: THEME_LABEL.auto },
   { value: 'light', label: THEME_LABEL.light },
   { value: 'dark', label: THEME_LABEL.dark },
 ] as const satisfies readonly {

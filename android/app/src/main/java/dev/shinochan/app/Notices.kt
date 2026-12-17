@@ -8,11 +8,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 
 // What a notification says, apart from Android: tested on its own (NoticesTest.kt).
 data class Look(
@@ -27,7 +29,7 @@ object Looks {
 
     val CHANNELS = listOf(
         Channel("reply", "しのの返事", NotificationManager.IMPORTANCE_DEFAULT),
-        Channel("reminder", "リマインド", NotificationManager.IMPORTANCE_HIGH),
+        Channel("reminder", "リマインダー", NotificationManager.IMPORTANCE_HIGH),
         Channel("talk", "しのから", NotificationManager.IMPORTANCE_LOW),
         // A mini-app she was asked for is made (or could not be).
         Channel("app", "しのの道具", NotificationManager.IMPORTANCE_DEFAULT),
@@ -37,15 +39,15 @@ object Looks {
 
     private val TITLE = mapOf(
         "reply" to "しのの返事",
-        "reminder" to "リマインド",
+        "reminder" to "リマインダー",
         "talk" to "しのから",
-        "test" to "通知のテスト",
+        "test" to "テスト通知",
         "app" to "しのの道具",
         "send" to "送る前の確認",
     )
 
-    const val FAILED = "返事を届けられませんでした"
-    const val CONTENTLESS = "しのからお知らせがあります（開くと読めます）"
+    const val FAILED = "応答の生成に失敗しました"
+    const val CONTENTLESS = "お知らせがあります（本文の取得に失敗）"
 
     // On the lock screen: that there is one, not what it says.
     const val PUBLIC = "しのからお知らせ"
@@ -69,6 +71,18 @@ object Looks {
 // can be replaced (the words came after all) and taken away (seen in the app).
 object Notices {
     private const val ID = 1
+
+    // Beside the words: the app's own icon, as the launcher draws it (its art from makeIcon in
+    // build.gradle.kts, or the placeholder where the art is not there). The small icon stays
+    // ic_notice: Android paints that one in one colour by its alpha, and the art has none.
+    @Volatile private var face: Bitmap? = null
+
+    private fun face(context: Context): Bitmap? = face ?: try {
+        val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+        ContextCompat.getDrawable(context, R.mipmap.ic_launcher)?.toBitmap(size, size)?.also { face = it }
+    } catch (e: RuntimeException) {
+        null
+    }
 
     fun channels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -102,12 +116,15 @@ object Notices {
             tapped,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val icon = face(context)
         val hidden = NotificationCompat.Builder(context, look.channel)
             .setSmallIcon(R.drawable.ic_notice)
+            .setLargeIcon(icon)
             .setContentTitle(Looks.PUBLIC)
             .build()
         val shown = NotificationCompat.Builder(context, look.channel)
             .setSmallIcon(R.drawable.ic_notice)
+            .setLargeIcon(icon)
             .setContentTitle(look.title)
             .setContentText(look.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(look.text))

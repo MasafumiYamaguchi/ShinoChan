@@ -1,4 +1,6 @@
+import { lastFailure } from '../door/client.js';
 import type { Load } from '../state/book.js';
+import { failureWords } from '../state/words.js';
 import styles from './Blank.module.css';
 import { Button } from './Button.js';
 import { Typing } from './Typing.js';
@@ -20,13 +22,15 @@ export function Blank({
         <Typing />
       ) : load === 'failed' ? (
         <>
-          <text className={styles.text}>いまは PC に聞けませんでした</text>
+          <text className={styles.text}>
+            {`読み込みに失敗しました（${failureWords(lastFailure())}）`}
+          </text>
           <view className={styles.gap} />
-          <Button small label="もう一度" onTap={onRetry} />
+          <Button small label="再試行" onTap={onRetry} />
         </>
       ) : (
         <text className={styles.text}>
-          {load === 'none' ? 'PC の側で、記憶が使えません' : empty}
+          {load === 'none' ? 'PC 側で記憶機能が無効です（HTTP 404）' : empty}
         </text>
       )}
     </view>

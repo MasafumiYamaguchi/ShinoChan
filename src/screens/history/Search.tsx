@@ -33,23 +33,23 @@ export function Search() {
     <Screen bottom={0}>
       <TopBar
         left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
-        title="会話をさがす"
+        title="会話を検索"
       />
       <view className={styles.search}>
         <Icon name="search" size="sm" color="ink-muted" />
         <input
           ref={input}
           className={styles.words}
-          placeholder="話した言葉"
+          placeholder="検索"
           maxlength={WORDS_MAX}
           confirm-type="search"
-          accessibility-label="さがす言葉"
+          accessibility-label="検索語句"
           bindinput={(e) => setWords(e.detail.value)}
           bindconfirm={() => void search(words)}
         />
         <IconButton
           icon="chevron-right"
-          label="さがす"
+          label="検索"
           size="sm"
           variant={words.trim() ? 'ink' : 'off'}
           onTap={() => void search(words)}
@@ -59,7 +59,7 @@ export function Search() {
         {found.length === 0 ? (
           <Blank
             load={load}
-            empty="見つかりませんでした"
+            empty="一致する結果はありません"
             onRetry={() => void search(words)}
           />
         ) : (

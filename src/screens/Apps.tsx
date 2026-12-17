@@ -87,7 +87,7 @@ export function Apps() {
                         <view className={styles.gap} />
                         <Button
                           small
-                          label="やめる"
+                          label="中止"
                           onTap={() => {
                             setAsking(false);
                             void cancelJob(shownJob.job);
@@ -98,7 +98,7 @@ export function Apps() {
                       <Button
                         small
                         variant="soft"
-                        label="やめる"
+                        label="中止"
                         onTap={() => setAsking(true)}
                       />
                     )
@@ -114,9 +114,7 @@ export function Apps() {
           ) : list.length === 0 ? (
             <Blank
               load={load}
-              empty={
-                'まだ道具がありません。\nしのに「〜する道具を作って」と頼むと、ここに並びます。'
-              }
+              empty="まだ道具がありません"
               onRetry={() => void loadApps()}
             />
           ) : (
@@ -128,7 +126,7 @@ export function Apps() {
                   label={a.name}
                   sub={
                     opening === a.id
-                      ? '開いています…'
+                      ? '読み込み中…'
                       : a.summary || `${dayLabel(dayOf(a.at))}に作った道具`
                   }
                   lines={1}
@@ -145,7 +143,7 @@ export function Apps() {
                         <Button
                           small
                           variant="soft"
-                          label="開くのをやめる"
+                          label="キャンセル"
                           onTap={own(cancelOpening)}
                         />
                       ) : (

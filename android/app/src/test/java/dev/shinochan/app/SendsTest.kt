@@ -181,20 +181,29 @@ class SendAnswerTest {
 
     @Test
     fun `each answer has its words, and unknown says to look in Gmail`() {
-        assertEquals("送れたか分かりません。Gmail の送信済みを見てください", SendWords.outcome("unknown"))
+        assertEquals("送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください", SendWords.outcome("unknown"))
         assertEquals(SendWords.UNKNOWN, SendWords.outcome("was_unknown"))
         assertEquals(SendWords.UNKNOWN, SendWords.stateOf("unknown"))
         assertNull(SendWords.stateOf("waiting"))
-        assertEquals("送っています", SendWords.stateOf("sending"))
+        assertEquals("送信中", SendWords.stateOf("sending"))
         // A cancel that got no answer never speaks of sending.
-        assertFalse(SendWords.CANCEL_LOST.contains("送り直"))
+        assertFalse(SendWords.cancelLost("接続タイムアウト（SocketTimeoutException）").contains("送信"))
+        // No answer says what it was.
+        assertEquals(
+            "通信エラー: HTTP 502。送信されたかは不明です（再送信は同じリクエストとして扱われます）",
+            SendWords.outcome("lost", SendDoor.lostOf(502, "<html>")),
+        )
+        assertEquals("応答の形式エラー（HTTP 200）", SendDoor.lostOf(200, "{}"))
+        assertEquals("HTTP 500 oops", SendDoor.lostOf(500, "{\"error\":\"oops\"}"))
+        assertEquals("TLS エラー（SSLHandshakeException）", NetWords.of(javax.net.ssl.SSLHandshakeException("x")))
+        assertEquals("名前解決エラー（DNS）（UnknownHostException）", NetWords.of(java.net.UnknownHostException("h")))
         val outcomes = (0 until SENDS.getJSONObject("post").getJSONArray("answers").length())
             .map { SENDS.getJSONObject("post").getJSONArray("answers").getJSONObject(it).getString("outcome") }
         val said = outcomes.map { SendWords.outcome(it) }
         assertTrue(said.all { it.isNotBlank() })
         // Only no answer at all is tried again (with the same requestId).
         assertEquals(listOf("lost"), outcomes.filterNot(SendWords::final).distinct())
-        assertEquals("HTML の飾りは落として送ります", SendWords.HTML_DROPPED)
+        assertEquals("HTML の書式は削除して送信します", SendWords.HTML_DROPPED)
     }
 }
 

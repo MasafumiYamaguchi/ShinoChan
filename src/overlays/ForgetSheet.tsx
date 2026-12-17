@@ -9,6 +9,7 @@ import { useRef, useState } from '@lynx-js/react';
 
 import { clip } from '../native/clip.js';
 import { type ForgetAnswer, forget } from '../state/book.js';
+import { lostWords } from '../state/words.js';
 import { Button } from '../ui/Button.js';
 import styles from './AskSheet.module.css';
 import { FIT, useFloatingSurface } from './floating.js';
@@ -20,28 +21,26 @@ export type Pressed = {
   text: string;
 };
 
-const WHY: Record<Exclude<ForgetAnswer, 'done'>, string> = {
-  busy: '返事の途中です。終わってから、もう一度押してください。',
-  sleeping: 'おやすみ中は忘れられません。起きてから、もう一度押してください。',
-  starting: 'PC が支度中です。少し待って、もう一度押してください。',
-  unsure:
-    '消しました。PC での確かめがまだ終わっていないので、少しあとで一覧を見てください。',
-  unknown: 'もう消えています。',
-  none: 'PC の側で、記憶が使えません。',
-  lost: 'PC から返事がありません。消えたかどうかは、一覧で確かめてください。',
+const WHY: Record<Exclude<ForgetAnswer, 'done' | 'lost'>, string> = {
+  busy: '応答の生成中は削除できません（HTTP 409 busy）',
+  sleeping: '夜間の記憶整理中は削除できません（HTTP 423 sleeping）',
+  starting: 'PC が起動処理中です（HTTP 503 starting）',
+  unsure: '削除しました。PC 側の削除確認は未完了です（done: false）',
+  unknown: '削除済みです（HTTP 404 unknown）',
+  none: 'PC 側で記憶機能が無効です（HTTP 404）',
 };
 
 const WHAT = {
   line: {
-    title: 'これを忘れさせますか？',
+    title: 'この発言を記憶から削除しますか？',
     sub: 'この言葉と、その相手の言葉が、しのの記憶から消えます。元には戻せません。同じ回の会話から覚えたことも一度全部消え、次の夜に、残りの会話から作り直します。',
   },
   notice: {
-    title: 'このお知らせを消しますか？',
+    title: 'このお知らせを削除しますか？',
     sub: 'PC に置いてあるお知らせから、この 1 件が消えます。元には戻せません。',
   },
   memory: {
-    title: 'この 1 件を忘れさせますか？',
+    title: 'この記憶を削除しますか？',
     sub: 'しのの覚え書きから、この 1 件だけが消えます。元には戻せません。元になった会話は残ります。言い方を変えて、また覚えることがあります。',
   },
 };
@@ -69,10 +68,12 @@ export function ForgetSheet({
   const busy = mine?.answer === null;
   const why =
     mine?.answer === 'none' && asked?.kind === 'notice'
-      ? 'いまの PC では、お知らせを消せません。'
-      : mine?.answer && mine.answer !== 'done'
-        ? WHY[mine.answer]
-        : null;
+      ? 'PC がお知らせの削除に未対応です（HTTP 400）'
+      : mine?.answer === 'lost'
+        ? `${lostWords()}。削除されたかは不明です`
+        : mine?.answer && mine.answer !== 'done'
+          ? WHY[mine.answer]
+          : null;
   // Pressing again would change nothing.
   const over = mine?.answer === 'unsure' || mine?.answer === 'unknown';
   const what = WHAT[asked?.kind ?? 'line'];
@@ -124,7 +125,7 @@ export function ForgetSheet({
             {clip.available ? (
               <>
                 <Button
-                  label="写す"
+                  label="コピー"
                   icon="copy"
                   variant="soft"
                   grow
@@ -137,14 +138,14 @@ export function ForgetSheet({
               </>
             ) : null}
             <Button
-              label={over ? '閉じる' : 'やめる'}
+              label={over ? '閉じる' : 'キャンセル'}
               variant="soft"
               grow
               onTap={close}
             />
             <view className={styles.gap} />
             <Button
-              label={busy ? '消しています' : '忘れる'}
+              label={busy ? '削除中…' : '削除'}
               grow
               disabled={busy || over}
               onTap={go}

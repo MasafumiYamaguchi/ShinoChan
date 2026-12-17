@@ -115,7 +115,7 @@ class SendActivity : ComponentActivity() {
 
     private fun show(fetched: SendDoor.Fetched, again: Boolean = false) {
         if (fetched is SendDoor.Fetched.No) {
-            return end(if (again && fetched.why == "lost") SendWords.SENDING_LOST else SendWords.fetchFailed(fetched.why))
+            return end(if (again && fetched.why == "lost") SendWords.SENDING_LOST else SendWords.fetchFailed(fetched.why, door.lostDetail))
         }
         val ok = fetched as SendDoor.Fetched.Ok
         // The bytes as they came, or nothing at all.
@@ -191,12 +191,12 @@ class SendActivity : ComponentActivity() {
             if (last == SEND) {
                 // The same request again, when pressed.
                 sendLost = true
-                say(SendWords.outcome(outcome))
+                say(SendWords.outcome(outcome, door.lostDetail))
                 send.text = SendWords.AGAIN
                 cancel.text = SendWords.CANCEL
             } else {
                 // It may have been cancelled: nothing here offers to send again.
-                say(SendWords.CANCEL_LOST)
+                say(SendWords.cancelLost(door.lostDetail))
                 send.text = SendWords.SEND
                 cancel.text = SendWords.CANCEL_AGAIN
             }

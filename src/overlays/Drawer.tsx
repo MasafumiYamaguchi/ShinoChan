@@ -70,12 +70,12 @@ export function Drawer() {
                   {...probe('drawer.search')}
                   className={styles.search}
                   accessibility-element
-                  accessibility-label="会話をさがす"
+                  accessibility-label="会話を検索"
                   accessibility-traits="button"
                   bindtap={() => go('/search')}
                 >
                   <Icon name="search" size="sm" color="ink-muted" />
-                  <text className={styles.searchText}>会話をさがす</text>
+                  <text className={styles.searchText}>会話を検索</text>
                 </view>
               </view>
             ) : null}

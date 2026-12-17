@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 
 import type { AppInfo, AppJob, Door, NoApps } from '../door/client.js';
-import { apps as host, type OpenResult } from '../native/apps.js';
+import { apps as host, type OpenResult, openFailure } from '../native/apps.js';
 import { useTheme } from '../theme/store.js';
 import type { Load } from './book.js';
 import { checkNow, currentDoor, forgetLink, pause, useLink } from './link.js';
 import { tellMe } from './ui.js';
+import { failureWords, lostWords } from './words.js';
 
 // The mini-apps on the PC (the tool box), the jobs that make them, and opening one in the
 // host's closed WebView (docs/connection.md, 「道具」). The page never has an app's HTML or
@@ -72,27 +73,53 @@ export async function loadApps() {
   }));
   if (answer.job?.state === 'writing') watchJob(answer.job.job);
 }
-export const NO_MEMORY = '記憶が off の間は道具を使えません';
-export const NO_APPS = 'PC の側で、いまは道具が使えません';
+export const NO_MEMORY =
+  '記憶が off のため道具は使えません（HTTP 404 no_memory）';
+export const NO_APPS = 'PC 側で道具機能が無効です（HTTP 404 no_route）';
+export const UNKNOWN_APP = '道具が見つかりません（HTTP 404 unknown）';
 
-export type Removed = 'done' | 'unknown' | 'failed';
-export async function removeApp(id: string): Promise<Removed> {
+// Why an apps route gave nothing, as its cause.
+export function appsWords(a: NoApps | 'unknown' | 'no-previous'): string {
+  switch (a) {
+    case 'none':
+      return NO_APPS;
+    case 'no-memory':
+      return NO_MEMORY;
+    case 'unknown':
+      return UNKNOWN_APP;
+    case 'no-previous':
+      return '前の版がありません（HTTP 409 no_previous）';
+    case 'starting':
+      return 'PC が起動処理中です（HTTP 503 starting）';
+    case 'removed':
+      return REMOVED;
+    case 'lost':
+      return lostWords();
+  }
+}
+const REMOVED = 'この端末の登録が PC にありません（HTTP 401 unauthorized）';
+
+// null: done (or there is nothing to say: another link came meanwhile); else why not.
+export async function removeApp(id: string): Promise<string | null> {
   const answer = await ask((d) => d.deleteApp(id));
+  if (answer === null) return null;
   if (answer === 'done' || answer === 'unknown') {
     set((s) => ({ list: s.list.filter((a) => a.id !== id) }));
-    return answer;
+    return null;
   }
-  return 'failed';
+  return appsWords(answer);
 }
 
-export async function previousApp(id: string): Promise<boolean> {
+// null: done; else why not.
+export async function previousApp(id: string): Promise<string | null> {
   const answer = await ask((d) => d.previousApp(id));
-  if (answer !== null && typeof answer === 'object') {
+  if (answer === null) return null;
+  if (typeof answer === 'object') {
     set((s) => ({ list: s.list.map((a) => (a.id === id ? answer : a)) }));
-    return true;
+    return null;
   }
   if (answer === 'unknown') void loadApps();
-  return false;
+  return appsWords(answer);
 }
 
 export async function cancelJob(job: string) {
@@ -155,14 +182,21 @@ async function watch(mine: number) {
 
 // --- Opening one ----------------------------------------------------------------------------
 
-const OPEN_WORDS: Record<Exclude<OpenResult, 'ok' | 'cancelled'>, string> = {
-  unknown: 'その道具は見つかりませんでした',
+const OPEN_WORDS: Record<
+  Exclude<OpenResult, 'ok' | 'cancelled' | 'lost'>,
+  string
+> = {
+  unknown: UNKNOWN_APP,
   none: NO_APPS,
   'no-memory': NO_MEMORY,
-  removed: 'この電話は、PC から外されています',
-  lost: 'いまは PC に届きません',
-  'old-webview': 'この電話の WebView が古いので、道具を開けません',
-  unsupported: 'このアプリでは道具を開けません',
+  removed: REMOVED,
+  'old-webview': 'WebView のバージョンが古いため開けません',
+  unsupported: 'このホストは道具の表示に対応していません',
+};
+const openWords = (r: Exclude<OpenResult, 'ok' | 'cancelled'>) => {
+  if (r !== 'lost') return OPEN_WORDS[r];
+  const f = openFailure();
+  return `通信エラー: ${f ? failureWords(f) : '応答がありません'}`;
 };
 
 // Each open's own number: an open that was given up (and the same app opened again) does
@@ -185,7 +219,7 @@ export async function openApp(id: string) {
     if (result === 'unknown') {
       set((s) => ({ list: s.list.filter((a) => a.id !== id) }));
     }
-    tellMe(OPEN_WORDS[result]);
+    tellMe(openWords(result));
   } finally {
     if (mine()) set({ opening: null });
   }

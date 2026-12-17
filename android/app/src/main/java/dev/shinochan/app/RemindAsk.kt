@@ -81,10 +81,10 @@ class RemindAsk(private val activity: Activity) {
             }
         }
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("リマインドを入れますか？")
+            .setTitle("リマインダーを追加しますか？")
             .setMessage(RemindRules.message(text, at))
-            .setPositiveButton("入れる") { _, _ -> answer("yes") }
-            .setNegativeButton("やめる") { _, _ -> answer("no") }
+            .setPositiveButton("追加") { _, _ -> answer("yes") }
+            .setNegativeButton("キャンセル") { _, _ -> answer("no") }
             .setOnDismissListener { answer("no") }
             .create()
         showing = dialog

@@ -15,11 +15,11 @@ import { Row } from '../ui/Row.js';
 import { FIT, useFloatingSurface } from './floating.js';
 import styles from './OptionSheet.module.css';
 
-const TOO_LONG = '長すぎて入りません（2,000 文字まで）';
+const TOO_LONG = '文字数の上限（2,000 文字）を超えています';
 const REFUSED: Record<PickRefusal, string> = {
-  'too-big': TOO_LONG,
-  'not-text': '文字のファイルだけ足せます',
-  unreadable: 'ファイルを開けませんでした',
+  'too-big': 'ファイルサイズの上限（64 KiB）を超えています',
+  'not-text': 'テキストファイルではありません（UTF-8 のみ）',
+  unreadable: 'ファイルを読み込めません',
 };
 
 // A text file's words, into the message box.
@@ -29,7 +29,7 @@ export async function addFile() {
 }
 
 async function addPhoto() {
-  const image = await pick.pickImage(() => tellMe('写真を開けませんでした'));
+  const image = await pick.pickImage(() => tellMe('画像を読み込めません'));
   if (image) showPhoto(image);
 }
 
@@ -65,8 +65,7 @@ export function AddSheet() {
           <SheetHandle className={styles.handle} />
           <Row
             icon="image"
-            label="写真を見せる"
-            sub="1 枚だけ。中身を読むために Claude へ送り、PC には残しません"
+            label="写真を添付"
             compact
             onTap={() => {
               close();
@@ -75,7 +74,7 @@ export function AddSheet() {
           />
           <Row
             icon="file"
-            label="ファイルの文字を入れる"
+            label="テキストファイルを挿入"
             compact
             divider
             onTap={() => {

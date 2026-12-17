@@ -1,3 +1,4 @@
+import type { Failure } from '../door/client.js';
 import { hasModule, listen, nativeModule } from './host.js';
 
 // Mini-apps in the Android host (android/.../AppHost.kt): a closed WebView over the page,
@@ -58,6 +59,29 @@ const OPEN = new Set([
 ]);
 const CONFIRM = new Set(['yes', 'no', 'limit', 'invalid']);
 
+// The host's 'lost' may say what it was (AppDoor.kt, Got.No.detail): "http:<status>[:<error>]",
+// "shape:<status>" or "net:<exception>".
+let openLost: Failure | null = null;
+export const openFailure = () => openLost;
+export function readLost(detail: string): Failure | null {
+  const [kind, a = '', ...rest] = detail.split(':');
+  const status = Number(a);
+  if (kind === 'http' && status > 0)
+    return { kind: 'http', status, error: rest.join(':') || null };
+  if (kind === 'shape' && status > 0) return { kind: 'shape', status };
+  if (kind === 'net') return { kind: 'net', what: [a, ...rest].join(':') };
+  return null;
+}
+const openResult = (r: unknown): OpenResult => {
+  const s = String(r);
+  if (OPEN.has(s)) {
+    if (s === 'lost') openLost = null;
+    return s as OpenResult;
+  }
+  openLost = s.startsWith('lost:') ? readLost(s.slice(5)) : null;
+  return 'lost';
+};
+
 export const apps = {
   get available() {
     return hasModule('ShinoApps');
@@ -75,9 +99,7 @@ export const apps = {
     const m = appsModule();
     return m
       ? new Promise((resolve) =>
-          m.open(id, theme, (r) =>
-            resolve(OPEN.has(String(r)) ? (r as OpenResult) : 'lost'),
-          ),
+          m.open(id, theme, (r) => resolve(openResult(r))),
         )
       : Promise.resolve('unsupported');
   },

@@ -128,15 +128,19 @@ test('the test is sent, and each refusal has its words', async () => {
   useLink.setState({ push: { on: true } });
   const { findByText } = render(<NotifyGroup />);
   await settle();
-  await tap('通知のテスト');
-  expect(await findByText('送りました')).toBeInTheDocument();
+  await tap('テスト通知を送信');
+  expect(await findByText('送信しました')).toBeInTheDocument();
   testAnswer = [T.off.status, T.off.body];
-  await tap('通知のテスト');
-  expect(await findByText('PC に通知の鍵がありません')).toBeInTheDocument();
-  testAnswer = [T.notOffered.status, T.notOffered.body];
-  await tap('通知のテスト');
+  await tap('テスト通知を送信');
   expect(
-    await findByText('いまの PC では通知を使えません'),
+    await findByText(
+      'PC に FCM の認証鍵がありません（no_key）（HTTP 409 push_off）',
+    ),
+  ).toBeInTheDocument();
+  testAnswer = [T.notOffered.status, T.notOffered.body];
+  await tap('テスト通知を送信');
+  expect(
+    await findByText('PC 側で通知機能が無効です（HTTP 404）'),
   ).toBeInTheDocument();
   expect(tests).toBe(3);
 });
@@ -145,18 +149,17 @@ test('a PC that cannot send says why, under the switch', async () => {
   useLink.setState({ push: { on: false, reason: 'unhealthy' } });
   const { findByText } = render(<NotifyGroup />);
   expect(
-    await findByText('PC から通知を送れていません（しばらくして直ります）'),
+    await findByText('PC から FCM への送信が失敗しています（unhealthy）'),
   ).toBeInTheDocument();
 });
 
-test('off: no test button, and why it is there', async () => {
+test('off: no test button, and nothing under the switch', async () => {
   status = 'off';
   useLink.setState({ push: { on: true } });
-  const { findByText } = render(<NotifyGroup />);
-  expect(
-    await findByText('返事やリマインドを、アプリを閉じているときに知らせます'),
-  ).toBeInTheDocument();
-  expect(label('通知のテスト')).toBeNull();
+  const { findByText, container } = render(<NotifyGroup />);
+  expect(await findByText('しのからの通知')).toBeInTheDocument();
+  expect(container.textContent).toBe('通知しのからの通知');
+  expect(label('テスト通知を送信')).toBeNull();
 });
 
 test('the conversation lists the notices among the messages, by time', async () => {

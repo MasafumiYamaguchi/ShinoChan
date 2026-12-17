@@ -1,7 +1,6 @@
 import { useEffect } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
-import { probe } from '../dev/probe.js';
 import type { Cost } from '../door/client.js';
 import { OptionSheet } from '../overlays/OptionSheet.js';
 import { type Load, loadUsage, useBook } from '../state/book.js';
@@ -56,8 +55,8 @@ export function Settings() {
                 status !== 'linked'
                   ? '未接続'
                   : away
-                    ? '届きません'
-                    : 'つながっています'
+                    ? 'オフライン'
+                    : '接続済み'
               }
               probeName="row0"
             />
@@ -69,9 +68,6 @@ export function Settings() {
               onTap={() => nav('/connect')}
             />
           </Group>
-          <text {...probe('note')} className={styles.note}>
-            このスマホを外すときは、PC のしのの画面で「外す」を押してください。
-          </text>
 
           {status === 'linked' ? (
             <>

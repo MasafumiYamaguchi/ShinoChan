@@ -7,7 +7,7 @@ import { startPlace } from '../dev/startScene.js';
 import { codeDigits, groupCode } from '../door/address.js';
 import type { PairFailure } from '../door/client.js';
 import { useLink } from '../state/link.js';
-import { PAIR_FAILURE } from '../state/words.js';
+import { pairWords } from '../state/words.js';
 import { Avatar } from '../ui/Avatar.js';
 import { Button } from '../ui/Button.js';
 import { IconButton } from '../ui/IconButton.js';
@@ -101,44 +101,39 @@ export function Connect({ again = false }: { again?: boolean }) {
             {...probe('connect.title')}
             className={`t-title ${styles.title}`}
           >
-            しのにつなぐ
-          </text>
-          <text {...probe('connect.lead')} className={styles.lead}>
-            {
-              'PC のしのの画面で「スマホをつなぐ」を\n押すと、8 桁の数字が出ます。'
-            }
+            しのに接続
           </text>
         </view>
 
         <view {...probe('connect.fields')} className={styles.fields}>
           <view className={styles.field}>
-            <text className={styles.label}>PC の場所</text>
+            <text className={styles.label}>PC のアドレス</text>
             <input
               ref={placeInput}
               className={styles.input}
               placeholder="my-pc.example.ts.net"
               maxlength={260}
               confirm-type="next"
-              accessibility-label="PC の場所"
+              accessibility-label="PC のアドレス"
               bindinput={(e) => setPlace(e.detail.value)}
             />
           </view>
           <view className={styles.line} />
           <view className={styles.field}>
-            <text className={styles.label}>この端末の名前</text>
+            <text className={styles.label}>端末名</text>
             <input
               ref={nameInput}
               className={styles.input}
               maxlength={NAME_MAX}
               confirm-type="next"
-              accessibility-label="この端末の名前"
+              accessibility-label="端末名"
               bindinput={(e) => setName(e.detail.value)}
             />
           </view>
         </view>
 
         <text className={`${styles.label} ${styles.codeLabel}`}>
-          PC に出た数字
+          ペアリングコード
         </text>
         <view
           {...probe('connect.code')}
@@ -152,29 +147,28 @@ export function Connect({ again = false }: { again?: boolean }) {
             placeholder="0000 0000"
             maxlength={CODE_LENGTH + 1}
             confirm-type="done"
-            accessibility-label="PC に出た数字"
+            accessibility-label="ペアリングコード"
             bindinput={(e) => typeCode(e.detail.value)}
             bindfocus={() => setFocused(true)}
             bindblur={() => setFocused(false)}
             bindconfirm={submit}
           />
         </view>
-        <text
-          {...probe('connect.hint')}
-          className={failure ? styles.error : styles.hint}
-        >
-          {failure ? PAIR_FAILURE[failure] : '数字は 5 分で使えなくなります'}
-        </text>
+        {failure ? (
+          <text {...probe('connect.hint')} className={styles.error}>
+            {pairWords(failure)}
+          </text>
+        ) : null}
       </scroll-view>
       <view {...probe('connect.foot')} className={styles.foot}>
-        <Button label="つなぐ" disabled={!ready} onTap={submit} />
+        <Button label="接続" disabled={!ready} onTap={submit} />
       </view>
     </Screen>
   );
 }
 
 const UNKEPT =
-  'このスマホに接続を覚えておけませんでした。\nアプリを閉じると、もう一度数字が要ります。';
+  'キーストアへの保存に失敗しました。\n接続情報はアプリの終了時に消えます。';
 
 // Right after it worked.
 export function Welcome() {
@@ -184,13 +178,13 @@ export function Welcome() {
     <Screen bottom={34}>
       <view className={styles.welcome}>
         <Avatar size={88} mark="here" />
-        <text className={`t-display ${styles.title}`}>つながりました</text>
+        <text className={`t-display ${styles.title}`}>接続しました</text>
         <text className={styles.lead}>
           {unkept ? UNKEPT : 'さあ、始めましょう'}
         </text>
       </view>
       <view className={styles.foot}>
-        <Button label="話しはじめる" onTap={close} />
+        <Button label="開始" onTap={close} />
       </view>
     </Screen>
   );

@@ -134,24 +134,24 @@ export function TimerView({
         <view
           className={`${styles.btn} ${over ? styles.btnOff : running ? styles.btnDefault : styles.btnPrimary}`}
           accessibility-element
-          accessibility-label={running ? '止める' : '始める'}
+          accessibility-label={running ? '一時停止' : '開始'}
           accessibility-traits="button"
           bindtap={over ? undefined : () => setRunning(!running)}
         >
           <text
             className={`${styles.body} ${running || over ? '' : styles.onPrimary}`}
           >
-            {running ? '止める' : '始める'}
+            {running ? '一時停止' : '開始'}
           </text>
         </view>
         <view
           className={`${styles.btn} ${styles.btnDefault} ${styles.rowGap}`}
           accessibility-element
-          accessibility-label="戻す"
+          accessibility-label="リセット"
           accessibility-traits="button"
           bindtap={reset}
         >
-          <text className={styles.body}>戻す</text>
+          <text className={styles.body}>リセット</text>
         </view>
       </view>
     </view>

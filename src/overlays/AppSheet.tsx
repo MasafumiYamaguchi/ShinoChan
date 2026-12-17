@@ -62,7 +62,7 @@ export function AppSheet({
         >
           <SheetHandle className={styles.handle} />
           <text className={`t-headline ${styles.title}`}>
-            {asking ? 'この道具を消しますか？' : (app?.name ?? '')}
+            {asking ? 'この道具を削除しますか？' : (app?.name ?? '')}
           </text>
           {/* The app's own line about itself: its words, quoted. */}
           {app?.summary && !asking ? (
@@ -81,25 +81,21 @@ export function AppSheet({
           <view className={styles.acts}>
             {asking ? (
               <>
-                <Button label="やめる" variant="soft" grow onTap={close} />
+                <Button label="キャンセル" variant="soft" grow onTap={close} />
                 <view className={styles.gap} />
                 <Button
-                  label={busy ? '消しています' : '消す'}
+                  label={busy ? '削除中…' : '削除'}
                   grow
                   disabled={busy}
                   onTap={() =>
-                    void run(async () =>
-                      app && (await removeApp(app.id)) === 'failed'
-                        ? 'いまは PC に届きません。もう一度押してください。'
-                        : null,
-                    )
+                    void run(async () => (app ? removeApp(app.id) : null))
                   }
                 />
               </>
             ) : (
               <>
                 <Button
-                  label="消す"
+                  label="削除"
                   variant="soft"
                   grow
                   onTap={() => {
@@ -111,16 +107,12 @@ export function AppSheet({
                   <>
                     <view className={styles.gap} />
                     <Button
-                      label="前の版へ"
+                      label="前の版に戻す"
                       variant="soft"
                       grow
                       disabled={busy}
                       onTap={() =>
-                        void run(async () =>
-                          app && !(await previousApp(app.id))
-                            ? '前の版に戻せませんでした。'
-                            : null,
-                        )
+                        void run(async () => (app ? previousApp(app.id) : null))
                       }
                     />
                   </>

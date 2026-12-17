@@ -71,8 +71,12 @@ export function Host() {
       // A mini-app's words for her (the host has checked the touch and its limits).
       apps.onSend((ask) => apps.answerSend(ask.req, sendFromApp(ask))),
       apps.onClosed((why) => {
-        if (why === 'gone') tellMe('この道具は止まりました');
-        if (why === 'flood') tellMe('この道具は電文が多すぎたので閉じました');
+        if (why === 'gone')
+          tellMe('道具の WebView が終了しました（render process gone）');
+        if (why === 'flood')
+          tellMe(
+            '道具のメッセージ数が上限（毎秒 150 件）を超えたため閉じました',
+          );
       }),
       notify.onOpen(goToNotice),
       onHostProps(() => {

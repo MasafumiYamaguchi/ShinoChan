@@ -1,4 +1,4 @@
-import type { PairFailure } from '../door/client.js';
+import { type Failure, lastFailure, type PairFailure } from '../door/client.js';
 import type { LinkPresence } from './link.js';
 
 // What the app says about how she is.
@@ -50,13 +50,13 @@ export function presenceLine(
   if (link.status !== 'linked') return '未接続';
   switch (link.presence.state) {
     case 'unreachable':
-      return '届きません';
+      return 'オフライン';
     case 'sleeping':
-      return '眠っています';
+      return 'おやすみ中';
     case 'starting':
-      return '支度中';
+      return '起動中';
     case 'busy':
-      return 'PC で話しています';
+      return 'PC で会話中';
     default:
       return thinking ? '考えています' : 'オンライン';
   }
@@ -66,13 +66,53 @@ export const isHere = (link: { status: string; presence: LinkPresence }) =>
   link.status === 'linked' &&
   (link.presence.state === 'ready' || link.presence.state === 'busy');
 
-export const PAIR_FAILURE: Record<PairFailure, string> = {
-  wrong: '数字が違います。PC の画面をもう一度見てください。',
-  over: 'この数字は使えなくなりました。PC で新しい数字を出してください。',
-  full: 'もう 8 台つないでいます。PC の画面で 1 台外してください。',
-  unreachable: 'PC に届きません。場所の文字と、PC のアプリを確かめてください。',
-  rejected: 'PC がこのアプリを受け付けませんでした。',
-};
+// A network error by the exception the Android host names (HttpService.kt, OkHttp).
+const NET: [RegExp, string][] = [
+  [/SocketTimeout|InterruptedIO|timed? ?out/i, '接続タイムアウト'],
+  [/SSL|TLS|Cert/i, 'TLS エラー'],
+  [/UnknownHost/i, '名前解決エラー（DNS）'],
+  [/NoRouteToHost/i, 'ホストへの経路がありません'],
+  [/ConnectException|refused/i, '接続を拒否されました'],
+];
+
+// What went wrong, as the cause: a status, a timeout, the exception's class.
+export function failureWords(f: Failure): string {
+  switch (f.kind) {
+    case 'timeout':
+      return `応答タイムアウト（${f.seconds} 秒）`;
+    case 'http':
+      return `HTTP ${f.status}${f.error ? ` ${f.error}` : ''}`;
+    case 'shape':
+      return `応答の形式エラー（HTTP ${f.status}）`;
+    case 'net': {
+      const kind =
+        NET.find(([re]) => re.test(f.what))?.[1] ?? 'ネットワークエラー';
+      const cls = /(\w+(?:Exception|Error))\b/.exec(f.what)?.[1];
+      return cls ? `${kind}（${cls}）` : kind;
+    }
+  }
+}
+
+// The last request that came to nothing.
+export const lostWords = () => `通信エラー: ${failureWords(lastFailure())}`;
+
+// The PC's answers to /v1/pair (403 wrong, 429 over, 409 full).
+export function pairWords(f: PairFailure): string {
+  switch (f) {
+    case 'bad-place':
+      return 'アドレスの形式が正しくありません';
+    case 'wrong':
+      return 'コードが一致しません（HTTP 403 wrong）';
+    case 'over':
+      return 'コードが無効です。期限切れか試行回数の上限です（HTTP 429 over）';
+    case 'full':
+      return '接続できる端末数の上限（8 台）に達しています（HTTP 409 full）';
+    case 'rejected':
+      return `PC に拒否されました（${failureWords(lastFailure())}）`;
+    case 'unreachable':
+      return lostWords();
+  }
+}
 
 export function clockOf(at: number): string {
   const d = new Date(at);

@@ -71,7 +71,7 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
         val mine = Dictation(SystemClock::elapsedRealtime) { type, value -> emit(type, round, value) }
         // Asked for too late (an answer that came after the app was left): the microphone never
         // opens out of sight.
-        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@onMain mine.error("failed")
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@onMain mine.error("background")
         if (!onDevice()) return@onMain mine.error("unsupported")
         if (!allowed()) return@onMain mine.error("denied")
         dictation = mine
@@ -81,7 +81,7 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
             startListening(request(locale))
         }
         // Android 12 says nothing to us when the recognizer it names cannot be reached.
-        main.postDelayed({ if (dictation === mine && !listener.answered) finish { error("failed") } }, PATIENCE_MS)
+        main.postDelayed({ if (dictation === mine && !listener.answered) finish { error("timeout") } }, PATIENCE_MS)
     }
 
     fun stop() = onMain {
@@ -89,7 +89,7 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
         mine.stopping()
         recognizer?.stopListening()
         // A recognizer that never answers would leave the page waiting.
-        main.postDelayed({ if (dictation === mine) finish { error("failed") } }, PATIENCE_MS)
+        main.postDelayed({ if (dictation === mine) finish { error("timeout") } }, PATIENCE_MS)
     }
 
     fun cancel() = onMain { finish { end() } }
@@ -222,13 +222,16 @@ class Ear(private val activity: ComponentActivity, private val emit: (type: Stri
             }
         }
 
+        // The page's codes (src/native/ear.ts, EarError); any other error by its number.
         fun errorCode(error: Int) = when (error) {
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "nothing-heard"
+            SpeechRecognizer.ERROR_NO_MATCH -> "nothing-heard"
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no-speech"
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "denied"
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "busy"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "busy"
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "too-many"
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "no-model"
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "unsupported"
-            else -> "failed"
+            else -> "error-$error"
         }
     }
 }

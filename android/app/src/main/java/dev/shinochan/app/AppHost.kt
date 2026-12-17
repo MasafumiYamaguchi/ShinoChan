@@ -84,7 +84,8 @@ class AppHost(
                     // Given up meanwhile (the page went on, or another was asked for).
                     if (mine != asking) return@post done("cancelled")
                     when (got) {
-                        is AppDoor.Got.No -> done(got.why)
+                        // A lost one says what it was (src/native/apps.ts, readLost).
+                        is AppDoor.Got.No -> done(if (got.why == "lost" && got.detail.isNotEmpty()) "lost:${got.detail}" else got.why)
                         is AppDoor.Got.Ok -> {
                             show(got.value.first, got.value.second, theme)
                             done("ok")
