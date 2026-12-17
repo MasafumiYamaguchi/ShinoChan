@@ -51,7 +51,7 @@ button{min-height:48px;padding:0 20px;font-size:18px;border-radius:24px;border:0
   show();
 });</script></body></html>`;
 
-// "ui=shino-1;apps=1" -> {ui, apps}; null when it is not one.
+// "ui=shino-1;apps=1;sends=1" -> {ui, apps, sends}; null when it is not one.
 export function parseCanHeader(v) {
   if (typeof v !== 'string' || v.length > 100) return null;
   const can = {};
@@ -59,6 +59,7 @@ export function parseCanHeader(v) {
     const [k, val] = part.trim().split('=');
     if (k === 'ui' && (val === 'basic' || val === 'shino-1')) can.ui = val;
     else if (k === 'apps' && val === '1') can.apps = 1;
+    else if (k === 'sends' && val === '1') can.sends = 1;
     else if (part.trim()) return null;
   }
   return can;
@@ -67,9 +68,11 @@ export function parseCanHeader(v) {
 // The turn's can: null when it is not one.
 export function readCan(v) {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
-  for (const k of Object.keys(v)) if (k !== 'ui' && k !== 'apps') return null;
+  for (const k of Object.keys(v))
+    if (k !== 'ui' && k !== 'apps' && k !== 'sends') return null;
   if (v.ui !== undefined && v.ui !== 'basic' && v.ui !== 'shino-1') return null;
   if (v.apps !== undefined && v.apps !== 1) return null;
+  if (v.sends !== undefined && v.sends !== 1) return null;
   return { ...v };
 }
 
@@ -254,6 +257,7 @@ export function createApps({
     if (can) cans.set(device, can);
   };
   const canApps = (device) => cans.get(device)?.apps === 1;
+  const canSends = (device) => cans.get(device)?.sends === 1;
 
   async function route(req, url, key) {
     if (key === 'POST /v1/reminders') return remind(req);
@@ -400,6 +404,7 @@ export function createApps({
     eventOf,
     tell,
     canApps,
+    canSends,
     surfaces,
     writing: () => [...jobs.values()].some((j) => j.state === 'writing'),
     // For the check: an app's page as it is now.

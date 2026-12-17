@@ -14,6 +14,7 @@ import {
 import { apps } from '../native/apps.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
+import { sends } from '../native/sends.js';
 
 // The link to the PC she lives on: whether there is one, and how she is right now.
 // In our own host app the token is kept in the phone's key store (src/native/keep); in
@@ -41,6 +42,8 @@ type LinkState = {
   push: PushState | null;
   // The PC's mini-apps: null when it has none (or her memory is off).
   apps: { writing: boolean } | null;
+  // Her mails waiting for 「送る」 here: null when the PC says nothing of them.
+  sends: { waiting: number } | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -105,6 +108,7 @@ export const useLink = create<LinkState>((set) => ({
   notices: 0,
   push: null,
   apps: null,
+  sends: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -129,9 +133,13 @@ const KEPT = 'door';
 type Kept = { place: string; token: string };
 
 // What this phone can draw and open, as the PC is told: the shino-1 catalog always (this
-// app draws it), apps where the host can open them.
-export const phoneCan = (): Can =>
-  apps.canOpen() ? { ui: 'shino-1', apps: 1 } : { ui: 'shino-1' };
+// app draws it), apps where the host can open them, mails to confirm where the host has
+// the confirm screen.
+export const phoneCan = (): Can => ({
+  ui: 'shino-1',
+  ...(apps.canOpen() ? { apps: 1 } : {}),
+  ...(sends.available ? { sends: 1 } : {}),
+});
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {
   door = openDoor(fetchLynx, base, token, phoneCan());
@@ -147,6 +155,7 @@ function open(base: string, { place, token }: Kept, welcome: boolean) {
     notices: 0,
     push: null,
     apps: null,
+    sends: null,
     welcome,
     presence: { state: 'ready' },
   }));
@@ -239,6 +248,7 @@ async function keepWatch(mine: number) {
         else {
           const { presence, pictures, activeTurnId, notices, push } = answer;
           const appsNow = answer.apps;
+          const sendsNow = answer.sends;
           reached(presence);
           if (push) notify.retry();
           const now = useLink.getState();
@@ -247,7 +257,8 @@ async function keepWatch(mine: number) {
             now.strayTurn !== activeTurnId ||
             now.notices !== notices ||
             JSON.stringify(now.push) !== JSON.stringify(push) ||
-            JSON.stringify(now.apps) !== JSON.stringify(appsNow)
+            JSON.stringify(now.apps) !== JSON.stringify(appsNow) ||
+            JSON.stringify(now.sends) !== JSON.stringify(sendsNow)
           )
             useLink.setState({
               pictures,
@@ -255,6 +266,7 @@ async function keepWatch(mine: number) {
               notices,
               push,
               apps: appsNow,
+              sends: sendsNow,
             });
           wait =
             presence.state === 'ready'

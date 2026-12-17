@@ -146,12 +146,8 @@
         "expiresAt": "2026-12-17T03:30:00.000Z"
       },
       "show": {
-        "to": [
-          "山田 太郎 <taro@example.com>"
-        ],
-        "cc": [
-          "hanako@example.org"
-        ],
+        "to": ["山田 太郎 <taro@example.com>"],
+        "cc": ["hanako@example.org"],
         "bcc": [],
         "subject": "明日の打ち合わせ",
         "body": "山田さん\n\n明日の 10 時でお願いします。\n会議室は 3 階です。\n",
@@ -168,13 +164,9 @@
         "expiresAt": "2026-12-17T03:30:00.000Z"
       },
       "show": {
-        "to": [
-          "Sato \"Ken\" <ken@xn--r8jz45g.example>"
-        ],
+        "to": ["Sato \"Ken\" <ken@xn--r8jz45g.example>"],
         "cc": [],
-        "bcc": [
-          "自分 <me@example.com>"
-        ],
+        "bcc": ["自分 <me@example.com>"],
         "subject": "Re: 見積もりの件 🙇‍♀️",
         "body": "ありがとうございます。\r\n確認しました。\r\n",
         "reply": true,

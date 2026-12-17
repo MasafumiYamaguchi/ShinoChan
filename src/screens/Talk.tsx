@@ -6,6 +6,7 @@ import { ForgetSheet, type Pressed } from '../overlays/ForgetSheet.js';
 import { useChat } from '../state/chat.js';
 import { checkNow, type LinkPresence, useLink } from '../state/link.js';
 import { setLooking, useNotices } from '../state/notices.js';
+import { waitingCount, waitingTitle } from '../state/sends.js';
 import { useUi } from '../state/ui.js';
 import { wakeTime } from '../state/words.js';
 import { Button } from '../ui/Button.js';
@@ -29,6 +30,8 @@ export function Talk() {
   const nav = useNavigate();
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
+  // Her mails waiting for 「送る」 on this phone.
+  const waiting = useLink(waitingCount);
   const noNotices = useNotices((s) => s.list.length === 0);
   const empty =
     useChat((s) => s.messages.length === 0 && !s.streaming) && noNotices;
@@ -55,6 +58,7 @@ export function Talk() {
         ) : (
           <Thread
             onApps={() => nav('/apps')}
+            onSends={() => nav('/sends')}
             onNotice={(pressed) => {
               setAsked(pressed);
               setForgetting(true);
@@ -64,6 +68,13 @@ export function Talk() {
         <Dock lift={lift} onHeight={setDock}>
           {said ? (
             <Notice icon="chat" title={said} />
+          ) : waiting > 0 ? (
+            <Notice
+              icon="warning"
+              title={waitingTitle(waiting)}
+              sub="送るのは、確かめて押したときだけです"
+              action={{ label: '確かめる', onTap: () => nav('/sends') }}
+            />
           ) : (
             <Why presence={presence} empty={empty} />
           )}

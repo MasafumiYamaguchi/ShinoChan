@@ -13,6 +13,7 @@ import { Companion } from './screens/Companion.js';
 import { Connect, Welcome } from './screens/Connect.js';
 import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
+import { Sends } from './screens/Sends.js';
 import { Settings } from './screens/Settings.js';
 import { Talk } from './screens/Talk.js';
 import { useLink } from './state/link.js';
@@ -30,6 +31,7 @@ export function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/companion" element={<Companion />} />
         <Route path="/apps" element={<Apps />} />
+        <Route path="/sends" element={<Sends />} />
         <Route path="/search" element={<Search />} />
         <Route path="/history/:day" element={<DayScreen />} />
       </Routes>

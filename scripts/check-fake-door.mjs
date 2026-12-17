@@ -1,6 +1,9 @@
 // Checks scripts/fake-door.mjs against the contract the app is written to.
 //   node scripts/check-fake-door.mjs
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { createDoor } from './fake-door.mjs';
 
@@ -43,6 +46,153 @@ const follow = async (id) => {
   }
   return events;
 };
+
+// Mails before they go (scripts/fake-sends.mjs), against src/__tests__/fixtures/sends-v1.json.
+async function checkSends() {
+  const fixture = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../src/__tests__/fixtures/sends-v1.json'),
+      'utf8',
+    ),
+  );
+  const sha256 = (s) =>
+    createHash('sha256').update(Buffer.from(s, 'utf8')).digest('hex');
+  const CONFIRM = { 'x-shino-surface': 'confirm' };
+  let n = 0;
+  const mail = async (text) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-send-${++n}`,
+      text,
+    });
+    assert.equal(r.status, 202);
+    await follow(r.body.turnId);
+    return (await call('GET', '/v1/sends')).body.sends[0];
+  };
+  const post = (id, body, more = CONFIRM) =>
+    call('POST', `/v1/sends/${id}`, body, more);
+
+  const fcm = { service: 'fcm', token: 'fAkEtOkEn0000000000:APA91bFake_-.1' };
+  assert.equal((await call('PUT', '/v1/push', fcm)).status, 200);
+  // A phone that has not said it can confirm mails hears nothing of them.
+  const apps = { 'x-shino-can': 'ui=shino-1;apps=1' };
+  assert.equal(
+    (await call('GET', '/v1/state', undefined, apps)).body.sends,
+    undefined,
+  );
+  const can = { 'x-shino-can': fixture.can.header };
+  assert.deepEqual(
+    (await call('GET', '/v1/state', undefined, can)).body.sends,
+    {
+      waiting: 0,
+    },
+  );
+  assert.deepEqual((await call('GET', '/v1/sends')).body, { sends: [] });
+
+  // A mail waits: its notice (the send's own id), the count, the list, the mail itself.
+  const one = await mail('mail');
+  assert.equal(one.state, 'waiting');
+  assert.deepEqual(
+    [one.subject, one.to, one.cc, one.bcc],
+    [
+      '明日の打ち合わせ',
+      fixture.list.response.sends[0].to,
+      fixture.list.response.sends[0].cc,
+      [],
+    ],
+  );
+  assert.ok(Date.parse(one.expiresAt) > Date.now() + 25 * 60_000);
+  assert.ok(
+    sends.some((x) => x.v === '1' && x.k === 'send' && x.id === one.id),
+  );
+  const notice = (await call('POST', `/v1/notices/${one.id}/take`)).body;
+  assert.deepEqual(
+    [notice.kind, notice.text, notice.sendId],
+    ['send', fixture.notice.text, one.id],
+  );
+  assert.deepEqual(
+    (await call('GET', '/v1/state', undefined, can)).body.sends,
+    {
+      waiting: 1,
+    },
+  );
+  const got = (await call('GET', `/v1/sends/${one.id}`)).body;
+  assert.equal(got.canonical, fixture.one.plain.response.canonical);
+  assert.equal(got.hash, fixture.one.plain.response.hash);
+  assert.equal(got.hash, sha256(got.canonical));
+  assert.equal(got.state, 'waiting');
+
+  // Sending: only with the confirm mark, the right shape and the mail's own hash; the same
+  // requestId again is the same answer.
+  const requestId = randomUUID();
+  const ask = { hash: got.hash, requestId };
+  assert.equal((await post(one.id, ask, {})).status, 400);
+  assert.equal(
+    (await post(one.id, ask, { 'x-shino-surface': 'app' })).status,
+    400,
+  );
+  for (const bad of [
+    { hash: got.hash },
+    { ...ask, requestId: 'x' },
+    { ...ask, hash: got.hash.toUpperCase() },
+    { ...ask, more: 1 },
+  ])
+    assert.equal((await post(one.id, bad)).status, 400);
+  assert.deepEqual(
+    (await post(one.id, { hash: sha256('other'), requestId: randomUUID() }))
+      .body,
+    { error: 'hash_mismatch' },
+  );
+  assert.deepEqual((await post(one.id, ask)).body, { state: 'sent' });
+  assert.deepEqual((await post(one.id, ask)).body, { state: 'sent' });
+  const late = await post(one.id, { ...ask, requestId: randomUUID() });
+  assert.deepEqual([late.status, late.body], [409, { why: 'not_waiting' }]);
+  assert.deepEqual((await call('DELETE', `/v1/sends/${one.id}`)).body, {
+    why: 'not_waiting',
+  });
+  assert.equal((await call('GET', `/v1/sends/${one.id}`)).body.state, 'sent');
+  const nothing = await post(randomUUID(), { ...ask, requestId: randomUUID() });
+  assert.deepEqual([nothing.status, nothing.body], [404, { error: 'no_send' }]);
+  assert.equal((await call('GET', '/v1/sends/a%2Fb')).status, 404);
+
+  // Not known whether it went: not sent again.
+  const unsure = await mail('mail unknown');
+  const unsureHash = (await call('GET', `/v1/sends/${unsure.id}`)).body.hash;
+  assert.deepEqual(
+    (await post(unsure.id, { hash: unsureHash, requestId: randomUUID() })).body,
+    { state: 'unknown' },
+  );
+  const again = await post(unsure.id, {
+    hash: unsureHash,
+    requestId: randomUUID(),
+  });
+  assert.deepEqual([again.status, again.body], [409, { why: 'unknown' }]);
+
+  // A reply, cancelled; and one the phone must not show.
+  const reply = await mail('mailre');
+  const replied = (await call('GET', `/v1/sends/${reply.id}`)).body;
+  const shown = JSON.parse(replied.canonical);
+  assert.deepEqual(
+    [shown.htmlDropped, shown.threadId !== null, shown.to[0].address],
+    [true, true, 'ken@xn--r8jz45g.example'],
+  );
+  assert.deepEqual((await call('DELETE', `/v1/sends/${reply.id}`)).body, {
+    state: 'cancelled',
+  });
+  assert.equal((await call('DELETE', `/v1/sends/${reply.id}`)).status, 409);
+  const bad = await mail('mailbad');
+  const badOne = (await call('GET', `/v1/sends/${bad.id}`)).body;
+  assert.notEqual(badOne.hash, sha256(badOne.canonical));
+  assert.deepEqual(
+    (await call('GET', '/v1/sends')).body.sends.map((s) => s.state),
+    ['waiting', 'cancelled', 'unknown', 'sent'],
+  );
+  assert.deepEqual(
+    (await call('GET', '/v1/state', undefined, can)).body.sends,
+    {
+      waiting: 1,
+    },
+  );
+}
 
 // The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.
 async function checkApps() {
@@ -519,7 +669,12 @@ try {
   assert.equal((await call('POST', '/v1/push/test')).status, 409);
 
   // An older PC: none of it.
-  const olderPc = createDoor({ notify: false, apps: false, log: () => {} });
+  const olderPc = createDoor({
+    notify: false,
+    apps: false,
+    sends: false,
+    log: () => {},
+  });
   await new Promise((r) => olderPc.server.listen(0, '127.0.0.1', r));
   const oldBase = `http://127.0.0.1:${olderPc.server.address().port}`;
   try {
@@ -550,6 +705,8 @@ try {
       ['GET', '/v1/apps'],
       ['GET', '/v1/apps/a_k3f9x2m1'],
       ['POST', '/v1/reminders', { requestId: crypto.randomUUID() }],
+      ['GET', '/v1/sends'],
+      ['GET', `/v1/sends/${crypto.randomUUID()}`],
     ]) {
       const r = await ask(method, path, body);
       assert.equal(r.status, 404);
@@ -569,6 +726,7 @@ try {
     olderPc.server.close();
   }
   await checkApps();
+  await checkSends();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

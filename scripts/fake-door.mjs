@@ -1,7 +1,7 @@
 // A stand-in for the backend the app talks to: the same HTTP contract, canned replies.
 // For building the client and for trying the network path from a phone (spikes/door).
 //
-//   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps]
+//   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps] [--no-sends]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -44,6 +44,11 @@
 // are there unless --no-apps (an older PC). A phone that has not said it can open apps (can
 // in a turn, or X-Shino-Can on /v1/state and /v1/notices) does not see their notices.
 //
+//   mail [sent|failed|unknown], mailre, mailbad   after the reply, a mail waits for the
+//             phone's confirm screen (scripts/fake-sends.mjs; GET/POST/DELETE /v1/sends)
+// A phone that has not said it can confirm mails (sends=1) does not see them. --no-sends: an
+// older PC without them.
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -69,6 +74,7 @@ import {
   readAppSend,
   readCan,
 } from './fake-apps.mjs';
+import { createSends } from './fake-sends.mjs';
 
 const MAX_BODY = 32 * 1024;
 const MAX_PICTURE = 900_000;
@@ -561,6 +567,8 @@ export function createDoor({
   notify = true,
   // false: an older PC, with no mini-apps (nor reminders from a surface).
   apps = true,
+  // false: an older PC, with no mails to confirm.
+  sends = true,
   // How long the fake writer takes to make an app.
   appWriteMs = 8_000,
   // How long a reply waits to be read on screen before it is kept as a notice.
@@ -585,7 +593,8 @@ export function createDoor({
   let noticeN = 0;
   // A phone that has not said it can open apps does not see their notices.
   const visible = (device) => (x) =>
-    x.kind !== 'app' || fakeApps.canApps(device);
+    (x.kind !== 'app' || fakeApps.canApps(device)) &&
+    (x.kind !== 'send' || fakeApps.canSends(device));
   const unseen = (device) =>
     notices.filter((x) => !x.seen && visible(device)(x)).length;
   const shape = ({ n, ...notice }) => ({
@@ -618,6 +627,7 @@ export function createDoor({
     log,
     writeMs: appWriteMs,
   });
+  const fakeSends = createSends({ HttpError, readJson, addNotice, log });
 
   const moodNow = () => {
     if (mood && Date.now() > mood.until) mood = null;
@@ -632,6 +642,7 @@ export function createDoor({
         until: Date.now() + (n ? Number(n) : 20) * 1000,
       };
     if (word === 'unpair') devices.clear();
+    if (sends) fakeSends.make(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
         () =>
@@ -719,6 +730,9 @@ export function createDoor({
           pictures: true,
           ...(notify ? { notices: unseen(device), push: 'on' } : {}),
           ...(apps ? { apps: { writing: fakeApps.writing() } } : {}),
+          ...(sends && fakeApps.canSends(device)
+            ? { sends: { waiting: fakeSends.waiting() } }
+            : {}),
         },
       ];
 
@@ -863,6 +877,10 @@ export function createDoor({
     }
     if (apps) {
       const answer = await fakeApps.route(req, url, key);
+      if (answer) return answer;
+    }
+    if (sends) {
+      const answer = await fakeSends.route(req, url, key);
       if (answer) return answer;
     }
     if (key === 'POST /v1/forget') {
@@ -1056,7 +1074,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const trial = process.argv.includes('--trial');
   const notify = !process.argv.includes('--no-notify');
   const apps = !process.argv.includes('--no-apps');
-  const { server, code } = createDoor({ trial, notify, apps });
+  const sends = !process.argv.includes('--no-sends');
+  const { server, code } = createDoor({ trial, notify, apps, sends });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
     console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);

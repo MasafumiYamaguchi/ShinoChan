@@ -17,11 +17,40 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // What this phone can draw and open: sent with every turn (an older PC drops it), and as the
 // X-Shino-Can header of GET /v1/state and /v1/notices (the PC keeps it in memory only).
-export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1 };
+// sends: the host has the confirm screen for her mails (docs/connection.md, 「送る前の確認」).
+export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1; sends?: 1 };
 export const canHeader = (can: Can): string =>
-  [can.ui ? `ui=${can.ui}` : '', can.apps ? 'apps=1' : '']
+  [
+    can.ui ? `ui=${can.ui}` : '',
+    can.apps ? 'apps=1' : '',
+    can.sends ? 'sends=1' : '',
+  ]
     .filter((x) => x)
     .join(';');
+
+// --- Mails before they go (docs/connection.md, 「送る前の確認」) ----------------------------
+// The page only lists them. Reading one, sending it and cancelling it are the host's own
+// confirm screen's (android/.../SendActivity.kt): nothing here posts to them.
+export type SendAddress = { name: string; address: string };
+export type SendState =
+  | 'waiting'
+  | 'sent'
+  | 'failed'
+  | 'unknown'
+  | 'cancelled'
+  | 'expired';
+export type SendItem = {
+  id: string;
+  subject: string;
+  to: SendAddress[];
+  cc: SendAddress[];
+  bcc: SendAddress[];
+  state: SendState;
+  expiresAt: number | null;
+};
+// A send's id goes into a URL.
+export const SEND_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export type NoSends = 'none' | 'starting' | Broken;
 
 // A turn sent from a mini-app: its words are the turn's text (made one line); the PC shows
 // them as 「<name>から: …」.
@@ -99,6 +128,9 @@ export type StateAnswer = {
   push: PushState | null;
   // Mini-apps: null when the PC has none (off, older, or her memory is off).
   apps: { writing: boolean } | null;
+  // Mails waiting for 「送る」 on this phone: null when the PC says nothing of them (older,
+  // or this phone has not said it can confirm them).
+  sends: { waiting: number } | null;
 };
 
 export type PushReason = 'no_key' | 'unhealthy';
@@ -106,7 +138,13 @@ export type PushState = { on: true } | { on: false; reason: PushReason | null };
 
 // Something the PC kept for the phone: the reply to a turn it did not see, a reminder, a
 // word from her, a test.
-export type NoticeKind = 'reply' | 'reminder' | 'talk' | 'test' | 'app';
+export type NoticeKind =
+  | 'reply'
+  | 'reminder'
+  | 'talk'
+  | 'test'
+  | 'app'
+  | 'send';
 export type Notice = {
   id: string;
   kind: NoticeKind;
@@ -121,6 +159,8 @@ export type Notice = {
   // An app's ('app'): the app it is about, and the job that made it.
   appId: string | null;
   job: string | null;
+  // A mail's ('send'): the send it is about (without one, the notice's own id is).
+  sendId: string | null;
 };
 export type NoticePage = {
   notices: Notice[];
@@ -376,7 +416,7 @@ const readMemory = (o: Record<string, unknown>): Memory | null =>
   typeof o.id === 'string' && typeof o.text === 'string'
     ? { id: o.id, text: o.text, at: time(o.at) }
     : null;
-const KINDS = new Set(['reply', 'reminder', 'talk', 'test', 'app']);
+const KINDS = new Set(['reply', 'reminder', 'talk', 'test', 'app', 'send']);
 // A notice's id: a UUID (it goes into a URL).
 export const NOTICE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -402,6 +442,58 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
     seen: o.seen === true,
     appId: typeof o.appId === 'string' && APP_ID.test(o.appId) ? o.appId : null,
     job: typeof o.job === 'string' && JOB_ID.test(o.job) ? o.job : null,
+    sendId:
+      o.kind === 'send' &&
+      typeof o.sendId === 'string' &&
+      SEND_ID.test(o.sendId)
+        ? o.sendId
+        : null,
+  };
+};
+
+const SEND_STATES = new Set([
+  'waiting',
+  'sent',
+  'failed',
+  'unknown',
+  'cancelled',
+  'expired',
+]);
+const readAddresses = (v: unknown): SendAddress[] | null => {
+  if (!Array.isArray(v)) return null;
+  const out: SendAddress[] = [];
+  for (const a of v) {
+    const o = record(a);
+    if (typeof o.address !== 'string') return null;
+    out.push({
+      name: typeof o.name === 'string' ? o.name : '',
+      address: o.address,
+    });
+  }
+  return out;
+};
+const readSend = (o: Record<string, unknown>): SendItem | null => {
+  const to = readAddresses(o.to);
+  const cc = readAddresses(o.cc ?? []);
+  const bcc = readAddresses(o.bcc ?? []);
+  if (
+    typeof o.id !== 'string' ||
+    !SEND_ID.test(o.id) ||
+    typeof o.subject !== 'string' ||
+    !SEND_STATES.has(String(o.state)) ||
+    !to ||
+    !cc ||
+    !bcc
+  )
+    return null;
+  return {
+    id: o.id,
+    subject: o.subject,
+    to,
+    cc,
+    bcc,
+    state: o.state as SendState,
+    expiresAt: time(o.expiresAt),
   };
 };
 
@@ -564,6 +656,10 @@ export function openDoor(
         apps:
           typeof r.body.apps === 'object' && r.body.apps !== null
             ? { writing: record(r.body.apps).writing === true }
+            : null,
+        sends:
+          typeof r.body.sends === 'object' && r.body.sends !== null
+            ? { waiting: count(record(r.body.sends).waiting) }
             : null,
       });
       if (removed(r)) return 'removed';
@@ -863,6 +959,14 @@ export function openDoor(
       if (r.status === 404 && hasError(r)) return 'none';
       if (r.status === 400) return 'invalid';
       return 'lost';
+    },
+
+    // Her mails waiting for 「送る」, and the ones over in the last day. Only the list: the
+    // host's confirm screen reads each one, and sends or cancels it, itself.
+    async sends(): Promise<SendItem[] | NoSends> {
+      const r = await get('/v1/sends');
+      if (r.status === 200) return listOf(r.body.sends, readSend);
+      return noBook(r);
     },
 
     async usage(): Promise<Usage | NoBook> {

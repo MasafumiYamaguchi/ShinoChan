@@ -106,6 +106,7 @@ test('how she is', async () => {
       notices: 0,
       push: null,
       apps: null,
+      sends: null,
     });
   }
   const pushes = fixture.statesWithNotices.map((s) => s.push);

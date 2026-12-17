@@ -112,13 +112,15 @@ const placed = (key: string): Placed[] =>
     : [];
 
 // onNotice: a notice was pressed (to forget it). onApps: to the tool box (an app's notice
-// or card).
+// or card). onSends: to the mails before they go (a mail's notice).
 export function Thread({
   onNotice,
   onApps,
+  onSends,
 }: {
   onNotice?: (pressed: Pressed) => void;
   onApps?: () => void;
+  onSends?: () => void;
 } = {}) {
   const messages = useChat((s) => s.messages);
   const notices = useNotices((s) => s.list);
@@ -237,14 +239,17 @@ export function Thread({
                 tag={NOTICE_TAG[m.notice.kind]}
                 muted={m.notice.text === null}
                 onTap={() =>
-                  // An app's: to the tool box, where it is.
+                  // An app's: to the tool box, where it is. A mail's: to the mails
+                  // before they go.
                   m.notice.kind === 'app'
                     ? onApps?.()
-                    : onNotice?.({
-                        kind: 'notice',
-                        id: m.notice.id,
-                        text: noticeText(m.notice),
-                      })
+                    : m.notice.kind === 'send'
+                      ? onSends?.()
+                      : onNotice?.({
+                          kind: 'notice',
+                          id: m.notice.id,
+                          text: noticeText(m.notice),
+                        })
                 }
               />
             ) : m.role === 'me' ? (
