@@ -67,7 +67,7 @@
 
 しのに「〜する道具を作って」と頼むと、PC が 1 枚の HTML（64 KiB まで、外の資源なし）を作って PC に置く。スマホは**閉じた WebView** で開く。記憶が off の間は使えない。
 
-**このスマホができること（`can`）**: ターンの本文に `can: {ui: 'shino-1', apps: 1}`（WebView が開けないスマホは `apps` を言わない）。PC は端末ごとに最後の `can` をメモリーにだけ持つので、`GET /v1/notices` と `GET /v1/state` の頭にも `X-Shino-Can: ui=shino-1;apps=1` を付ける。`apps` を言っていない端末には、PC は `app` のお知らせを一覧・未読の数・FCM から除く。
+**このスマホができること（`can`）**: ターンの本文に `can: {ui: 'shino-1', apps: 1, sends: 1}`（WebView が開けないスマホは `apps` を、確認画面の無いホストは `sends` を言わない。`sends` は下の「送る前の確認」）。PC は端末ごとに最後の `can` をメモリーにだけ持つので、`GET /v1/notices` と `GET /v1/state` の頭にも `X-Shino-Can: ui=shino-1;apps=1;sends=1` を付ける。`apps` を言っていない端末には、PC は `app` のお知らせを一覧・未読の数・FCM から除く。
 
 | 道 | 中身 | 返り |
 |---|---|---|
@@ -106,6 +106,25 @@
 
 **電文**（器 ⇄ ホスト、`createWebMessageChannel` の port、JSON の文字列）: ホストは器を読み終えたら port を 1 つだけ渡し（`postWebMessage`、合図 `shino-port`）、器はその後の port を受けない。ホスト→器 `{t:'init', html, kv, theme, appId, version, name}`（最初の 1 つ。道具の id はホストが開いたもの）・`{t:'flush'}`（閉じる前）、器→ホスト `{t:'kv', id, set}`（鍵はいくつでも）・`{t:'send', id, text, data?}`・`{t:'close'}`・`{t:'flushed'}`、ホスト→器 `{t:'re', id, ok, v?}`。道具→器は `{ch:'shino', id, op: 'set'｜'send'｜'close', …}`（`set` は `{鍵: JSON の文字列｜null}`、1〜64 鍵）（器は `event.source` が道具の枠のものだけ受ける）。器とホストは、知らないもの・64 KiB を超えるもの（`init` のほか）を捨て、上限を両方で数える。器は道具からの電文を token bucket（一気に 50、毎秒 50）で通し、超えたものは `'limit'` で断って捨てる。閉じるための電文（`close`・`flushed`・閉じる前の保存 `{op:'set', last: true}`）は、bucket が空でも、道具の間ずっとで 32 までは通す。閉じる前の保存には、送って答えがまだのものも入れ直す（後から `'limit'` で断られても送り直せないので）。どの 1 秒にも通るのは 100（と閉じるための 32）まで。ホストは器からの電文が 1 秒に 150 を超えたら（器を通らない何か）道具を閉じる（`shinoAppClosed` の `flood`、会話に「この道具は電文が多すぎたので閉じました」）。保存の大きさは、ホストも器の `JSON.stringify` と同じ書き方で数える（Android の org.json は `/` を `\/` と書き、数の書き方も違うので、その文字列では数えない）。合計は書くたびに差分で持つ。保存はホストが 0.5 秒まとめ、32 KiB を超えない束に分けて `PUT` する。
 
+### 送る前の確認（2026-12-17 に足した）
+
+しのがメールを送るのは、**このスマホの確認画面で本人が「送る」を押したときだけ**。PC は下書きから送る中身を決めて保留にし（メモリーにだけ、30 分）、スマホに知らせる。
+
+- `can.sends: 1`（`X-Shino-Can` では `sends=1`）。言うのは、確認画面のあるホスト（自前の Android アプリ 0.5.0 から）だけ。言っていない端末には、PC は保留を作らず、`sends` のお知らせも `/v1/state` の `sends` も出さない。
+- `/v1/state` の `sends: {waiting: n}`。n が 1 以上なら、会話の画面（ホーム）の入力欄の上に「送る前の確認 n 件」と［確かめる］。
+- お知らせ `kind: 'send'`（`sendId?` 付き。無ければお知らせの id が保留の id）、合図 `k: 'send'`、本文は「送る前の確認: <件名>」。チャンネル「送る前の確認」。通知をタップすると確認画面が開く。会話では札「送る前の確認」、押すと一覧。
+
+| 道 | 中身 | 返り |
+|---|---|---|
+| `GET /v1/sends` | — | 200 `{sends: [{id, subject, to: [{name, address}], cc, bcc, state, expiresAt}]}`（`state` は `waiting`・`sent`・`failed`・`unknown`・`cancelled`・`expired`。待っているものと、24 時間以内に終わったもの） |
+| `GET /v1/sends/{id}` | — | 200 `{id, canonical, hash, state, expiresAt}`／404 `no_send` |
+| `POST /v1/sends/{id}` | ヘッダ `X-Shino-Surface: confirm`、`{hash, requestId}`（UUID） | 200 `{state: 'sent'｜'failed'｜'unknown'}`／400 `bad_request`（ヘッダ無しも）／404 `no_send`／409 `{why: 'not_waiting'｜'unknown'}`／412 `hash_mismatch`／429 `day_limit`。同じ `requestId` の二度目は一度目と同じ答え |
+| `DELETE /v1/sends/{id}` | — | 200 `{state: 'cancelled'}`／404／409 `not_waiting` |
+
+- `canonical` は PC が一度だけ作った JSON の文字列 `{to, cc, bcc, subject, body, inReplyTo, references, threadId, htmlDropped}`（宛先は `{name, address}`、IDN のドメインは punycode のまま）。`hash` はその UTF-8 のバイト列の sha256（小文字の 16 進）。**スマホは受けた文字列のバイトにそのまま hash をかけ、合わなければ何も表示しない**（読んでから書き直したものにはかけない）。合えば読んで表示する。宛先・表示名・件名に制御文字・書式文字（Cc・Cf。件名の U+200D は除く）があるもの、形の違うものも表示しない。
+- **確認画面**（`android/.../SendActivity.kt`）は Android の部品で描く。ページ（Lynx）でも WebView でもない。宛先・Cc・Bcc は名前とアドレスの全部、件名、本文の全部（スクロール）、返信なら「返信です」、`htmlDropped` なら「HTML の飾りは落として送ります」。［送る］は中身が出てから 0.7 秒押せない（上に別の窓が重なっているタップも受けない）。［送る］は `POST`、`requestId` は画面ごとに 1 つ作り、答えが無いときの「もう一度送る」も同じものを使う。［やめる］は `DELETE`。答えは「送りました」「送れませんでした」「送れたか分かりません。Gmail の送信済みを見てください」、断り（404・409・412・429）にもそれぞれの文。
+- **ページ（Lynx）が使うのは `GET /v1/sends` の一覧だけ。** 中身を読む・送る・やめるのは確認画面だけで、`X-Shino-Surface` を付けるのも確認画面だけ（`Sends.kt`）。道具（ミニアプリ）の器と橋、画面の部品（A2UI・shino-1）から `/v1/sends` への道は無い（ホストが道具のために聞くのは `/v1/apps/{id}` と `/kv` だけ）。どちらも、ソースを調べる試験にしてある（`SendsTest.kt`・`sends.test.tsx`）。印は偽れるので、守りの本体は「道が無い」こと。
+
 ### 履歴と記憶（2026-12-14 に足した）
 
 PC に保存してある会話を見る道。PC の声の会話も同じ列に並ぶ。記憶が開いていないときは 404 `no_memory`（`usage` だけは返る）。
@@ -123,7 +142,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 アプリを閉じている間に、しのの返事・リマインド・しのからの一言を、スマホの通知で知らせる。PC は FCM で**中身の無い合図**だけを送り、スマホが PC から文を取りに来る。文は Google を通らない。
 
-- 合図（FCM の data だけ、値は全部文字列）: `{"v": "1", "k": "reply"｜"reminder"｜"talk"｜"test"｜"app", "id": "<UUID>"}`。`v` が `"1"` でない・`k` が知らない・`id` が UUID でないものは黙って捨てる。
+- 合図（FCM の data だけ、値は全部文字列）: `{"v": "1", "k": "reply"｜"reminder"｜"talk"｜"test"｜"app"｜"send", "id": "<UUID>"}`。`v` が `"1"` でない・`k` が知らない・`id` が UUID でないものは黙って捨てる。
 - お知らせ（PhoneNotice）: `{id, kind, at, text, turnId?, reason?, sub?, seen}`。`text` が `null` は返事の失敗（アプリは「返事を届けられませんでした」）。`turnId`・`reason: 'stop'｜'failed'` は reply だけ。
 - 下の道は、眠っている間もターンの途中も答える（支度中は 503 `starting`）。古い PC と、PC で通知を切っているときは、どれも 404 `no_route`。
 
@@ -167,6 +186,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `android/.../PushService.kt`・`NoticeFetcher.kt`・`Registrar.kt`・`Notices.kt`: 合図を受けて取りに行く・通知を出す・PC に宛先（FCM トークン）を知らせる（つないだとき・設定で入れたとき・トークンが変わったとき。届かなければ次に PC が答えたとき）。Firebase の設定（`android/app/google-services.json`、リポジトリに入れない）が無いビルドには通知が無い。
 - `src/a2ui/functions.ts`・`src/a2ui/chart.ts`・`src/screens/talk/SurfaceExt.tsx`・`src/state/remind.ts`: 画面の拡張 shino-1（関数・Chart・Timer・リマインドのボタン）。
 - `src/state/apps.ts`・`src/screens/Apps.tsx`・`src/screens/talk/AppCard.tsx`・`src/native/apps.ts`: 道具箱・札・仕事を見る・開く。`android/.../AppHost.kt`・`AppView.kt`・`AppBridge.kt`・`AppDoor.kt`・`RemindAsk.kt`・`assets/app-shell.html`: 閉じた WebView・器・橋・リマインドの問い。
+- `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
@@ -176,7 +196,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。`mail` は返事の後に送る前の確認を 1 つ作り（`mail unknown`・`mail failed` は送ったときの結果）、`mailre` は返信で HTML を落としたもの、`mailbad` は hash の合わないもの（スマホは表示しない）。偽のサーバーはどこへも送らない。`--no-sends` で送る前の確認の無い古い PC になる。
 
 スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
 

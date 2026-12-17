@@ -46,11 +46,16 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 | `clip.ts` | `copy` | |
 | `ear.ts` | 聞き取り。`state`・`askPermission`・`download`・`start`・`stop`・`cancel`・`on` | 下を見る |
 | `pick.ts` | `pickText`・`pickImage` | 文は 64 KB まで、UTF-8 だけ。写真は長い辺 1280 px・600 KB までの JPEG に描き直す（向きは直す。場所や機種の情報は残らない） |
+| `sends.ts` | `available`・`open(id)` | 送る前の確認の画面（`docs/connection.md` の「送る前の確認」）を開く。ページは id を渡すだけで、中身を読む・送る・やめるのはホスト |
 | `apps.ts` | `canOpen`・`open(id, theme)`・`cancelOpen()`・`confirmRemind(text, at)`・`onSend`・`answerSend`・`onClosed` | 道具（`docs/connection.md` の「道具」）。`canOpen` は WebView（Chromium）が 110 以上のとき。開いた道具はページの上の overlay で、ページは道具の HTML もトークンも持たない |
 
 ### 道具の overlay
 
 `MainActivity` の `FrameLayout` に、`LynxView` の上へ `AppHost` が足す。1 度に 1 つ、閉じれば WebView を `destroy()`。上の帯（「しのの道具: <名前>」と ×）は WebView の外で、道具が何を描いても隠せない。戻る（`OnBackPressedCallback` を開いている間だけ有効にする。ページの戻るより先）で閉じる。activity は `adjustNothing` なので、overlay が IME とバーの insets を受けて下を空ける。道具からの送る頼みは JS の事象 `shinoAppSend`（番号・id・名前・版・文・data の JSON）でページへ行き、ページがターンを送って `answerSend` で答える（15 秒答えが無ければ `lost`）。閉じると `shinoAppClosed`（`closed`・`back`・`gone`・`other`・`page`・`flood`。`flood` は器からの電文が 1 秒に 150 を超えたとき（器はどの 1 秒にも 100 と、閉じるための 32 までしか通さない））。× と戻る（と別の道具を開くとき）は、帯ごとすぐ隠し、器に待っている保存を送らせてから（`flush`→`flushed`、150 ms まで）WebView を壊す。保存は PUT の本文ごとに答え、書けなかった本文の鍵はホストの写しで PC の値に戻す。答えを待つ送りは、閉じたときも 15 秒の `lost` のときも、送ったものとして数える。帯の名前の下に、送った文を「<名前>から: …」で 5 秒出す。開いている間は `LynxView` を読み上げから隠す。`cancelOpen()` は PC から取っている途中の開きをやめる（後から届いた答えは捨て、`open` は `cancelled` を返す）。
+
+### 送る前の確認の画面
+
+`SendActivity`（書き出さない activity。ページの `ShinoSends.open(id)` と、`send` のお知らせの通知から開く）。Android の部品だけで描く。鍵の保管庫の場所とトークンで `GET /v1/sends/{id}` を取り、`canonical` の UTF-8 に sha256 をかけて `hash` と比べ、違えば何も出さない（`SendRules`）。［送る］は中身を並べてから 0.7 秒押せず（`ConfirmGate`）、`filterTouchesWhenObscured`。`POST` に `X-Shino-Surface: confirm` を付けるのはここ（`SendDoor`）だけ。`requestId` は画面ごとに 1 つ（作り直しでも残す）。決まりは `SendsTest.kt`（`src/__tests__/fixtures/sends-v1.json` の見本を使う）。
 
 ### 戻る
 
@@ -96,6 +101,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 ## まだ確かめていないこと
 
 - **本物のスマホでは一度も動かしていない。**
+- 送る前の確認の画面（0.5.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail` で、通知から・一覧から開く、0.7 秒、送る・やめる・答えが無いときの送り直し、`mailbad` で何も出ないことを見る。
 - 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。その一部の計装のテスト（`app/src/androidTest`、`connectedDebugAndroidTest`）は書いただけで、まだ流していない（ビルドもしていない: `androidx.test:runner` を取ってから）。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。
 - Android 13 以上の、写真を選ぶ画面。
