@@ -67,7 +67,7 @@
 
 しのに「〜する道具を作って」と頼むと、PC が 1 枚の HTML（64 KiB まで、外の資源なし）を作って PC に置く。スマホは**閉じた WebView** で開く。記憶が off の間は使えない。
 
-**このスマホができること（`can`）**: ターンの本文に `can: {ui: 'shino-1', apps: 1, sends: 1}`（WebView が開けないスマホは `apps` を、確認画面の無いホストは `sends` を言わない。`sends` は下の「送る前の確認」）。PC は端末ごとに最後の `can` をメモリーにだけ持つので、`GET /v1/notices` と `GET /v1/state` の頭にも `X-Shino-Can: ui=shino-1;apps=1;sends=1` を付ける。`apps` を言っていない端末には、PC は `app` のお知らせを一覧・未読の数・FCM から除く。
+**このスマホができること（`can`）**: ターンの本文に `can: {ui: 'shino-1', apps: 1, sends: 1, trust: 1}`（WebView が開けないスマホは `apps` を、確認画面の無いホストは `sends` と `trust` を言わない。`sends` は下の「送る前の確認」、`trust` は「信頼画面」）。PC は端末ごとに最後の `can` をメモリーにだけ持つので、`GET /v1/notices` と `GET /v1/state` の頭にも `X-Shino-Can: ui=shino-1;apps=1;sends=1;trust=1` を付ける。`apps` を言っていない端末には、PC は `app` のお知らせを一覧・未読の数・FCM から除く。
 
 | 道 | 中身 | 返り |
 |---|---|---|
@@ -110,9 +110,9 @@
 
 しのがメールを送るのは、**このスマホの確認画面で本人が「送信」を押したときだけ**。PC は下書きから送る中身を決めて保留にし（メモリーにだけ、30 分）、スマホに知らせる。
 
-- `can.sends: 1`（`X-Shino-Can` では `sends=1`）。言うのは、確認画面のあるホスト（自前の Android アプリ 0.5.0 から）だけ。言っていない端末には、PC は保留を作らず、`sends` のお知らせも `/v1/state` の `sends` も出さない。
+- `can.sends: 1`（`X-Shino-Can` では `sends=1`）。言うのは、確認画面のあるホスト（自前の Android アプリ 0.5.0 から）だけ。0.6.0 からは `trust: 1` も言う（下の「信頼画面」）。言っていない端末には、PC は保留を作らず、`sends` のお知らせも `/v1/state` の `sends` も出さない。
 - `/v1/state` の `sends: {waiting: n}`。n が 1 以上なら、会話の画面（ホーム）の入力欄の上に「送る前の確認 n 件」と［確かめる］。
-- お知らせ `kind: 'send'`（`sendId?` 付き。無い・`null` ならお知らせの id が保留の id。id でない値なら、タップは会話を開く）、合図 `k: 'send'`、本文は「送る前の確認: <件名>」。チャンネル「送る前の確認」。通知をタップすると確認画面が開く。会話では札「送る前の確認」、押すと一覧。
+- お知らせ `kind: 'send'`（`sendId?` 付き。無い・`null` ならお知らせの id が保留の id。id でない値なら、タップは会話を開く）、合図 `k: 'send'`、本文は「送る前の確認: <件名>」。チャンネル「送る前の確認」。通知をタップすると確認画面が開く（0.6.0 からは信頼画面。お知らせの `trust: {kind: 'send', id}` があればその id）。会話では札「送る前の確認」、押すと一覧。
 
 | 道 | 中身 | 返り |
 |---|---|---|
@@ -122,8 +122,26 @@
 | `DELETE /v1/sends/{id}` | — | 200 `{state: 'cancelled'}`／404／409 `not_waiting` |
 
 - `canonical` は PC が一度だけ作った JSON の文字列 `{to, cc, bcc, subject, body, inReplyTo, references, threadId, htmlDropped, replyOf?}`（宛先は `{name, address}`、IDN のドメインは punycode のまま。`replyOf: {subject, from}` は返す元のメール）。`hash` はその UTF-8 のバイト列の sha256（小文字の 16 進）。**スマホは受けた文字列のバイトにそのまま hash をかけ、合わなければ何も表示しない**（読んでから書き直したものにはかけない）。合えば読んで表示する。次のものも表示しない: 宛先・表示名・件名に Cc・Cf・Zl・Zp の文字（件名の U+200D は除く）があるもの、アドレスが ASCII の素の addr-spec（`@` は 1 つ、前は dot-atom、後はホスト名）でないもの（`,;<>"()`・空白・引用は全部断る）、表示名に `<` `>` `@`（全角の `＜` `＞` `＠` と `﹫` も）があるもの、`state` が無い・知らないもの、形の違うもの。
-- **確認画面**（`android/.../SendActivity.kt`）は Android の部品で描く。ページ（Lynx）でも WebView でもない。宛先・Cc・Bcc は名前とアドレスを別の行に（アドレスは常に左から右）、件名、本文の全部（スクロール）、`replyOf` があれば「返信: <件名>（<from>）」、返信（`inReplyTo`・`threadId`）なら「返信です」（両方あれば両方）、`htmlDropped` なら「HTML の飾りは落として送ります」。`sending` なら「送っています」とだけ出し、［送る］は出さず、2 秒ごとに 1 分まで読み直す（答えが無ければ「送っているところでした。結果は一覧で見てください」）。［送る］は中身が出てから、また画面が前に戻るたびに 0.7 秒押せない。Android 12 からは他のアプリの重ねた窓を隠し（`HIDE_OVERLAY_WINDOWS`）、どの版でも上に窓が重なったタップ（一部でも）は受けず、「上に別のアプリの窓があるので押せません」と出す。画面は写せない（`FLAG_SECURE`）。［送る］は `POST`、`requestId` はメールごとに 1 つ（アプリが動いている間。通知からでも一覧からでも同じもの）。答えが無ければ「もう一度送る」で同じものを送り、その後の 409 は読み直して本当の状態を出す。［やめる］は `DELETE`。やめるに答えが無ければ「もう一度やめる」だけを出し、送り直しは勧めない。答えは「送りました」「送れませんでした」「送れたか分かりません。Gmail の送信済みを見てください」、断り（404・409・412・429）にもそれぞれの文。
-- **ページ（Lynx）が使うのは `GET /v1/sends` の一覧だけ。** 中身を読む・送る・やめるのは確認画面だけで、`X-Shino-Surface` を付けるのも確認画面だけ（`Sends.kt`）。道具（ミニアプリ）の器と橋、画面の部品（A2UI・shino-1）から `/v1/sends` への道は無い（ホストが道具のために聞くのは `/v1/apps/{id}` と `/kv` だけ）。どちらも、ソースを調べる試験にしてある（`SendsTest.kt`・`sends.test.tsx`）。印は偽れるので、守りの本体は「道が無い」こと。
+- **確認画面**（`android/.../SendActivity.kt`。0.6.x では、信頼画面を出せないときの代わりだけに残し、0.7.0 で外す）は Android の部品で描く。ページ（Lynx）でも WebView でもない。宛先・Cc・Bcc は名前とアドレスを別の行に（アドレスは常に左から右）、件名、本文の全部（スクロール）、`replyOf` があれば「返信: <件名>（<from>）」、返信（`inReplyTo` があるとき。`threadId` だけでは返信としない。0.6.0 で直した）なら「返信です」、`htmlDropped` なら「HTML の飾りは落として送ります」。`sending` なら「送っています」とだけ出し、［送る］は出さず、2 秒ごとに 1 分まで読み直す（答えが無ければ「送っているところでした。結果は一覧で見てください」）。［送る］は中身が出てから、また画面が前に戻るたびに 0.7 秒押せない。Android 12 からは他のアプリの重ねた窓を隠し（`HIDE_OVERLAY_WINDOWS`）、どの版でも上に窓が重なったタップ（一部でも）は受けず、「上に別のアプリの窓があるので押せません」と出す。画面は写せない（`FLAG_SECURE`）。［送る］は `POST`、`requestId` はメールごとに 1 つ（アプリが動いている間。通知からでも一覧からでも同じもの）。答えが無ければ「もう一度送る」で同じものを送り、その後の 409 は読み直して本当の状態を出す。［やめる］は `DELETE`。やめるに答えが無ければ「もう一度やめる」だけを出し、送り直しは勧めない。答えは「送りました」「送れませんでした」「送れたか分かりません。Gmail の送信済みを見てください」、断り（404・409・412・429）にもそれぞれの文。
+- **ページ（Lynx）が使うのは `GET /v1/sends` の一覧だけ。** 信頼画面でも、ページは値を読まない（ホストが取った値を描くだけ）。 中身を読む・送る・やめるのは確認画面だけで、`X-Shino-Surface` を付けるのも確認画面だけ（`Sends.kt`）。道具（ミニアプリ）の器と橋、画面の部品（A2UI・shino-1）から `/v1/sends` への道は無い（ホストが道具のために聞くのは `/v1/apps/{id}` と `/kv` だけ）。どちらも、ソースを調べる試験にしてある（`SendsTest.kt`・`sends.test.tsx`）。印は偽れるので、守りの本体は「道が無い」こと。
+
+### 信頼画面（0.6.0、2026-12-18 に足した）
+
+送る前の確認を、ページ（Lynx）の画面の部品の描き方で、全画面の `/confirm/{kind}/{id}` に描く。**値はホストだけが取り、ページは描くだけ。** 会話の画面の部品（A2UI）のデータ・関数・テンプレート・メッセージからは届かない。いまの kind は `send` だけ。
+
+| 道 | 中身 | 返り |
+|---|---|---|
+| `GET /v1/trust/{kind}/{id}` | — | 200 `{v: 1, kind, id, canonical, hash, state, expiresAt, now, note}`／404 `no_kind`・`no_send`・`no_route`（信頼画面の道の無い古い PC）／503 `starting` |
+
+- `kind` は `[a-z]{1,16}`、`id` は `/v1/sends/{id}` と同じ。GET だけ（ほかの method は 404 `no_route`）。`canonical`・`hash`・`state`・`expiresAt` は `GET /v1/sends/{id}` と同じ。`now` は PC の時刻（残りの分は PC の時計で数える）。`note` は `null` か、しのの書き添え（下）。
+- ホスト（`TrustHost.kt`）は取って、`hash` を確かめ（`SendRules`、合わなければ何も出さない）、kind の表（`Trust.kt` の `TrustTable`）の順に枠（slot）の行を作り、ページへ `{t: 'show', ticket, kind, id, slots, note, state, waiting}` を送る。ページは表に無い枠・順の違う枠・文字列でない行を捨て、見出しと枠の形は表のものにする。値の行は段落ごとに U+2066…U+2069 で囲み、切らない（本文は枠の中でスクロール）。
+- 枠（`send`）: 宛先・Cc・Bcc・件名・本文・返信元・返信・HTML・状態・期限。宛先が無ければ「（なし）」、件名が無ければ「（件名なし）」、期限は「あと N 分」（切り上げ）。返信は `inReplyTo` のあるときだけ。
+- ボタンは表の決まった文と位置: 左に［キャンセル］、右に［送信］。出すのは `state` が `waiting` の間だけ。［送信］は中身を描いた後と、画面が前に戻る・窓に focus が戻るたびに 0.7 秒押せない（ホストが `armed` を送るまで）。
+- 開くたびにホストが 1 回きりの ticket を作る。ページがホストに頼めるのは `act(ticket, action)` だけで、古い ticket は `stale`。`requestId` は ticket ではなくメールごとに 1 つ（`SendRequests`、確認画面と同じ）。答えが無ければ［再送信］で同じものを送り、やめるに答えが無ければ［キャンセルを再試行］だけを出す。その後の 409 は読み直して本当の状態を出す。`sending` の間は 2 秒ごとに 1 分まで読み直し、15 秒ごとに読み直して期限を数える。読み直して `hash` が変わったら画面を閉じる。
+- 出している間: `FLAG_SECURE`、Android 12 から `setHideOverlayWindows`、上に窓が重なったタップ（一部でも）は受けない。道具の overlay は閉じ、開けない（`blocked`）。`/confirm` には引き出し・ほかの overlay を描かない。会話の画面は枠・信頼の部品（`Slot`・`TrustNote`・`TrustActions`、`trusted`・`slot` の印の付いた部品）を描かない。
+- **しのの書き添え**（`note`）は「しのの書き添え（確かめていない）」の点線の枠に、値の枠の上に出す。PC と同じ決まり（80 code point まで、1 行、見えない文字・記号・絵文字・ASCII でない Latin の文字を断り、「確認済み」「安全」などの語を断る）をスマホでもかけ、通らなければ出さない。決まりと見本は PC の `phone-trust-v1.json`（`src/__tests__/fixtures/`、PC のものをそのまま写す）。
+- 404 `no_route`、またはページが 8 秒のうちに受ける用意をしなかったときは、確認画面（`SendActivity`）を開く。
+- 決まりの試験: `TrustTest.kt`・`SendsTest.kt`（JVM）、`trust.test.tsx`（ページ）。どちらも `phone-trust-v1.json` の全部の見本（枠の行・書き添え・答え・80/81 code point）を通す。
 
 ### 履歴と記憶（2026-12-14 に足した）
 
@@ -187,6 +205,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/a2ui/functions.ts`・`src/a2ui/chart.ts`・`src/screens/talk/SurfaceExt.tsx`・`src/state/remind.ts`: 画面の拡張 shino-1（関数・Chart・Timer・リマインドのボタン）。
 - `src/state/apps.ts`・`src/screens/Apps.tsx`・`src/screens/talk/AppCard.tsx`・`src/native/apps.ts`: 道具箱・札・仕事を見る・開く。`android/.../AppHost.kt`・`AppView.kt`・`AppBridge.kt`・`AppDoor.kt`・`RemindAsk.kt`・`assets/app-shell.html`: 閉じた WebView・器・橋・リマインドの問い。
 - `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
+- `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustHost.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
@@ -196,7 +215,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。`mail` は返事の後に送る前の確認を 1 つ作り（`mail unknown`・`mail failed` は送ったときの結果、`mail slow` は 3 秒 `sending` のまま）、`mailre` は返信で HTML を落としたもの、`mailbad` は hash の合わないもの（スマホは表示しない）。偽のサーバーはどこへも送らない。`--no-sends` で送る前の確認の無い古い PC になる。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。`mail` は返事の後に送る前の確認を 1 つ作り（`mail unknown`・`mail failed` は送ったときの結果、`mail slow` は 3 秒 `sending` のまま）、`mailre` は返信で HTML を落としたもの、`mailbad` は hash の合わないもの（スマホは表示しない）、`mailnote` はしのの書き添え付き、`maillure` はスマホが出さない書き添え付き、`mailcc` は Cc と Bcc だけ（宛先は「（なし）」、スレッドの中だが返信ではない）。`GET /v1/trust/send/{id}` も返す。偽のサーバーはどこへも送らない。`--no-sends` で送る前の確認の無い古い PC に、`--no-trust` で信頼画面の道の無い PC（404 `no_route`）になる。
 
 スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
 

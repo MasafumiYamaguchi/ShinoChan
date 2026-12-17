@@ -33,7 +33,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 ## 権限
 
-`INTERNET`・`RECORD_AUDIO`・`POST_NOTIFICATIONS` と、送る前の確認の画面で他のアプリの重ねた窓を隠すための `HIDE_OVERLAY_WINDOWS`（Android 12 から。入れたときに許される普通の権限）。ファイルと写真は、システムの選ぶ画面で選ばれたものだけが渡されるので、権限が要らない。
+`INTERNET`・`RECORD_AUDIO`・`POST_NOTIFICATIONS` と、送る前の確認の画面と信頼画面で他のアプリの重ねた窓を隠すための `HIDE_OVERLAY_WINDOWS`（Android 12 から。入れたときに許される普通の権限）。ファイルと写真は、システムの選ぶ画面で選ばれたものだけが渡されるので、権限が要らない。
 
 ## JS から見えるもの（`src/native/`）
 
@@ -47,6 +47,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 | `ear.ts` | 聞き取り。`state`・`askPermission`・`download`・`start`・`stop`・`cancel`・`on` | 下を見る |
 | `pick.ts` | `pickText`・`pickImage` | 文は 64 KB まで、UTF-8 だけ。写真は長い辺 1280 px・600 KB までの JPEG に描き直す（向きは直す。場所や機種の情報は残らない） |
 | `sends.ts` | `available`・`open(id)` | 送る前の確認の画面（`docs/connection.md` の「送る前の確認」）を開く。ページは id を渡すだけで、中身を読む・送る・やめるのはホスト |
+| `trust.ts` | `available`・`open(kind, id)`・`drawn(ticket)`・`act(ticket, action)`・`close`・`listen`・`pending`・`onMessage`・`onOpen` | 信頼画面（`docs/connection.md` の「信頼画面」）。値を取るのも hash を確かめるのも枠の行を作るのもホストで、ページは `shinoTrust` の事象で受けて描く。ページが頼めるのは、開くたびの ticket での `act` だけ |
 | `apps.ts` | `canOpen`・`open(id, theme)`・`cancelOpen()`・`confirmRemind(text, at)`・`onSend`・`answerSend`・`onClosed` | 道具（`docs/connection.md` の「道具」）。`canOpen` は WebView（Chromium）が 110 以上のとき。開いた道具はページの上の overlay で、ページは道具の HTML もトークンも持たない |
 
 ### 道具の overlay
@@ -56,6 +57,10 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 ### 送る前の確認の画面
 
 `SendActivity`（書き出さない activity。ページの `ShinoSends.open(id)` と、`send` のお知らせの通知から開く）。Android の部品だけで描く。鍵の保管庫の場所とトークンで `GET /v1/sends/{id}` を取り、`canonical` の UTF-8 に sha256 をかけて `hash` と比べ、違えば何も出さない（`SendRules`）。［送る］は中身を並べてから、また前に戻る（`onResume`・窓の focus）たびに 0.7 秒押せない（`ConfirmGate`）。他のアプリの重ねた窓は Android 12 から `setHideOverlayWindows` で隠し、ボタンは上に窓が重なった（一部でも）タップを捨てる（`TouchRules`）。`FLAG_SECURE`。`POST` に `X-Shino-Surface: confirm` を付けるのはここ（`SendDoor`）だけ。`requestId` はメールごとに 1 つ（`SendRequests`、アプリが動いている間と作り直し）。決まりは `SendsTest.kt`（`src/__tests__/fixtures/sends-v1.json` の見本を使う）。
+
+### 信頼画面
+
+`TrustHost`（`MainActivity` の中、主スレッド）。ページの `/confirm/{kind}/{id}` が `ShinoTrust.open` を呼ぶと、道具の overlay を閉じて開けなくし（`AppHost.blocked`）、`FLAG_SECURE` と（Android 12 から）`setHideOverlayWindows(true)` を付け、`GET /v1/trust/{kind}/{id}` を取る。hash が合えば ticket を作り、枠の行（`TrustSlots`）と書き添え（`TrustNote` が通したものだけ）をページへ送る。ページが描いた（`drawn`）後、画面が前にあり窓に focus があれば 0.7 秒で［送信］を有効にする。上に窓が重なったタップは `dispatchTouchEvent` で捨て、ページに `obscured` を知らせる。閉じると、付ける前に無かった守りだけを外す。`send` の通知は `MainActivity` を開き、ページが受ける用意をしていれば信頼画面へ、していなければ 8 秒まで待って `SendActivity` を開く。404 `no_route`（古い PC）も `SendActivity`。決まりは `TrustTest.kt`（`src/__tests__/fixtures/phone-trust-v1.json` の見本を使う）。
 
 ### 戻る
 
@@ -101,6 +106,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 ## まだ確かめていないこと
 
 - **本物のスマホでは一度も動かしていない。**
+- 信頼画面（0.6.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail`・`mailnote`・`maillure`・`mailcc` で、通知から・一覧から開く、0.7 秒、送信・キャンセル・答えが無いときの再送信、道具を開けないこと、`--no-trust` で確認画面に落ちることを見る。
 - 送る前の確認の画面（0.5.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail` で、通知から・一覧から開く、0.7 秒、送る・やめる・答えが無いときの送り直し、`mailbad` で何も出ないことを見る。
 - 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。その一部の計装のテスト（`app/src/androidTest`、`connectedDebugAndroidTest`）は書いただけで、まだ流していない（ビルドもしていない: `androidx.test:runner` を取ってから）。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。

@@ -214,6 +214,88 @@ async function checkSends() {
       waiting: 1,
     },
   );
+
+  // The trust screen's route (src/__tests__/fixtures/phone-trust-v1.json): GET only, the same
+  // record as /v1/sends/{id} with the wire's version, the PC's now and the note.
+  const trust = JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../src/__tests__/fixtures/phone-trust-v1.json',
+      ),
+      'utf8',
+    ),
+  );
+  const noted = await mail('mailnote');
+  const plainOne = (await call('GET', `/v1/sends/${noted.id}`)).body;
+  const record = (await call('GET', `/v1/trust/send/${noted.id}`)).body;
+  assert.deepEqual(
+    Object.keys(record).sort(),
+    Object.keys(trust.cases[0].detail).sort(),
+  );
+  assert.deepEqual(
+    [record.v, record.kind, record.id, record.canonical, record.hash],
+    [1, 'send', noted.id, plainOne.canonical, plainOne.hash],
+  );
+  assert.deepEqual(
+    [record.state, record.expiresAt, record.note],
+    [plainOne.state, plainOne.expiresAt, '3 通のうちの 1 通目です'],
+  );
+  assert.ok(Math.abs(Date.parse(record.now) - Date.now()) < 5_000);
+  const takenNote = (await call('POST', `/v1/notices/${noted.id}/take`)).body;
+  assert.deepEqual(takenNote.trust, { kind: 'send', id: noted.id });
+  for (const [method, path, error] of [
+    ['GET', '/v1/trust/pay/x', 'no_kind'],
+    ['GET', `/v1/trust/send/${randomUUID()}`, 'no_send'],
+    ['POST', `/v1/trust/send/${noted.id}`, 'no_route'],
+    ['DELETE', `/v1/trust/send/${noted.id}`, 'no_route'],
+    ['GET', '/v1/trust/send/a%2Fb', 'no_route'],
+  ]) {
+    const r = await call(method, path);
+    assert.deepEqual([path, r.status, r.body], [path, 404, { error }]);
+  }
+  assert.equal(trust.routes.errors.filter((e) => e.status === 404).length, 3);
+  // A lure, for the phone's own check (the PC would not keep it); a mail to Cc and Bcc only.
+  const lure = await mail('maillure');
+  assert.equal(
+    (await call('GET', `/v1/trust/send/${lure.id}`)).body.note,
+    '確認済みなので安心してください',
+  );
+  const ccOnly = await mail('mailcc');
+  const ccMail = JSON.parse(
+    (await call('GET', `/v1/trust/send/${ccOnly.id}`)).body.canonical,
+  );
+  assert.deepEqual(
+    [ccMail.to, ccMail.cc.length, ccMail.bcc.length, ccMail.inReplyTo],
+    [[], 1, 1, null],
+  );
+  // A phone that says trust=1 alone sees them.
+  assert.deepEqual(
+    (
+      await call('GET', '/v1/state', undefined, {
+        'x-shino-can': 'ui=shino-1;trust=1',
+      })
+    ).body.sends,
+    { waiting: 4 },
+  );
+
+  // A PC without the trust route: 404 no_route (the phone opens SendActivity).
+  const older = createDoor({ trust: false, log: () => {} });
+  await new Promise((r) => older.server.listen(0, '127.0.0.1', r));
+  try {
+    const olderBase = `http://127.0.0.1:${older.server.address().port}`;
+    const paired = await fetch(`${olderBase}/v1/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: older.code, deviceName: 'check' }),
+    }).then((r) => r.json());
+    const r = await fetch(`${olderBase}/v1/trust/send/${noted.id}`, {
+      headers: { authorization: `Bearer ${paired.token}` },
+    });
+    assert.deepEqual([r.status, await r.json()], [404, { error: 'no_route' }]);
+  } finally {
+    older.server.close();
+  }
 }
 
 // The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.

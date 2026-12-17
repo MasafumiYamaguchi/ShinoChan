@@ -60,6 +60,7 @@ export function parseCanHeader(v) {
     if (k === 'ui' && (val === 'basic' || val === 'shino-1')) can.ui = val;
     else if (k === 'apps' && val === '1') can.apps = 1;
     else if (k === 'sends' && val === '1') can.sends = 1;
+    else if (k === 'trust' && val === '1') can.trust = 1;
     else if (part.trim()) return null;
   }
   return can;
@@ -69,10 +70,12 @@ export function parseCanHeader(v) {
 export function readCan(v) {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   for (const k of Object.keys(v))
-    if (k !== 'ui' && k !== 'apps' && k !== 'sends') return null;
+    if (k !== 'ui' && k !== 'apps' && k !== 'sends' && k !== 'trust')
+      return null;
   if (v.ui !== undefined && v.ui !== 'basic' && v.ui !== 'shino-1') return null;
   if (v.apps !== undefined && v.apps !== 1) return null;
   if (v.sends !== undefined && v.sends !== 1) return null;
+  if (v.trust !== undefined && v.trust !== 1) return null;
   return { ...v };
 }
 
@@ -257,7 +260,9 @@ export function createApps({
     if (can) cans.set(device, can);
   };
   const canApps = (device) => cans.get(device)?.apps === 1;
-  const canSends = (device) => cans.get(device)?.sends === 1;
+  // The 0.5.0 confirm screen (sends=1) or the trust screen (trust=1) can show a send.
+  const canSends = (device) =>
+    cans.get(device)?.sends === 1 || cans.get(device)?.trust === 1;
 
   async function route(req, url, key) {
     if (key === 'POST /v1/reminders') return remind(req);

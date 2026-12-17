@@ -2,6 +2,7 @@
 // For building the client and for trying the network path from a phone (spikes/door).
 //
 //   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps] [--no-sends]
+//                              [--no-trust]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -44,10 +45,11 @@
 // are there unless --no-apps (an older PC). A phone that has not said it can open apps (can
 // in a turn, or X-Shino-Can on /v1/state and /v1/notices) does not see their notices.
 //
-//   mail [sent|failed|unknown], mailre, mailbad   after the reply, a mail waits for the
-//             phone's confirm screen (scripts/fake-sends.mjs; GET/POST/DELETE /v1/sends)
-// A phone that has not said it can confirm mails (sends=1) does not see them. --no-sends: an
-// older PC without them.
+//   mail [sent|failed|unknown], mailre, mailbad, mailnote, maillure, mailcc   after the reply,
+//             a mail waits for the phone's confirm (scripts/fake-sends.mjs; GET/POST/DELETE
+//             /v1/sends, GET /v1/trust/send/{id})
+// A phone that has not said it can confirm mails (sends=1 or trust=1) does not see them.
+// --no-sends: an older PC without them; --no-trust: one without the trust route.
 //
 // Extra routes under /__spike are for the network trial only.
 import {
@@ -569,6 +571,8 @@ export function createDoor({
   apps = true,
   // false: an older PC, with no mails to confirm.
   sends = true,
+  // false: a PC with mails to confirm but no trust route (0.5.0's SendActivity only).
+  trust = true,
   // How long the fake writer takes to make an app.
   appWriteMs = 8_000,
   // How long a reply waits to be read on screen before it is kept as a notice.
@@ -627,7 +631,13 @@ export function createDoor({
     log,
     writeMs: appWriteMs,
   });
-  const fakeSends = createSends({ HttpError, readJson, addNotice, log });
+  const fakeSends = createSends({
+    HttpError,
+    readJson,
+    addNotice,
+    log,
+    trust,
+  });
 
   const moodNow = () => {
     if (mood && Date.now() > mood.until) mood = null;
@@ -1075,7 +1085,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const notify = !process.argv.includes('--no-notify');
   const apps = !process.argv.includes('--no-apps');
   const sends = !process.argv.includes('--no-sends');
-  const { server, code } = createDoor({ trial, notify, apps, sends });
+  const trust = !process.argv.includes('--no-trust');
+  const { server, code } = createDoor({ trial, notify, apps, sends, trust });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
     console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);

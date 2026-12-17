@@ -6,6 +6,12 @@
 //             it is 'sending' for 3 s after 「送る」, then sent)
 //   mailre    a reply, its HTML dropped, to an address with an international domain
 //   mailbad   one whose hash is not of its canonical string: the phone must not show it
+//   mailnote  one with the clerk's note (shown in its own frame on the trust screen)
+//   maillure  one with a note the phone must not show (it reads as the PC's check)
+//   mailcc    one to Cc and Bcc only (To is （なし）), in a thread but not a reply
+// The trust screen's route, GET /v1/trust/send/{id} (docs/connection.md, 「信頼画面」), gives
+// the same record with the wire's version, the PC's now and the note; trust: false is a PC
+// without it (404 no_route: the phone opens its own SendActivity).
 import { createHash, randomUUID } from 'node:crypto';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -38,7 +44,18 @@ export function canonicalOf(mail) {
   });
 }
 
+const NOTE = '3 通のうちの 1 通目です';
+const LURE = '確認済みなので安心してください';
+
 const SAMPLES = {
+  mailcc: {
+    to: [],
+    cc: [{ name: '佐藤', address: 'sato@example.com' }],
+    bcc: [{ name: '', address: 'me@example.com' }],
+    subject: '共有',
+    body: '資料を共有します。\n',
+    threadId: '18c0ffee0000beef',
+  },
   mail: {
     to: [{ name: '山田 太郎', address: 'taro@example.com' }],
     cc: [{ name: '', address: 'hanako@example.org' }],
@@ -68,6 +85,8 @@ export function createSends({
   addNotice,
   log,
   now = Date.now,
+  // false: a PC without the trust route (404 no_route).
+  trust = true,
 }) {
   const sends = new Map(); // id -> {id, mail, canonical, hash, state, at, until, outcome}
   const answers = new Map(); // requestId -> [status, body]
@@ -90,9 +109,12 @@ export function createSends({
   // A word of the turn: a mail waits for the phone. Returns it, or null.
   function make(text) {
     const [, word = '', how = 'sent'] =
-      /^(mailre|mailbad|mail)(?: (sent|failed|unknown|slow))?/.exec(text) ?? [];
+      /^(mailre|mailbad|mailnote|maillure|mailcc|mail)(?: (sent|failed|unknown|slow))?/.exec(
+        text,
+      ) ?? [];
     if (!word) return null;
-    const mail = SAMPLES[word === 'mailre' ? 'mailre' : 'mail'];
+    const mail =
+      SAMPLES[word === 'mailre' || word === 'mailcc' ? word : 'mail'];
     const canonical = canonicalOf(mail);
     const id = randomUUID();
     const s = {
@@ -105,6 +127,7 @@ export function createSends({
       at: now(),
       until: now() + WAIT_MS,
       outcome: how,
+      note: word === 'mailnote' ? NOTE : word === 'maillure' ? LURE : null,
     };
     sends.set(id, s);
     // The notice is the send's own id, so a signal's id opens it too.
@@ -114,6 +137,7 @@ export function createSends({
       {
         id,
         sendId: id,
+        trust: { kind: 'send', id },
       },
     );
     return s;
@@ -123,6 +147,7 @@ export function createSends({
     [...sends.values()].filter((s) => stateOf(s) === 'waiting').length;
 
   async function route(req, url, key) {
+    if (url.pathname.startsWith('/v1/trust/')) return trusted(req, url);
     if (!url.pathname.startsWith('/v1/sends')) return null;
     if (key === 'GET /v1/sends') {
       const list = [...sends.values()]
@@ -178,6 +203,33 @@ export function createSends({
       return [200, { state: 'cancelled' }];
     }
     return null;
+  }
+
+  // GET /v1/trust/{kind}/{id}: GET only, the send kind only.
+  function trusted(req, url) {
+    req.resume();
+    const m = /^\/v1\/trust\/([a-z]{1,16})\/([A-Za-z0-9_-]{1,64})$/.exec(
+      url.pathname,
+    );
+    if (!trust || !m || req.method !== 'GET')
+      throw new HttpError(404, 'no_route');
+    if (m[1] !== 'send') throw new HttpError(404, 'no_kind');
+    const s = sends.get(m[2]);
+    if (!s) throw new HttpError(404, 'no_send');
+    return [
+      200,
+      {
+        v: 1,
+        kind: 'send',
+        id: s.id,
+        canonical: s.canonical,
+        hash: s.hash,
+        state: stateOf(s),
+        expiresAt: iso(s.until),
+        now: iso(now()),
+        note: s.note,
+      },
+    ];
   }
 
   function post(s, hash) {
