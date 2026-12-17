@@ -57,8 +57,10 @@ object SendRules {
     fun addressOk(address: String): Boolean =
         address.length <= 254 && address.substringBefore('@').length <= 64 && ADDRESS.matches(address)
 
-    // A name beside an address must not look like one.
-    fun nameOk(name: String): Boolean = !hidden(name) && name.none { it == '<' || it == '>' || it == '@' }
+    // A name beside an address must not look like one (nor in full width).
+    private const val LOOKS_LIKE_ADDRESS = "<>@\uFF1C\uFF1E\uFF20\uFE6B"
+
+    fun nameOk(name: String): Boolean = !hidden(name) && name.none { it in LOOKS_LIKE_ADDRESS }
 
     fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
@@ -83,7 +85,7 @@ object SendRules {
             bcc = addresses(o.opt("bcc")) ?: return null,
             subject = subject,
             body = body,
-            reply = text(o, "inReplyTo") != null || text(o, "threadId") != null || replyOf != null,
+            reply = text(o, "inReplyTo") != null || text(o, "threadId") != null,
             replyOf = replyOf,
             htmlDropped = htmlDropped,
         )
@@ -160,6 +162,8 @@ object SendWords {
     const val AGAIN = "もう一度送る"
     const val CANCEL_AGAIN = "もう一度やめる"
     const val SENDING_NOW = "送っています"
+    const val SENDING_LOST = "送っているところでした。結果は一覧で見てください"
+    const val OBSCURED = "上に別のアプリの窓があるので押せません"
     const val SENDING = "送っています…"
     const val CANCELLING = "やめています…"
     const val REPLY = "返信です（元のメールと同じスレッドに入ります）"

@@ -57,6 +57,9 @@ class SendActivity : ComponentActivity() {
     // Each arming of 「送る」; an older one's delay does nothing.
     private var arming = 0
 
+    // Looks again while the PC is sending, up to LOOKS (a minute).
+    private var looks = 0
+
     private lateinit var status: TextView
     private lateinit var content: LinearLayout
     private lateinit var send: Button
@@ -101,16 +104,19 @@ class SendActivity : ComponentActivity() {
         if (hasFocus) arm() else disarm()
     }
 
-    private fun load() {
-        say(SendWords.LOADING)
+    // again: a look while the PC is sending, which keeps 「送っています」 on the screen.
+    private fun load(again: Boolean = false) {
+        if (!again) say(SendWords.LOADING)
         worker.execute {
             val fetched = door.get(id)
-            main.post { if (!isDestroyed) show(fetched) }
+            main.post { if (!isDestroyed) show(fetched, again) }
         }
     }
 
-    private fun show(fetched: SendDoor.Fetched) {
-        if (fetched is SendDoor.Fetched.No) return end(SendWords.fetchFailed(fetched.why))
+    private fun show(fetched: SendDoor.Fetched, again: Boolean = false) {
+        if (fetched is SendDoor.Fetched.No) {
+            return end(if (again && fetched.why == "lost") SendWords.SENDING_LOST else SendWords.fetchFailed(fetched.why))
+        }
         val ok = fetched as SendDoor.Fetched.Ok
         // The bytes as they came, or nothing at all.
         if (!SendRules.matches(ok.canonical, ok.hash)) return end(SendWords.MISMATCH, clear = true)
@@ -138,7 +144,8 @@ class SendActivity : ComponentActivity() {
         send.visibility = View.GONE
         cancel.visibility = View.GONE
         close.visibility = View.VISIBLE
-        main.postDelayed({ if (!isDestroyed && !busy && !over) load() }, LOOK_AGAIN_MS)
+        if (++looks > LOOKS) return end(SendWords.SENDING_LOST)
+        main.postDelayed({ if (!isDestroyed && !busy && !over) load(again = true) }, LOOK_AGAIN_MS)
     }
 
     // 「送る」 opens WAIT_MS from now.
@@ -242,8 +249,9 @@ class SendActivity : ComponentActivity() {
         if (mail.cc.isNotEmpty()) addresses("Cc", mail.cc)
         if (mail.bcc.isNotEmpty()) addresses("Bcc", mail.bcc)
         field("件名", mail.subject.ifEmpty { SendWords.NO_SUBJECT })
-        val replyOf = mail.replyOf
-        if (replyOf != null) note(replyOf) else if (mail.reply) note(SendWords.REPLY)
+        // Both, when the PC says which mail it answers and that it goes into its thread.
+        mail.replyOf?.let { note(it) }
+        if (mail.reply) note(SendWords.REPLY)
         if (mail.htmlDropped) note(SendWords.HTML_DROPPED)
         field("本文", mail.body)
     }
@@ -324,7 +332,7 @@ class SendActivity : ComponentActivity() {
         if (muted) alpha = 0.65f
     }
 
-    private fun button(label: String, onTap: () -> Unit) = GuardedButton(this).apply {
+    private fun button(label: String, onTap: () -> Unit) = GuardedButton(this) { say(SendWords.OBSCURED) }.apply {
         text = label
         isAllCaps = false
         setOnClickListener { onTap() }
@@ -335,13 +343,17 @@ class SendActivity : ComponentActivity() {
     // A button that takes no touch through a window over it, whole or in part (Android 10 and
     // 11 have no hiding of overlays).
     @SuppressLint("AppCompatCustomView")
-    private class GuardedButton(context: Context) : Button(context) {
+    private class GuardedButton(context: Context, private val dropped: () -> Unit) : Button(context) {
         init {
             filterTouchesWhenObscured = true
         }
 
         override fun onFilterTouchEventForSecurity(event: MotionEvent): Boolean {
-            if (TouchRules.obscured(event.flags)) return false
+            if (TouchRules.obscured(event.flags)) {
+                // Said once a touch, at its start.
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) dropped()
+                return false
+            }
             return super.onFilterTouchEventForSecurity(event)
         }
     }
@@ -352,6 +364,7 @@ class SendActivity : ComponentActivity() {
         private const val SEND = "send"
         private const val CANCEL = "cancel"
         private const val LOOK_AGAIN_MS = 2_000L
+        private const val LOOKS = 30
 
         fun intent(context: Context, id: String): Intent =
             Intent(context, SendActivity::class.java).putExtra(ID, id)

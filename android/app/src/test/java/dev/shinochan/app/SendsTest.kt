@@ -96,6 +96,12 @@ class SendViewTest {
             with { remove("htmlDropped") },
             with { remove("body") },
         )) assertNull(bad, SendRules.read(bad))
+        // replyOf alone is no thread of its own; with threadId both are said.
+        val only = SendRules.read(with { put("replyOf", JSONObject().put("subject", "s").put("from", "f")) })!!
+        assertEquals("返信: s（f）", only.replyOf)
+        assertFalse(only.reply)
+        val reply = SendRules.read(one("reply").getString("canonical"))!!
+        assertTrue(reply.reply && reply.replyOf != null)
         // A replyOf of null is none.
         assertNull(SendRules.read(with { put("replyOf", JSONObject.NULL) })!!.replyOf)
         // A body is the PC's to send as it is: its line ends and tabs too.
@@ -119,7 +125,10 @@ class SendViewTest {
         )) assertFalse(bad, SendRules.addressOk(bad))
         assertTrue(SendRules.nameOk("Sato \"Ken\""))
         assertTrue(SendRules.nameOk("山田 太郎"))
-        for (bad in listOf("boss@example.com", "x <y>", "a>b", "a\u2029b", "a\u200Bb")) assertFalse(bad, SendRules.nameOk(bad))
+        for (bad in listOf(
+            "boss@example.com", "x <y>", "a>b", "a\u2029b", "a\u200Bb",
+            "boss\uFF20example.com", "\uFF1Cx\uFF1E", "boss\uFE6Bexample.com",
+        )) assertFalse(bad, SendRules.nameOk(bad))
         val plain = JSONObject(one("plain").getString("canonical"))
         plain.put("to", JSONArray().put(JSONObject().put("name", "社長 <boss@example.com>").put("address", "x@example.net")))
         assertNull(SendRules.read(plain.toString()))
