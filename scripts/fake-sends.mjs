@@ -2,7 +2,8 @@
 // ready waits here until the phone's confirm screen sends it or cancels it. Kept in memory
 // only, as the PC keeps them. Nothing is sent anywhere: 「送る」 only changes the state.
 //
-//   mail [sent|failed|unknown]   a mail waits (and what sending it will come to)
+//   mail [sent|failed|unknown|slow]   a mail waits (and what sending it will come to; slow:
+//             it is 'sending' for 3 s after 「送る」, then sent)
 //   mailre    a reply, its HTML dropped, to an address with an international domain
 //   mailbad   one whose hash is not of its canonical string: the phone must not show it
 import { createHash, randomUUID } from 'node:crypto';
@@ -32,6 +33,8 @@ export function canonicalOf(mail) {
     references: mail.references ?? null,
     threadId: mail.threadId ?? null,
     htmlDropped: mail.htmlDropped ?? false,
+    // The mail it answers, when there is one (agreed with the PC side).
+    ...(mail.replyOf ? { replyOf: mail.replyOf } : {}),
   });
 }
 
@@ -51,8 +54,13 @@ const SAMPLES = {
     references: '<CAF00a@mail.example.com> <CAF00d@mail.example.com>',
     threadId: '18c0ffee0000abcd',
     htmlDropped: true,
+    replyOf: {
+      subject: '見積もりの件',
+      from: 'Sato Ken <ken@xn--r8jz45g.example>',
+    },
   },
 };
+const SLOW_MS = 3_000;
 
 export function createSends({
   HttpError,
@@ -82,7 +90,7 @@ export function createSends({
   // A word of the turn: a mail waits for the phone. Returns it, or null.
   function make(text) {
     const [, word = '', how = 'sent'] =
-      /^(mailre|mailbad|mail)(?: (sent|failed|unknown))?/.exec(text) ?? [];
+      /^(mailre|mailbad|mail)(?: (sent|failed|unknown|slow))?/.exec(text) ?? [];
     if (!word) return null;
     const mail = SAMPLES[word === 'mailre' ? 'mailre' : 'mail'];
     const canonical = canonicalOf(mail);
@@ -181,11 +189,22 @@ export function createSends({
       return [412, { error: 'hash_mismatch' }];
     const today = sent.filter((t) => now() - t < DAY).length;
     if (today >= SENDS_PER_DAY) return [429, { error: 'day_limit' }];
-    s.state = s.outcome;
-    if (s.state !== 'failed') sent.push(now());
+    // Taken at once: a second 「送る」 meanwhile finds it not waiting.
+    s.state = 'sending';
+    if (s.outcome === 'slow') {
+      return new Promise((resolve) =>
+        setTimeout(() => resolve(done(s, 'sent')), SLOW_MS),
+      );
+    }
+    return done(s, s.outcome);
+  }
+
+  function done(s, state) {
+    s.state = state;
+    if (state !== 'failed') sent.push(now());
     // Never the words: only that it would have gone.
-    log(`send ${s.id} ${s.state} (nothing is sent by the fake door)`);
-    return [200, { state: s.state }];
+    log(`send ${s.id} ${state} (nothing is sent by the fake door)`);
+    return [200, { state }];
   }
 
   return { route, make, waiting };

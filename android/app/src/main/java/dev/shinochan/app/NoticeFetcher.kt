@@ -37,10 +37,15 @@ data class Notice(
     // A mail waiting for 「送る」 ('send'): the send it is about (docs/connection.md,
     // 「送る前の確認」). Without one, the notice's own id is the send's.
     val sendId: String? = null,
+    // It said one that is not an id: a tap opens the conversation, not a confirm screen.
+    val badSendId: Boolean = false,
 ) {
     companion object {
         fun read(body: String): Notice? = try {
             val o = JSONObject(body)
+            // Not optString: Android's gives "null" for a JSON null.
+            val said = if (o.has("sendId") && !o.isNull("sendId")) o.opt("sendId") else null
+            val sendId = (said as? String)?.takeIf { SendRules.ID.matches(it) }
             val id = o.getString("id")
             val kind = o.getString("kind")
             if (kind !in Signal.KINDS) null
@@ -50,7 +55,8 @@ data class Notice(
                 text = if (o.isNull("text")) null else o.getString("text"),
                 reason = o.optString("reason").ifEmpty { null },
                 seen = o.optBoolean("seen", false),
-                sendId = o.optString("sendId").takeIf { kind == "send" && SendRules.ID.matches(it) },
+                sendId = sendId.takeIf { kind == "send" },
+                badSendId = kind == "send" && said != null && sendId == null,
             )
         } catch (e: JSONException) {
             null

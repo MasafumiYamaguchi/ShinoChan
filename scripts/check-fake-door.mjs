@@ -172,8 +172,13 @@ async function checkSends() {
   const replied = (await call('GET', `/v1/sends/${reply.id}`)).body;
   const shown = JSON.parse(replied.canonical);
   assert.deepEqual(
-    [shown.htmlDropped, shown.threadId !== null, shown.to[0].address],
-    [true, true, 'ken@xn--r8jz45g.example'],
+    [
+      shown.htmlDropped,
+      shown.threadId !== null,
+      shown.to[0].address,
+      shown.replyOf.subject,
+    ],
+    [true, true, 'ken@xn--r8jz45g.example', '見積もりの件'],
   );
   assert.deepEqual((await call('DELETE', `/v1/sends/${reply.id}`)).body, {
     state: 'cancelled',
@@ -186,6 +191,23 @@ async function checkSends() {
     (await call('GET', '/v1/sends')).body.sends.map((s) => s.state),
     ['waiting', 'cancelled', 'unknown', 'sent'],
   );
+
+  // Sending takes a moment: 'sending' from the POST on, and a second 「送る」 is refused.
+  const slow = await mail('mail slow');
+  const slowHash = (await call('GET', `/v1/sends/${slow.id}`)).body.hash;
+  const going = post(slow.id, { hash: slowHash, requestId: randomUUID() });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(
+    (await call('GET', `/v1/sends/${slow.id}`)).body.state,
+    'sending',
+  );
+  const twice = await post(slow.id, {
+    hash: slowHash,
+    requestId: randomUUID(),
+  });
+  assert.deepEqual([twice.status, twice.body], [409, { why: 'not_waiting' }]);
+  assert.deepEqual((await going).body, { state: 'sent' });
+  assert.equal((await call('GET', `/v1/sends/${slow.id}`)).body.state, 'sent');
   assert.deepEqual(
     (await call('GET', '/v1/state', undefined, can)).body.sends,
     {

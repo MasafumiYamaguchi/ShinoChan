@@ -59,7 +59,8 @@ object Looks {
     fun contentless(signal: Signal) = Look(channelOf(signal.kind), TITLE[signal.kind] ?: PUBLIC, CONTENTLESS)
 
     // What a tap opens instead of the conversation: a mail's confirm screen.
-    fun sendOf(notice: Notice): String? = if (notice.kind == "send") notice.sendId ?: notice.id else null
+    fun sendOf(notice: Notice): String? =
+        if (notice.kind == "send" && !notice.badSendId) notice.sendId ?: notice.id else null
 
     fun sendOf(signal: Signal): String? = if (signal.kind == "send") signal.id else null
 }

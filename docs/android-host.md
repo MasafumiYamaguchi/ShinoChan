@@ -33,7 +33,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 ## 権限
 
-`INTERNET` と `RECORD_AUDIO` の 2 つだけ。ファイルと写真は、システムの選ぶ画面で選ばれたものだけが渡されるので、権限が要らない。
+`INTERNET`・`RECORD_AUDIO`・`POST_NOTIFICATIONS` と、送る前の確認の画面で他のアプリの重ねた窓を隠すための `HIDE_OVERLAY_WINDOWS`（Android 12 から。入れたときに許される普通の権限）。ファイルと写真は、システムの選ぶ画面で選ばれたものだけが渡されるので、権限が要らない。
 
 ## JS から見えるもの（`src/native/`）
 
@@ -55,7 +55,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 ### 送る前の確認の画面
 
-`SendActivity`（書き出さない activity。ページの `ShinoSends.open(id)` と、`send` のお知らせの通知から開く）。Android の部品だけで描く。鍵の保管庫の場所とトークンで `GET /v1/sends/{id}` を取り、`canonical` の UTF-8 に sha256 をかけて `hash` と比べ、違えば何も出さない（`SendRules`）。［送る］は中身を並べてから 0.7 秒押せず（`ConfirmGate`）、`filterTouchesWhenObscured`。`POST` に `X-Shino-Surface: confirm` を付けるのはここ（`SendDoor`）だけ。`requestId` は画面ごとに 1 つ（作り直しでも残す）。決まりは `SendsTest.kt`（`src/__tests__/fixtures/sends-v1.json` の見本を使う）。
+`SendActivity`（書き出さない activity。ページの `ShinoSends.open(id)` と、`send` のお知らせの通知から開く）。Android の部品だけで描く。鍵の保管庫の場所とトークンで `GET /v1/sends/{id}` を取り、`canonical` の UTF-8 に sha256 をかけて `hash` と比べ、違えば何も出さない（`SendRules`）。［送る］は中身を並べてから、また前に戻る（`onResume`・窓の focus）たびに 0.7 秒押せない（`ConfirmGate`）。他のアプリの重ねた窓は Android 12 から `setHideOverlayWindows` で隠し、ボタンは上に窓が重なった（一部でも）タップを捨てる（`TouchRules`）。`FLAG_SECURE`。`POST` に `X-Shino-Surface: confirm` を付けるのはここ（`SendDoor`）だけ。`requestId` はメールごとに 1 つ（`SendRequests`、アプリが動いている間と作り直し）。決まりは `SendsTest.kt`（`src/__tests__/fixtures/sends-v1.json` の見本を使う）。
 
 ### 戻る
 

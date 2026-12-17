@@ -152,14 +152,15 @@
         "subject": "明日の打ち合わせ",
         "body": "山田さん\n\n明日の 10 時でお願いします。\n会議室は 3 階です。\n",
         "reply": false,
+        "replyOf": null,
         "htmlDropped": false
       }
     },
     "reply": {
       "response": {
         "id": "0b0c0d0e-0000-4000-8000-00000000a002",
-        "canonical": "{\"to\":[{\"name\":\"Sato \\\"Ken\\\"\",\"address\":\"ken@xn--r8jz45g.example\"}],\"cc\":[],\"bcc\":[{\"name\":\"自分\",\"address\":\"me@example.com\"}],\"subject\":\"Re: 見積もりの件 🙇‍♀️\",\"body\":\"ありがとうございます。\\r\\n確認しました。\\r\\n\",\"inReplyTo\":\"<CAF00d@mail.example.com>\",\"references\":\"<CAF00a@mail.example.com> <CAF00d@mail.example.com>\",\"threadId\":\"18c0ffee0000abcd\",\"htmlDropped\":true}",
-        "hash": "c5677ea56ea7cb951cd153c79eabee4924f98d161749043342af8e7de6a9715d",
+        "canonical": "{\"to\":[{\"name\":\"Sato \\\"Ken\\\"\",\"address\":\"ken@xn--r8jz45g.example\"}],\"cc\":[],\"bcc\":[{\"name\":\"自分\",\"address\":\"me@example.com\"}],\"subject\":\"Re: 見積もりの件 🙇‍♀️\",\"body\":\"ありがとうございます。\\r\\n確認しました。\\r\\n\",\"inReplyTo\":\"<CAF00d@mail.example.com>\",\"references\":\"<CAF00a@mail.example.com> <CAF00d@mail.example.com>\",\"threadId\":\"18c0ffee0000abcd\",\"htmlDropped\":true,\"replyOf\":{\"subject\":\"見積もりの件\",\"from\":\"Sato Ken <ken@xn--r8jz45g.example>\"}}",
+        "hash": "740011c3170c5d13f7ab1ae011d4a163eb135d5ce3e4f590ad564a1c4ccb34aa",
         "state": "waiting",
         "expiresAt": "2026-12-17T03:30:00.000Z"
       },
@@ -170,6 +171,7 @@
         "subject": "Re: 見積もりの件 🙇‍♀️",
         "body": "ありがとうございます。\r\n確認しました。\r\n",
         "reply": true,
+        "replyOf": "返信: 見積もりの件（Sato Ken <ken@xn--r8jz45g.example>）",
         "htmlDropped": true
       }
     },
@@ -204,6 +206,32 @@
       "status": 404,
       "body": {
         "error": "no_send"
+      }
+    },
+    "sending": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 10 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "ad764cca867950846f2c2fa52e9e2950458361297cbf32aa6454987ca5593f8f",
+        "state": "sending",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    },
+    "noState": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 10 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "ad764cca867950846f2c2fa52e9e2950458361297cbf32aa6454987ca5593f8f",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
+      }
+    },
+    "oddState": {
+      "response": {
+        "id": "0b0c0d0e-0000-4000-8000-00000000a001",
+        "canonical": "{\"to\":[{\"name\":\"山田 太郎\",\"address\":\"taro@example.com\"}],\"cc\":[{\"name\":\"\",\"address\":\"hanako@example.org\"}],\"bcc\":[],\"subject\":\"明日の打ち合わせ\",\"body\":\"山田さん\\n\\n明日の 10 時でお願いします。\\n会議室は 3 階です。\\n\",\"inReplyTo\":null,\"references\":null,\"threadId\":null,\"htmlDropped\":false}",
+        "hash": "ad764cca867950846f2c2fa52e9e2950458361297cbf32aa6454987ca5593f8f",
+        "state": "later",
+        "expiresAt": "2026-12-17T03:30:00.000Z"
       }
     }
   },

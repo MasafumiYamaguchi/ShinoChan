@@ -66,9 +66,10 @@ class SendViewTest {
             assertEquals(want.getString("body"), view.body)
             assertEquals(want.getBoolean("reply"), view.reply)
             assertEquals(want.getBoolean("htmlDropped"), view.htmlDropped)
+            assertEquals(if (want.isNull("replyOf")) null else want.getString("replyOf"), view.replyOf)
         }
         // The emoji joiner in a subject is a subject's.
-        assertTrue(SendRules.read(one("reply").getString("canonical"))!!.subject.contains('‍'))
+        assertTrue(SendRules.read(one("reply").getString("canonical"))!!.subject.contains('\u200D'))
     }
 
     @Test
@@ -80,21 +81,48 @@ class SendViewTest {
             "not json",
             "[]",
             with { put("subject", "a\r\nBcc: x@example.com") },
-            with { put("subject", "a​b") },
+            with { put("subject", "a\u200Bb") },
             with { put("to", JSONArray()) },
             with { put("to", JSONArray().put(JSONObject().put("name", "").put("address", "no-at-sign"))) },
             with { put("to", JSONArray().put(JSONObject().put("name", "").put("address", "a b@example.com"))) },
-            with { put("cc", JSONArray().put(JSONObject().put("name", "x⁦y").put("address", "a@example.com"))) },
-            with { put("bcc", JSONArray().put(JSONObject().put("name", "x").put("address", "a@exa­mple.com"))) },
+            with { put("cc", JSONArray().put(JSONObject().put("name", "x\u2066y").put("address", "a@example.com"))) },
+            with { put("bcc", JSONArray().put(JSONObject().put("name", "x").put("address", "a@exa\u00ADmple.com"))) },
+            with { put("subject", "a\u2028b") },
+            with { put("subject", 3) },
+            with { put("htmlDropped", "false") },
+            with { put("replyOf", JSONObject().put("subject", "x")) },
+            with { put("replyOf", JSONObject().put("subject", "x").put("from", "a\u202Eb")) },
+            with { put("replyOf", "x") },
             with { remove("htmlDropped") },
             with { remove("body") },
         )) assertNull(bad, SendRules.read(bad))
+        // A replyOf of null is none.
+        assertNull(SendRules.read(with { put("replyOf", JSONObject.NULL) })!!.replyOf)
         // A body is the PC's to send as it is: its line ends and tabs too.
-        assertNotNull(SendRules.read(with { put("body", "a\tb\r\n‏c") }))
+        assertNotNull(SendRules.read(with { put("body", "a\tb\r\n\u200Fc") }))
         // A reply is known by either.
         assertTrue(SendRules.read(with { put("threadId", "18c0") })!!.reply)
         assertTrue(SendRules.read(with { put("inReplyTo", "<a@b>") })!!.reply)
         assertFalse(SendRules.read(with { put("references", "<a@b>") })!!.reply)
+    }
+
+    @Test
+    fun `an address is a plain addr-spec in ASCII, and a name does not look like one`() {
+        for (good in listOf("taro@example.com", "a.b+c@mail.example.co.jp", "ken@xn--r8jz45g.example", "o'neil@example.org")) {
+            assertTrue(good, SendRules.addressOk(good))
+        }
+        for (bad in listOf(
+            "no-at-sign", "a@b@example.com", "a b@example.com", "\"a b\"@example.com", "a,b@example.com",
+            "a;b@example.com", "<a@example.com>", "a(b)@example.com", "a@\u4F8B\u3048.example", "\uFF54aro@example.com",
+            ".a@example.com", "a..b@example.com", "a@example", "a@-example.com", "a@example.com.",
+            "a@exam_ple.com", "${"a".repeat(65)}@example.com", "a\u2028@example.com",
+        )) assertFalse(bad, SendRules.addressOk(bad))
+        assertTrue(SendRules.nameOk("Sato \"Ken\""))
+        assertTrue(SendRules.nameOk("山田 太郎"))
+        for (bad in listOf("boss@example.com", "x <y>", "a>b", "a\u2029b", "a\u200Bb")) assertFalse(bad, SendRules.nameOk(bad))
+        val plain = JSONObject(one("plain").getString("canonical"))
+        plain.put("to", JSONArray().put(JSONObject().put("name", "社長 <boss@example.com>").put("address", "x@example.net")))
+        assertNull(SendRules.read(plain.toString()))
     }
 
     @Test
@@ -132,6 +160,14 @@ class SendAnswerTest {
         assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(404, "<html>"))
         assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(200, """{"canonical":{},"hash":"x"}"""))
         assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(502, ""))
+        // A state not known, or none, is not taken as waiting.
+        assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(200, one("noState").toString()))
+        assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(200, one("oddState").toString()))
+        assertEquals(SendDoor.Fetched.No("lost"), SendDoor.readFetched(200, JSONObject(one("plain").toString()).put("state", JSONObject.NULL).toString()))
+        assertEquals("sending", (SendDoor.readFetched(200, one("sending").toString()) as SendDoor.Fetched.Ok).state)
+        // A JSON null is no word of the PC's.
+        assertEquals("lost", SendDoor.readSent(200, """{"state":null}"""))
+        assertEquals("lost", SendDoor.readSent(404, """{"error":null}"""))
     }
 
     @Test
@@ -140,6 +176,9 @@ class SendAnswerTest {
         assertEquals(SendWords.UNKNOWN, SendWords.outcome("was_unknown"))
         assertEquals(SendWords.UNKNOWN, SendWords.stateOf("unknown"))
         assertNull(SendWords.stateOf("waiting"))
+        assertEquals("送っています", SendWords.stateOf("sending"))
+        // A cancel that got no answer never speaks of sending.
+        assertFalse(SendWords.CANCEL_LOST.contains("送り直"))
         val outcomes = (0 until SENDS.getJSONObject("post").getJSONArray("answers").length())
             .map { SENDS.getJSONObject("post").getJSONArray("answers").getJSONObject(it).getString("outcome") }
         val said = outcomes.map { SendWords.outcome(it) }
@@ -162,6 +201,31 @@ class ConfirmGateTest {
         assertFalse(gate.open(1_699))
         assertTrue(gate.open(1_700))
         assertTrue(gate.open(5_000))
+        // Out of the front: shut; back in front: 700 ms again.
+        gate.closed()
+        assertFalse(gate.open(6_000))
+        gate.shown(6_000)
+        assertFalse(gate.open(6_699))
+        assertTrue(gate.open(6_700))
+    }
+
+    @Test
+    fun `a touch through another window, whole or in part, is dropped`() {
+        assertFalse(TouchRules.obscured(0))
+        assertTrue(TouchRules.obscured(0x1))
+        assertTrue(TouchRules.obscured(0x2))
+        assertTrue(TouchRules.obscured(0x3))
+        assertFalse(TouchRules.obscured(0x8))
+    }
+
+    @Test
+    fun `one requestId per mail while the app runs`() {
+        val a = SendRequests.of("t-mail-a")
+        assertEquals(a, SendRequests.of("t-mail-a"))
+        assertEquals(a, SendRequests.of("t-mail-a", "other"))
+        assertTrue(a != SendRequests.of("t-mail-b"))
+        assertEquals("kept", SendRequests.of("t-mail-c", "kept"))
+        assertTrue(Regex("^[0-9a-f-]{36}$").matches(a))
     }
 }
 
@@ -251,9 +315,14 @@ class SendNoticeTest {
         fun copy() = JSONObject(SENDS.getJSONObject("notice").toString())
         val bare = Notice.read(copy().apply { remove("sendId") }.toString())!!
         assertEquals(bare.id, Looks.sendOf(bare))
-        // A sendId that is not an id is not one.
+        // A sendId that is not an id: the conversation opens, not a confirm screen.
         val odd = Notice.read(copy().put("sendId", "../x").toString())!!
         assertNull(odd.sendId)
+        assertNull(Looks.sendOf(odd))
+        // A JSON null is none (not Android's "null").
+        val none = Notice.read(copy().put("sendId", JSONObject.NULL).toString())!!
+        assertNull(none.sendId)
+        assertEquals(none.id, Looks.sendOf(none))
         // Other kinds open the conversation.
         assertNull(Looks.sendOf(Signal("reply", signal.id)))
     }

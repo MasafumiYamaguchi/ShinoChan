@@ -35,7 +35,7 @@ export async function loadSends() {
   set({ list: ordered(answer), load: 'ready' });
 }
 
-const order = (s: SendState) => (s === 'waiting' ? 0 : 1);
+const order = (s: SendState) => (s === 'waiting' || s === 'sending' ? 0 : 1);
 export const ordered = (list: SendItem[]): SendItem[] =>
   [...list].sort(
     (a, b) =>
@@ -65,6 +65,7 @@ const nameOf = (a: SendAddress) => a.name.trim() || a.address;
 
 export const SEND_STATE: Record<SendState, string> = {
   waiting: '送る前',
+  sending: '送っています',
   sent: '送りました',
   failed: '送れませんでした',
   unknown: '送れたか分かりません（Gmail の送信済みを見てください）',

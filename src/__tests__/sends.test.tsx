@@ -15,6 +15,7 @@ import {
   loadSends,
   ordered,
   resetSends,
+  SEND_STATE,
   toLine,
   untilLabel,
   useSends,
@@ -105,6 +106,17 @@ test("a mail's notice says which send", async () => {
   });
   const read = await openDoor(odd.fetch, BASE, 't').notices();
   expect(typeof read === 'object' && read.notices[0]?.sendId).toBeNull();
+});
+
+test('one being sent is listed as such, with the waiting ones', async () => {
+  const going = { ...LIST[2], state: 'sending' };
+  const got = (await openDoor(
+    answering(200, { sends: [LIST[3], going] }).fetch,
+    BASE,
+    't',
+  ).sends()) as SendItem[];
+  expect(ordered(got).map((s) => s.state)).toEqual(['sending', 'unknown']);
+  expect(SEND_STATE.sending).toBe('送っています');
 });
 
 test('waiting first; where they go, and until when', () => {
@@ -242,7 +254,7 @@ test('the home shows the count; the list opens the confirm screen, and the page 
   expect(getByText('送る前の確認 2 件')).toBeInTheDocument();
   await tap(label('確かめる'));
   expect(getByText('明日の打ち合わせ')).toBeInTheDocument();
-  expect(getByText('Re: 見積もりの件 🙇‍♀️')).toBeInTheDocument();
+  expect(getByText('Re: 見積もりの件 🙇\u200D♀️')).toBeInTheDocument();
   expect(getByText('先週の写真')).toBeInTheDocument();
   await tap(label('明日の打ち合わせ'));
   expect(opened).toEqual([LIST[0]?.id]);

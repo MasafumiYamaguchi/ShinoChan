@@ -112,17 +112,17 @@
 
 - `can.sends: 1`（`X-Shino-Can` では `sends=1`）。言うのは、確認画面のあるホスト（自前の Android アプリ 0.5.0 から）だけ。言っていない端末には、PC は保留を作らず、`sends` のお知らせも `/v1/state` の `sends` も出さない。
 - `/v1/state` の `sends: {waiting: n}`。n が 1 以上なら、会話の画面（ホーム）の入力欄の上に「送る前の確認 n 件」と［確かめる］。
-- お知らせ `kind: 'send'`（`sendId?` 付き。無ければお知らせの id が保留の id）、合図 `k: 'send'`、本文は「送る前の確認: <件名>」。チャンネル「送る前の確認」。通知をタップすると確認画面が開く。会話では札「送る前の確認」、押すと一覧。
+- お知らせ `kind: 'send'`（`sendId?` 付き。無い・`null` ならお知らせの id が保留の id。id でない値なら、タップは会話を開く）、合図 `k: 'send'`、本文は「送る前の確認: <件名>」。チャンネル「送る前の確認」。通知をタップすると確認画面が開く。会話では札「送る前の確認」、押すと一覧。
 
 | 道 | 中身 | 返り |
 |---|---|---|
-| `GET /v1/sends` | — | 200 `{sends: [{id, subject, to: [{name, address}], cc, bcc, state, expiresAt}]}`（`state` は `waiting`・`sent`・`failed`・`unknown`・`cancelled`・`expired`。待っているものと、24 時間以内に終わったもの） |
+| `GET /v1/sends` | — | 200 `{sends: [{id, subject, to: [{name, address}], cc, bcc, state, expiresAt}]}`（`state` は `waiting`・`sending`（POST を受けて送っている間。PC が POST の時点で一度に変える）・`sent`・`failed`・`unknown`・`cancelled`・`expired`。待っているものと、24 時間以内に終わったもの） |
 | `GET /v1/sends/{id}` | — | 200 `{id, canonical, hash, state, expiresAt}`／404 `no_send` |
 | `POST /v1/sends/{id}` | ヘッダ `X-Shino-Surface: confirm`、`{hash, requestId}`（UUID） | 200 `{state: 'sent'｜'failed'｜'unknown'}`／400 `bad_request`（ヘッダ無しも）／404 `no_send`／409 `{why: 'not_waiting'｜'unknown'}`／412 `hash_mismatch`／429 `day_limit`。同じ `requestId` の二度目は一度目と同じ答え |
 | `DELETE /v1/sends/{id}` | — | 200 `{state: 'cancelled'}`／404／409 `not_waiting` |
 
-- `canonical` は PC が一度だけ作った JSON の文字列 `{to, cc, bcc, subject, body, inReplyTo, references, threadId, htmlDropped}`（宛先は `{name, address}`、IDN のドメインは punycode のまま）。`hash` はその UTF-8 のバイト列の sha256（小文字の 16 進）。**スマホは受けた文字列のバイトにそのまま hash をかけ、合わなければ何も表示しない**（読んでから書き直したものにはかけない）。合えば読んで表示する。宛先・表示名・件名に制御文字・書式文字（Cc・Cf。件名の U+200D は除く）があるもの、形の違うものも表示しない。
-- **確認画面**（`android/.../SendActivity.kt`）は Android の部品で描く。ページ（Lynx）でも WebView でもない。宛先・Cc・Bcc は名前とアドレスの全部、件名、本文の全部（スクロール）、返信なら「返信です」、`htmlDropped` なら「HTML の飾りは落として送ります」。［送る］は中身が出てから 0.7 秒押せない（上に別の窓が重なっているタップも受けない）。［送る］は `POST`、`requestId` は画面ごとに 1 つ作り、答えが無いときの「もう一度送る」も同じものを使う。［やめる］は `DELETE`。答えは「送りました」「送れませんでした」「送れたか分かりません。Gmail の送信済みを見てください」、断り（404・409・412・429）にもそれぞれの文。
+- `canonical` は PC が一度だけ作った JSON の文字列 `{to, cc, bcc, subject, body, inReplyTo, references, threadId, htmlDropped, replyOf?}`（宛先は `{name, address}`、IDN のドメインは punycode のまま。`replyOf: {subject, from}` は返す元のメール）。`hash` はその UTF-8 のバイト列の sha256（小文字の 16 進）。**スマホは受けた文字列のバイトにそのまま hash をかけ、合わなければ何も表示しない**（読んでから書き直したものにはかけない）。合えば読んで表示する。次のものも表示しない: 宛先・表示名・件名に Cc・Cf・Zl・Zp の文字（件名の U+200D は除く）があるもの、アドレスが ASCII の素の addr-spec（`@` は 1 つ、前は dot-atom、後はホスト名）でないもの（`,;<>"()`・空白・引用は全部断る）、表示名に `<` `>` `@` があるもの、`state` が無い・知らないもの、形の違うもの。
+- **確認画面**（`android/.../SendActivity.kt`）は Android の部品で描く。ページ（Lynx）でも WebView でもない。宛先・Cc・Bcc は名前とアドレスを別の行に（アドレスは常に左から右）、件名、本文の全部（スクロール）、`replyOf` があれば「返信: <件名>（<from>）」、無くて返信なら「返信です」、`htmlDropped` なら「HTML の飾りは落として送ります」。`sending` なら「送っています」とだけ出し、［送る］は出さず、少しして読み直す。［送る］は中身が出てから、また画面が前に戻るたびに 0.7 秒押せない。Android 12 からは他のアプリの重ねた窓を隠し（`HIDE_OVERLAY_WINDOWS`）、どの版でも上に窓が重なったタップ（一部でも）は受けない。画面は写せない（`FLAG_SECURE`）。［送る］は `POST`、`requestId` はメールごとに 1 つ（アプリが動いている間。通知からでも一覧からでも同じもの）。答えが無ければ「もう一度送る」で同じものを送り、その後の 409 は読み直して本当の状態を出す。［やめる］は `DELETE`。やめるに答えが無ければ「もう一度やめる」だけを出し、送り直しは勧めない。答えは「送りました」「送れませんでした」「送れたか分かりません。Gmail の送信済みを見てください」、断り（404・409・412・429）にもそれぞれの文。
 - **ページ（Lynx）が使うのは `GET /v1/sends` の一覧だけ。** 中身を読む・送る・やめるのは確認画面だけで、`X-Shino-Surface` を付けるのも確認画面だけ（`Sends.kt`）。道具（ミニアプリ）の器と橋、画面の部品（A2UI・shino-1）から `/v1/sends` への道は無い（ホストが道具のために聞くのは `/v1/apps/{id}` と `/kv` だけ）。どちらも、ソースを調べる試験にしてある（`SendsTest.kt`・`sends.test.tsx`）。印は偽れるので、守りの本体は「道が無い」こと。
 
 ### 履歴と記憶（2026-12-14 に足した）
@@ -196,7 +196,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 
 ## 試す
 
-`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。`mail` は返事の後に送る前の確認を 1 つ作り（`mail unknown`・`mail failed` は送ったときの結果）、`mailre` は返信で HTML を落としたもの、`mailbad` は hash の合わないもの（スマホは表示しない）。偽のサーバーはどこへも送らない。`--no-sends` で送る前の確認の無い古い PC になる。
+`scripts/fake-door.mjs` は、同じ契約で決まった返事をする偽のサーバー。`node scripts/check-fake-door.mjs` で契約どおりかを調べる。文の頭に次の語を書くと、ほかの場合を起こせる: `wait 秒`・`long`・`silent`・`fail`・`forget`・`sleep 秒`・`start 秒`・`pc 秒`・`unpair`・`ui`（意味はファイルの頭）。`ui` は画面の部品の見本を返し、そのボタンを押すと「送りました」に変わる。`uix` は shino-1 の見本（足すボタン・円グラフ・タイマー・5 分後のリマインド）。`app 名前` は道具を頼む（8 秒でできてお知らせ）、`appfail 名前` は作れない、`appfix` は家計簿を直す、`appopen` は家計簿を開く札。見本の道具（家計簿・漢字クイズ）は `scripts/fake-apps/`。`--no-apps` で道具の無い古い PC になる。`mail` は返事の後に送る前の確認を 1 つ作り（`mail unknown`・`mail failed` は送ったときの結果、`mail slow` は 3 秒 `sending` のまま）、`mailre` は返信で HTML を落としたもの、`mailbad` は hash の合わないもの（スマホは表示しない）。偽のサーバーはどこへも送らない。`--no-sends` で送る前の確認の無い古い PC になる。
 
 スマホが無くても、`node scripts/web-shots.mjs --talk` で、アプリの画面から偽のサーバーと通しで話せる（ブラウザで描くので、入力とキーボードは実機と違う）。
 

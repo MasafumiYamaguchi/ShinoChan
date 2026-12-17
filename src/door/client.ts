@@ -34,6 +34,7 @@ export const canHeader = (can: Can): string =>
 export type SendAddress = { name: string; address: string };
 export type SendState =
   | 'waiting'
+  | 'sending'
   | 'sent'
   | 'failed'
   | 'unknown'
@@ -453,6 +454,7 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
 
 const SEND_STATES = new Set([
   'waiting',
+  'sending',
   'sent',
   'failed',
   'unknown',

@@ -2,6 +2,8 @@ package dev.shinochan.app
 
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -24,17 +26,39 @@ object SendRules {
     val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
     private val HASH = Regex("^[0-9a-f]{64}$")
 
-    // Characters that change how a line reads without being seen: controls (Cc) and format
-    // characters (Cf: direction marks, zero-width ones). The PC refuses them in the addresses,
-    // names and subject, all but the emoji joiner U+200D in the subject; the phone does not
-    // show a mail that has them anyway. The body is the PC's to send as it is.
+    // The states the PC gives (sending: it took the POST and is sending now).
+    val STATES = setOf("waiting", "sending", "sent", "failed", "unknown", "cancelled", "expired")
+
+    // Characters that change how a line reads without being seen: controls (Cc), format
+    // characters (Cf: direction marks, zero-width ones), line and paragraph separators (Zl,
+    // Zp). The PC refuses them in the addresses, names and subject, all but the emoji joiner
+    // U+200D in the subject; the phone does not show a mail that has them anyway. The body is
+    // the PC's to send as it is.
     private const val ZWJ = 0x200D
+    private val UNSEEN = setOf(
+        Character.CONTROL.toInt(),
+        Character.FORMAT.toInt(),
+        Character.SURROGATE.toInt(),
+        Character.LINE_SEPARATOR.toInt(),
+        Character.PARAGRAPH_SEPARATOR.toInt(),
+    )
 
     fun hidden(text: String, subject: Boolean = false): Boolean = text.codePoints().anyMatch {
-        val type = Character.getType(it)
-        (type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt() || type == Character.SURROGATE.toInt()) &&
-            !(subject && it == ZWJ)
+        Character.getType(it) in UNSEEN && !(subject && it == ZWJ)
     }
+
+    // An address as the PC writes it: a plain addr-spec in ASCII (an international domain in
+    // punycode), a dot-atom before the one @ and host names after it. Nothing quoted, no
+    // comments, no , ; < > " ( ): what the screen shows is exactly where the mail goes.
+    private const val ATEXT = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    private const val LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    private val ADDRESS = Regex("^$ATEXT(?:\\.$ATEXT)*@(?:$LABEL\\.)+$LABEL$")
+
+    fun addressOk(address: String): Boolean =
+        address.length <= 254 && address.substringBefore('@').length <= 64 && ADDRESS.matches(address)
+
+    // A name beside an address must not look like one.
+    fun nameOk(name: String): Boolean = !hidden(name) && name.none { it == '<' || it == '>' || it == '@' }
 
     fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
@@ -48,36 +72,64 @@ object SendRules {
     // it is not one (then nothing is shown).
     fun read(canonical: String): SendView? = try {
         val o = JSONObject(canonical)
+        val subject = o.opt("subject") as? String ?: return null
+        val body = o.opt("body") as? String ?: return null
+        val htmlDropped = o.opt("htmlDropped") as? Boolean ?: return null
+        // The mail it answers, when the PC says (agreed with the PC: {subject, from}).
+        val replyOf = if (absent(o, "replyOf")) null else replyOf(o.opt("replyOf") as? JSONObject ?: return null) ?: return null
         val view = SendView(
-            to = addresses(o.getJSONArray("to")) ?: return null,
-            cc = addresses(o.getJSONArray("cc")) ?: return null,
-            bcc = addresses(o.getJSONArray("bcc")) ?: return null,
-            subject = o.getString("subject"),
-            body = o.getString("body"),
-            reply = text(o, "inReplyTo") != null || text(o, "threadId") != null,
-            htmlDropped = o.getBoolean("htmlDropped"),
+            to = addresses(o.opt("to")) ?: return null,
+            cc = addresses(o.opt("cc")) ?: return null,
+            bcc = addresses(o.opt("bcc")) ?: return null,
+            subject = subject,
+            body = body,
+            reply = text(o, "inReplyTo") != null || text(o, "threadId") != null || replyOf != null,
+            replyOf = replyOf,
+            htmlDropped = htmlDropped,
         )
         view.takeIf { it.to.isNotEmpty() && !hidden(it.subject, subject = true) }
     } catch (e: JSONException) {
         null
     }
 
-    private fun text(o: JSONObject, key: String): String? =
-        if (!o.has(key) || o.isNull(key)) null else o.optString(key).ifEmpty { null }
+    // Android's org.json gives "null" for a JSON null through optString: never used here.
+    private fun absent(o: JSONObject, key: String) = !o.has(key) || o.isNull(key)
 
-    private fun addresses(list: JSONArray): List<Address>? {
+    private fun text(o: JSONObject, key: String): String? =
+        if (absent(o, key)) null else (o.opt(key) as? String)?.ifEmpty { null }
+
+    private fun replyOf(o: JSONObject): String? {
+        val subject = o.opt("subject") as? String ?: return null
+        val from = o.opt("from") as? String ?: return null
+        if (hidden(subject, subject = true) || hidden(from)) return null
+        return "返信: ${subject.ifEmpty { SendWords.NO_SUBJECT }}（$from）"
+    }
+
+    private fun addresses(list: Any?): List<Address>? {
+        if (list !is JSONArray) return null
         val out = mutableListOf<Address>()
         for (i in 0 until list.length()) {
-            val a = list.getJSONObject(i)
-            val name = a.optString("name")
-            val address = a.getString("address")
-            if (!address.contains('@') || hidden(name) || hidden(address)) return null
-            // Spaces inside an address would hide where it ends.
-            if (address.any { it.isWhitespace() }) return null
+            val a = list.opt(i) as? JSONObject ?: return null
+            val name = when (val n = a.opt("name")) {
+                null, JSONObject.NULL -> ""
+                is String -> n
+                else -> return null
+            }
+            val address = a.opt("address") as? String ?: return null
+            if (!addressOk(address) || !nameOk(name)) return null
             out += Address(name, address)
         }
         return out
     }
+}
+
+// One requestId per mail for as long as the app runs: the notification's screen and the
+// list's are the same request to the PC.
+object SendRequests {
+    private val ids = ConcurrentHashMap<String, String>()
+
+    fun of(sendId: String, saved: String? = null): String =
+        ids.computeIfAbsent(sendId) { saved ?: UUID.randomUUID().toString() }
 }
 
 data class Address(val name: String, val address: String) {
@@ -93,6 +145,8 @@ data class SendView(
     val subject: String,
     val body: String,
     val reply: Boolean,
+    // 「返信: <subject>（<from>）」, when the PC says which mail it answers.
+    val replyOf: String?,
     val htmlDropped: Boolean,
 )
 
@@ -104,6 +158,8 @@ object SendWords {
     const val CANCEL = "やめる"
     const val CLOSE = "閉じる"
     const val AGAIN = "もう一度送る"
+    const val CANCEL_AGAIN = "もう一度やめる"
+    const val SENDING_NOW = "送っています"
     const val SENDING = "送っています…"
     const val CANCELLING = "やめています…"
     const val REPLY = "返信です（元のメールと同じスレッドに入ります）"
@@ -124,6 +180,7 @@ object SendWords {
     // The state of a send that is not waiting any more (GET gives it).
     fun stateOf(state: String) = when (state) {
         "waiting" -> null
+        "sending" -> SENDING_NOW
         "sent" -> "送りました"
         "failed" -> "送れませんでした"
         "unknown" -> UNKNOWN
@@ -150,6 +207,9 @@ object SendWords {
         "unlinked" -> fetchFailed("unlinked")
         else -> "PC から答えがありません。もう一度押すと、同じ頼みとして送り直します"
     }
+
+    // A cancel that got no answer: it may have been done. Never a word of sending again.
+    const val CANCEL_LOST = "PC から答えがありません。やめられたか分かりません。もう一度やめるを押してください"
 
     // Answers after which nothing more can be done here.
     fun final(outcome: String) = outcome != "lost"
@@ -221,10 +281,13 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
             JSONObject()
         }
 
+        // A string the PC wrote, or "" (not Android's "null" for a JSON null).
+        private fun str(o: JSONObject, key: String): String = o.opt(key) as? String ?: ""
+
         // The PC's own words for what it did not do (a tunnel's 404 has none).
         private fun refusal(code: Int, o: JSONObject): String {
-            val error = o.optString("error")
-            val why = o.optString("why").ifEmpty { error }
+            val error = str(o, "error")
+            val why = str(o, "why").ifEmpty { error }
             return when {
                 code == 401 && error == "unauthorized" -> "removed"
                 code == 404 && error == "no_route" -> "none"
@@ -248,31 +311,38 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
             }
             val canonical = o.opt("canonical") as? String ?: return Fetched.No("lost")
             val hash = o.opt("hash") as? String ?: return Fetched.No("lost")
-            return Fetched.Ok(canonical, hash, o.optString("state", "waiting"))
+            // A state not known (or none) is not taken as waiting.
+            val state = str(o, "state").takeIf { it in SendRules.STATES } ?: return Fetched.No("lost")
+            return Fetched.Ok(canonical, hash, state)
         }
 
         // 'sent', 'failed', 'unknown' (the PC's answer), or what refusal says.
         fun readSent(code: Int, body: String): String {
             val o = objectOf(body)
-            if (code == 200) return o.optString("state").takeIf { it in setOf("sent", "failed", "unknown") } ?: "lost"
+            if (code == 200) return str(o, "state").takeIf { it in setOf("sent", "failed", "unknown") } ?: "lost"
             return refusal(code, o)
         }
 
         // 'cancelled', or what refusal says.
         fun readCancelled(code: Int, body: String): String {
             val o = objectOf(body)
-            if (code == 200) return if (o.optString("state") == "cancelled") "cancelled" else "lost"
+            if (code == 200) return if (str(o, "state") == "cancelled") "cancelled" else "lost"
             return refusal(code, o)
         }
     }
 }
 
-// 「送る」 opens WAIT_MS after the mail is shown, and not before it is shown at all.
+// 「送る」 opens WAIT_MS after the mail is shown (or the screen came back to the front), and
+// not before it is shown at all, nor while the screen is not in front.
 class ConfirmGate(private val waitMs: Long = SendRules.WAIT_MS) {
     private var shownAt: Long? = null
 
     fun shown(now: Long) {
         shownAt = now
+    }
+
+    fun closed() {
+        shownAt = null
     }
 
     fun open(now: Long): Boolean = shownAt?.let { now - it >= waitMs } ?: false
