@@ -65,9 +65,6 @@ export function Host() {
     // The app was started by tapping a notification.
     const pending = notify.pendingOpen();
     if (pending) goToNotice(pending);
-    const trustPending = trust.pending();
-    if (trustPending) askTrust(trustPending);
-    trust.listen(true);
     const stops = [
       trust.onMessage(trustCame),
       trust.onOpen((kind, id) => askTrust({ kind, id })),
@@ -116,6 +113,11 @@ export function Host() {
         return true;
       }),
     ];
+    // The trust screens: heard first, then the host told the page listens (from then on a
+    // notification's screen comes as shinoOpenTrust), then the one that came before.
+    trust.listen(true);
+    const trustPending = trust.pending();
+    if (trustPending) askTrust(trustPending);
     return () => {
       for (const stop of stops) stop();
     };

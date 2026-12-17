@@ -124,8 +124,12 @@ export function slotsOf(kind: TrustKind, given: unknown): TrustSlot[] {
 
 // A value drawn left to right and closed in on itself (Unicode's isolates, LRI … PDI), a
 // paragraph at a time: a right-to-left subject or name does not reorder what is beside it.
+// Every paragraph break of the bidi algorithm (CR LF, CR, NEL, U+2029, U+001C-U+001E) is a
+// line feed first, so none is left outside a pair.
 export const isolate = (line: string): string =>
   line
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the bidi paragraph breaks
+    .replace(/\r\n?|[\u001c-\u001e\u0085\u2029]/g, '\n')
     .split('\n')
     .map((p) => `\u2066${p}\u2069`)
     .join('\n');

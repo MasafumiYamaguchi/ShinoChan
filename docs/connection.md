@@ -137,11 +137,12 @@
 - ホスト（`TrustHost.kt`）は取って、`hash` を確かめ（`SendRules`、合わなければ何も出さない）、kind の表（`Trust.kt` の `TrustTable`）の順に枠（slot）の行を作り、ページへ `{t: 'show', ticket, kind, id, slots, note, state, waiting}` を送る。ページは表に無い枠・順の違う枠・文字列でない行を捨て、見出しと枠の形は表のものにする。値の行は段落ごとに U+2066…U+2069 で囲み、切らない（本文は枠の中でスクロール）。
 - 枠（`send`）: 宛先・Cc・Bcc・件名・本文・返信元・返信・HTML・状態・期限。宛先が無ければ「（なし）」、件名が無ければ「（件名なし）」、期限は「あと N 分」（切り上げ）。返信は `inReplyTo` のあるときだけ。
 - ボタンは表の決まった文と位置: 左に［キャンセル］、右に［送信］。出すのは `state` が `waiting` の間だけ。［送信］は中身を描いた後と、画面が前に戻る・窓に focus が戻るたびに 0.7 秒押せない（ホストが `armed` を送るまで）。
-- 開くたびにホストが 1 回きりの ticket を作る。ページがホストに頼めるのは `act(ticket, action)` だけで、古い ticket は `stale`。`requestId` は ticket ではなくメールごとに 1 つ（`SendRequests`、確認画面と同じ）。答えが無ければ［再送信］で同じものを送り、やめるに答えが無ければ［キャンセルを再試行］だけを出す。その後の 409 は読み直して本当の状態を出す。`sending` の間は 2 秒ごとに 1 分まで読み直し、15 秒ごとに読み直して期限を数える。読み直して `hash` が変わったら画面を閉じる。
+- 開くたびにホストが 1 回きりの ticket を作る。ページがホストに頼めるのは `act(ticket, action)` だけで、古い ticket は `stale`。`requestId` は ticket ではなくメールごとに 1 つ（`SendRequests`、確認画面と同じ）。答えが無ければ［再送信］で同じものを送り、やめるに答えが無ければ［キャンセルを再試行］だけを出す。答えの無かった送信の後の 409 は読み直して本当の状態を出し、503 `starting` は答えが無かったのと同じに扱う（前の送信が届いたかもしれないので、［再送信］を残して読み直す）。`sending` の間は 2 秒ごとに 1 分まで読み直し、15 秒ごとに読み直して期限を数える。読み直して `hash` が変わったら画面を閉じる。
 - 出している間: `FLAG_SECURE`、Android 12 から `setHideOverlayWindows`、上に窓が重なったタップ（一部でも）は受けない。道具の overlay は閉じ、開けない（`blocked`）。`/confirm` には引き出し・ほかの overlay を描かない。会話の画面は枠・信頼の部品（`Slot`・`TrustNote`・`TrustActions`、`trusted`・`slot` の印の付いた部品）を描かない。
 - **しのの書き添え**（`note`）は「しのの書き添え（確かめていない）」の点線の枠に、値の枠の上に出す。PC と同じ決まり（80 code point まで、1 行、見えない文字・記号・絵文字・ASCII でない Latin の文字を断り、「確認済み」「安全」などの語を断る）をスマホでもかけ、通らなければ出さない。決まりと見本は PC の `phone-trust-v1.json`（`src/__tests__/fixtures/`、PC のものをそのまま写す）。
-- 404 `no_route`、またはページが 8 秒のうちに受ける用意をしなかったときは、確認画面（`SendActivity`）を開く。
-- 決まりの試験: `TrustTest.kt`・`SendsTest.kt`（JVM）、`trust.test.tsx`（ページ）。どちらも `phone-trust-v1.json` の全部の見本（枠の行・書き添え・答え・80/81 code point）を通す。
+- 404 `no_route`、またはページが 8 秒のうちに受ける用意をしなかったときだけ、確認画面（`SendActivity`）を開く。hash が合わない・読めない・断られたときは開かない。
+- 通知は書き出さない activity を通して開く。別のアプリが信頼画面を開くことはできない。
+- 決まりの試験: `TrustTest.kt`・`TrustMachineTest.kt`・`SendsTest.kt`（JVM）、`trust.test.tsx`（ページ）。文も PC の表と同じで、試験で比べる。どちらも `phone-trust-v1.json` の全部の見本（枠の行・書き添え・答え・80/81 code point）を通す。
 
 ### 履歴と記憶（2026-12-14 に足した）
 
@@ -205,7 +206,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/a2ui/functions.ts`・`src/a2ui/chart.ts`・`src/screens/talk/SurfaceExt.tsx`・`src/state/remind.ts`: 画面の拡張 shino-1（関数・Chart・Timer・リマインドのボタン）。
 - `src/state/apps.ts`・`src/screens/Apps.tsx`・`src/screens/talk/AppCard.tsx`・`src/native/apps.ts`: 道具箱・札・仕事を見る・開く。`android/.../AppHost.kt`・`AppView.kt`・`AppBridge.kt`・`AppDoor.kt`・`RemindAsk.kt`・`assets/app-shell.html`: 閉じた WebView・器・橋・リマインドの問い。
 - `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
-- `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustHost.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り。
+- `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustMachine.kt`・`TrustHost.kt`・`TrustRelay.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り・通知から開く。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。

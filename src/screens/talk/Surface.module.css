@@ -457,9 +457,15 @@
   word-break: break-all;
 }
 
+/* The body in a field of its own colour: lines drawn in it (box drawing, a lock) cannot
+   pass for a slot's frame. */
 .slotScroll {
   height: 240px;
   flex-direction: column;
+  margin-top: 4px;
+  padding: 8px 10px;
+  background-color: var(--surface-sunk);
+  border-radius: var(--radius-sm);
 }
 
 /* The clerk's note: not a slot's look (dashed, faint, no lock). */

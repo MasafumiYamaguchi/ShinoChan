@@ -48,6 +48,15 @@
             </intent-filter>
         </activity>
 
+        <!-- A send's notification opens this, and it opens MainActivity with the process's
+             pass (TrustRelay.kt): another app cannot open a trust screen. -->
+        <activity
+            android:name=".TrustRelay"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- The phone's own screen before a mail goes (SendActivity.kt): opened by the page
              and by a notification, never by another app. -->
         <activity

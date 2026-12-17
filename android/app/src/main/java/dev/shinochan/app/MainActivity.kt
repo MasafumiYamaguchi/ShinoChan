@@ -171,9 +171,12 @@ class MainActivity : ComponentActivity() {
         intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
             ?.getStringExtra(NOTICE)?.takeIf(Signal::isId)
 
-    // A send's notification: the send's id.
+    // A send's notification, through TrustRelay: the send's id. Only with this process's pass
+    // (another app can start this activity with any extra; an intent from before the process
+    // started again has an old one).
     private fun trustOf(intent: Intent?): String? =
         intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+            ?.takeIf { TrustPass.ok(it.getStringExtra(TRUST_PASS)) }
             ?.getStringExtra(TRUST)?.takeIf { SendRules.ID.matches(it) }
 
     // While a trust screen is up, a touch through any window over the app, whole or in part,
@@ -269,5 +272,8 @@ class MainActivity : ComponentActivity() {
 
         // The extra of a send's notification: the send's id (its trust screen opens).
         const val TRUST = "trust"
+
+        // TrustRelay's pass for TRUST (TrustPass).
+        const val TRUST_PASS = "trustPass"
     }
 }

@@ -34,7 +34,8 @@ object TrustRules {
 // named), see SendWords.
 object TrustTable {
     data class Slot(val slot: String, val heading: String, val `when`: String, val frame: String? = null)
-    data class Action(val action: String, val label: String, val tone: String, val place: String)
+    // again: its words once an act of it got no answer (the same request again).
+    data class Action(val action: String, val label: String, val again: String, val tone: String, val place: String)
 
     const val TITLE = "送る前の確認"
 
@@ -52,8 +53,8 @@ object TrustTable {
     )
 
     val SEND_ACTIONS = listOf(
-        Action("send.cancel", SendWords.CANCEL, "plain", "start"),
-        Action("send.confirm", SendWords.SEND, "strong", "end"),
+        Action("send.cancel", SendWords.CANCEL, SendWords.CANCEL_AGAIN, "plain", "start"),
+        Action("send.confirm", SendWords.SEND, SendWords.AGAIN, "strong", "end"),
     )
 
     // The actions are there only in this state.
@@ -227,4 +228,12 @@ class TrustTickets {
     fun drop() {
         current = null
     }
+}
+
+// The pass TrustRelay puts beside a send's id for MainActivity: random, for this process only.
+object TrustPass {
+    val value: String = UUID.randomUUID().toString()
+
+    fun ok(given: String?): Boolean =
+        given != null && java.security.MessageDigest.isEqual(given.toByteArray(), value.toByteArray())
 }

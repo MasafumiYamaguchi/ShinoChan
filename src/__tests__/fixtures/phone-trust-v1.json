@@ -112,58 +112,70 @@
    "actions": [
     {
      "action": "send.cancel",
-     "label": "やめる",
+     "label": "キャンセル",
+     "again": "キャンセルを再試行",
      "tone": "plain",
      "place": "start"
     },
     {
      "action": "send.confirm",
-     "label": "送る",
+     "label": "送信",
+     "again": "再送信",
      "tone": "strong",
      "place": "end"
     }
    ],
    "actionsWhile": "waiting",
    "states": {
-    "waiting": "まだ送っていません。送るを押すまで送られません",
-    "sending": "送っています",
-    "sent": "送りました",
-    "failed": "送れませんでした（下書きは残っています）",
-    "unknown": "送れたか分かりません。Gmail の送信済みを見てください",
-    "cancelled": "やめました（送っていません）",
-    "expired": "期限が切れました（送っていません）"
+    "waiting": "未送信です。「送信」を押すまで送信されません",
+    "sending": "送信中",
+    "sent": "送信しました",
+    "failed": "送信に失敗しました（state: failed）",
+    "unknown": "送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください",
+    "cancelled": "キャンセルしました",
+    "expired": "期限切れのため送信していません（state: expired）"
    },
    "outcomes": {
-    "sent": "送りました",
-    "failed": "送れませんでした（下書きは残っています）",
-    "unknown": "送れたか分かりません。Gmail の送信済みを見てください",
-    "cancelled": "やめました（送っていません）",
-    "not_waiting": "もう送る前の確認ではありません（送った・やめた・期限切れ）",
-    "was_unknown": "前に送れたか分からなかったので、ここからは送りません",
-    "already_sent": "同じ中身を送ったばかりなので、送っていません",
-    "hash_mismatch": "中身が PC のものと合わないので、送っていません",
-    "day_limit": "今日はもう送れません（1 日の上限）。送っていません",
-    "no_send": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
-    "bad_request": "PC に断られました（形が合いません）。送っていません",
-    "stale": "画面が古くなりました。開き直してください",
-    "obscured": "上に別のアプリの窓があるので押せません",
-    "lost": "PC から答えがありません。もう一度押すと、同じ頼みとして送り直します",
-    "cancel_lost": "PC から答えがありません。やめられたか分かりません。もう一度やめるを押してください"
+    "sent": "送信しました",
+    "failed": "送信に失敗しました（state: failed）",
+    "unknown": "送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください",
+    "cancelled": "キャンセルしました（未送信）",
+    "not_waiting": "確認待ちではありません（HTTP 409 not_waiting。送信済み・キャンセル済み・期限切れ）",
+    "was_unknown": "前回の送信結果が不明のため送信しません（HTTP 409 unknown）",
+    "already_sent": "同じ内容を送信済みのため送信しません（HTTP 409 already_sent）",
+    "hash_mismatch": "内容が PC と一致しないため未送信です（HTTP 412）",
+    "day_limit": "1 日の送信上限に達しました。未送信です（HTTP 429）",
+    "no_send": "送信確認が見つかりません（HTTP 404 no_send。期限切れまたは PC の再起動）",
+    "bad_request": "リクエストを拒否されました。未送信です（HTTP 400）",
+    "starting": "PC が起動中のため未送信です（HTTP 503 starting）",
+    "removed": "この端末の登録が PC にありません（HTTP 401 unauthorized）",
+    "none": "PC 側で送信前の確認が無効です（HTTP 404 no_route）",
+    "unlinked": "未接続です",
+    "app_open": "道具が開いているため操作できません",
+    "stale": "画面が古くなったため操作できません。開き直してください",
+    "obscured": "他のアプリのウィンドウが重なっているため操作できません",
+    "sending_lost": "送信処理中に応答が途絶えました。結果は一覧で確認してください",
+    "lost": "通信エラー: {detail}。送信されたかは不明です（再送信は同じリクエストとして扱われます）",
+    "cancel_lost": "通信エラー: {detail}。キャンセルされたかは不明です"
    },
-   "stateOther": "もう送れません",
+   "stateOther": "送信できない状態です（state: {state}）",
+   "fill": {
+    "state": "the state as the PC gave it",
+    "detail": "what the request came to (e.g. 接続タイムアウト（SocketTimeoutException）); 応答がありません when nothing is known"
+   },
    "answers": {
     "conflict": {
-     "not_waiting": "もう送る前の確認ではありません（送った・やめた・期限切れ）",
-     "unknown": "前に送れたか分からなかったので、ここからは送りません",
-     "already_sent": "同じ中身を送ったばかりなので、送っていません",
-     "other": "もう送る前の確認ではありません（送った・やめた・期限切れ）"
+     "not_waiting": "確認待ちではありません（HTTP 409 not_waiting。送信済み・キャンセル済み・期限切れ）",
+     "unknown": "前回の送信結果が不明のため送信しません（HTTP 409 unknown）",
+     "already_sent": "同じ内容を送信済みのため送信しません（HTTP 409 already_sent）",
+     "other": "確認待ちではありません（HTTP 409 not_waiting。送信済み・キャンセル済み・期限切れ）"
     },
     "status": {
-     "400": "PC に断られました（形が合いません）。送っていません",
-     "404": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
-     "412": "中身が PC のものと合わないので、送っていません",
-     "429": "今日はもう送れません（1 日の上限）。送っていません",
-     "503": "PC が起動しているところです。送っていません。少し待ってからもう一度"
+     "400": "リクエストを拒否されました。未送信です（HTTP 400）",
+     "404": "送信確認が見つかりません（HTTP 404 no_send。期限切れまたは PC の再起動）",
+     "412": "内容が PC と一致しないため未送信です（HTTP 412）",
+     "429": "1 日の送信上限に達しました。未送信です（HTTP 429）",
+     "503": "PC が起動中のため未送信です（HTTP 503 starting）"
     }
    },
    "when": {
@@ -176,10 +188,16 @@
     "waiting": "state is waiting"
    },
    "refused": {
-    "hash_mismatch": "中身の確かめが合いませんでした。表示しません",
-    "unreadable": "中身を読めませんでした。表示しません",
-    "no_send": "この確認はもうありません（期限が切れたか、PC が起動し直しました）",
-    "no_route": "PC の側で、送る前の確認が使えません"
+    "hash_mismatch": "ハッシュが一致しないため表示しません（SHA-256 不一致）",
+    "unreadable": "内容の形式エラーのため表示しません",
+    "no_send": "送信確認が見つかりません（HTTP 404 no_send。期限切れまたは PC の再起動）",
+    "no_kind": "PC がこの確認の種類に未対応です（HTTP 404 no_kind）",
+    "removed": "この端末の登録が PC にありません（HTTP 401 unauthorized）",
+    "unlinked": "未接続です",
+    "starting": "PC が起動中です（HTTP 503 starting）",
+    "invalid": "確認の種類または id が不正です",
+    "unsupported": "このホストは送信確認画面に未対応です",
+    "lost": "通信エラー: {detail}"
    }
   }
  },
@@ -581,7 +599,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "まだ送っていません。送るを押すまで送られません"
+      "未送信です。「送信」を押すまで送信されません"
      ]
     }
    ]
@@ -654,7 +672,7 @@
      "slot": "send.htmlDropped",
      "heading": "HTML",
      "lines": [
-      "HTML の飾りは落として送ります"
+      "HTML の書式は削除して送信します"
      ]
     },
     {
@@ -668,7 +686,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "まだ送っていません。送るを押すまで送られません"
+      "未送信です。「送信」を押すまで送信されません"
      ]
     }
    ]
@@ -713,7 +731,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "送りました"
+      "送信しました"
      ]
     }
    ]
@@ -758,7 +776,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "送れたか分かりません。Gmail の送信済みを見てください"
+      "送信結果が不明です（state: unknown）。Gmail の送信済みを確認してください"
      ]
     }
    ]
@@ -810,7 +828,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "まだ送っていません。送るを押すまで送られません"
+      "未送信です。「送信」を押すまで送信されません"
      ]
     }
    ]
@@ -876,7 +894,7 @@
      "slot": "send.state",
      "heading": "状態",
      "lines": [
-      "まだ送っていません。送るを押すまで送られません"
+      "未送信です。「送信」を押すまで送信されません"
      ]
     }
    ]

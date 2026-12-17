@@ -185,7 +185,7 @@ object SendWords {
 
     // What GET /v1/sends/{id} could not give.
     fun fetchFailed(why: String, detail: String = "") = when (why) {
-        "no_send" -> "送信確認が見つかりません（HTTP 404。期限切れまたは PC の再起動）"
+        "no_send" -> "送信確認が見つかりません（HTTP 404 no_send。期限切れまたは PC の再起動）"
         "none" -> "PC 側で送信前の確認が無効です（HTTP 404 no_route）"
         "removed" -> "この端末の登録が PC にありません（HTTP 401 unauthorized）"
         "unlinked" -> "未接続です"
@@ -216,7 +216,7 @@ object SendWords {
         "already_sent" -> "同じ内容を送信済みのため送信しません（HTTP 409 already_sent）"
         "starting" -> "PC が起動中のため未送信です（HTTP 503 starting）"
         "cancelled" -> "キャンセルしました（未送信）"
-        "not_waiting" -> "確認待ちではありません（HTTP 409。送信済み・キャンセル済み・期限切れ）"
+        "not_waiting" -> "確認待ちではありません（HTTP 409 not_waiting。送信済み・キャンセル済み・期限切れ）"
         "hash_mismatch" -> "内容が PC と一致しないため未送信です（HTTP 412）"
         "day_limit" -> "1 日の送信上限に達しました。未送信です（HTTP 429）"
         "no_send" -> fetchFailed("no_send")

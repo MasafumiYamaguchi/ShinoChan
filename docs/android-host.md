@@ -60,7 +60,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 ### 信頼画面
 
-`TrustHost`（`MainActivity` の中、主スレッド）。ページの `/confirm/{kind}/{id}` が `ShinoTrust.open` を呼ぶと、道具の overlay を閉じて開けなくし（`AppHost.blocked`）、`FLAG_SECURE` と（Android 12 から）`setHideOverlayWindows(true)` を付け、`GET /v1/trust/{kind}/{id}` を取る。hash が合えば ticket を作り、枠の行（`TrustSlots`）と書き添え（`TrustNote` が通したものだけ）をページへ送る。ページが描いた（`drawn`）後、画面が前にあり窓に focus があれば 0.7 秒で［送信］を有効にする。上に窓が重なったタップは `dispatchTouchEvent` で捨て、ページに `obscured` を知らせる。閉じると、付ける前に無かった守りだけを外す。`send` の通知は `MainActivity` を開き、ページが受ける用意をしていれば信頼画面へ、していなければ 8 秒まで待って `SendActivity` を開く。404 `no_route`（古い PC）も `SendActivity`。決まりは `TrustTest.kt`（`src/__tests__/fixtures/phone-trust-v1.json` の見本を使う）。
+決めるのは `TrustMachine`（Android に頼らない。JVM の試験 `TrustMachineTest.kt`）で、`TrustHost`（`MainActivity` の中）は主スレッド・時計・窓・PC への問い合わせをつなぐだけ。ページの `/confirm/{kind}/{id}` が `ShinoTrust.open` を呼ぶと、道具の overlay を閉じて開けなくし（`AppHost.blocked`）、`FLAG_SECURE` と（Android 12 から）`setHideOverlayWindows(true)` を付け、`GET /v1/trust/{kind}/{id}` を取る。hash が合えば ticket を作り、枠の行（`TrustSlots`）と書き添え（`TrustNote` が通したものだけ）をページへ送る。ページが描いた（`drawn`）後、画面が前にあり窓に focus があれば 0.7 秒で［送信］を有効にする。上に窓が重なったタップは `dispatchTouchEvent` で捨て、ページに `obscured` を知らせる。閉じると、付ける前に無かった守りだけを外す。`send` の通知は書き出さない `TrustRelay` を開き、それが `MainActivity` をこのプロセスだけの合い札（`TrustPass`）付きで開く（`MainActivity` は書き出してあるので、合い札の無い `trust` の extra は捨てる）。ページが受ける用意をしていれば信頼画面へ、していなければ 8 秒まで待って `SendActivity` を開く。404 `no_route`（古い PC）も `SendActivity`。決まりは `TrustTest.kt`（`src/__tests__/fixtures/phone-trust-v1.json` の見本を使う）。
 
 ### 戻る
 
@@ -106,7 +106,17 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 ## まだ確かめていないこと
 
 - **本物のスマホでは一度も動かしていない。**
-- 信頼画面（0.6.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail`・`mailnote`・`maillure`・`mailcc` で、通知から・一覧から開く、0.7 秒、送信・キャンセル・答えが無いときの再送信、道具を開けないこと、`--no-trust` で確認画面に落ちることを見る。
+- 信頼画面（0.6.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。入れた後に実機で見ること:
+  - [ ] `mail`: 一覧から開く・通知から開く（アプリが動いているとき・止まっているとき）。［送信］は描かれてから 0.7 秒押せない。ホームに出て戻る・通知の引き出しを下ろして戻すたびに、また 0.7 秒。
+  - [ ] `mailnote`: 書き添えが「しのの書き添え（確かめていない）」の点線の枠に、値の枠の上に出る。`maillure`: 書き添えが出ない。
+  - [ ] `mailcc`: 宛先が「（なし）」、Cc と Bcc が出る。返信の枠が出ない。
+  - [ ] 長い本文: 240px の枠の中で最後までスクロールでき、画面のスクロールと取り合わない。本文の地の色で、値の枠と見分けられる。
+  - [ ] `--no-trust`: 一覧・通知のどちらからでも確認画面（`SendActivity`）に落ちる。
+  - [ ] 他のアプリの重ねた窓（画面の上に出るアプリ）: Android 12 からは隠れる。隠れない版では、重なったタップが捨てられ「他のアプリのウィンドウが重なっているため操作できません」。
+  - [ ] 最近のアプリの画面とスクリーンショット: 信頼画面が写らない（`FLAG_SECURE`）。閉じた後の会話の画面は、元のとおり写る。
+  - [ ] 信頼画面の間は道具が開かない（「送る前の確認を表示中のため開けません」）。
+  - [ ] 答えが無い送信（PC を止める）: ［再送信］で同じ requestId、PC を戻すと本当の状態が出る。
+  - [ ] 別のアプリから `trust` の extra で `MainActivity` を開いても、信頼画面にならない。
 - 送る前の確認の画面（0.5.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail` で、通知から・一覧から開く、0.7 秒、送る・やめる・答えが無いときの送り直し、`mailbad` で何も出ないことを見る。
 - 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。その一部の計装のテスト（`app/src/androidTest`、`connectedDebugAndroidTest`）は書いただけで、まだ流していない（ビルドもしていない: `androidx.test:runner` を取ってから）。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。

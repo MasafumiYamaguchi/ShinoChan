@@ -39,11 +39,11 @@ class TrustTableTest {
         assertEquals(slots, TrustTable.SEND_SLOTS)
         assertEquals(PC.getString("actionsWhile"), TrustTable.ACTIONS_WHILE)
         assertEquals(
-            PC.getJSONArray("actions").objects().map { listOf(it.getString("action"), it.getString("tone"), it.getString("place")) },
-            TrustTable.SEND_ACTIONS.map { listOf(it.action, it.tone, it.place) },
+            PC.getJSONArray("actions").objects().map {
+                TrustTable.Action(it.getString("action"), it.getString("label"), it.getString("again"), it.getString("tone"), it.getString("place"))
+            },
+            TrustTable.SEND_ACTIONS,
         )
-        // This app's standard labels (the PC's table says やめる・送る).
-        assertEquals(listOf("キャンセル", "送信"), TrustTable.SEND_ACTIONS.map { it.label })
         assertEquals(TRUST.getJSONObject("routes").getString("kind"), TrustRules.KIND.pattern)
         assertEquals(TRUST.getJSONObject("routes").getString("id"), SendRules.ID.pattern)
         assertEquals(TRUST.getString("can"), "trust=1")
@@ -51,13 +51,6 @@ class TrustTableTest {
 }
 
 class TrustSlotsTest {
-    // The PC's lines, but for the words that are this app's: the state's, and HTML's.
-    private fun phoneLines(slot: JSONObject, state: String): List<String> = when (slot.getString("slot")) {
-        "send.state" -> listOf(TrustSlots.stateLine(state))
-        "send.htmlDropped" -> listOf(SendWords.HTML_DROPPED)
-        else -> slot.getJSONArray("lines").strings()
-    }
-
     @Test
     fun `every case - the hash of the bytes as they came, and its slots and lines in order`() {
         assertEquals(6, CASES.size)
@@ -72,7 +65,7 @@ class TrustSlotsTest {
             assertEquals(name, want.map { it.getString("slot") }, slots.map { it.slot })
             assertEquals(name, want.map { it.getString("heading") }, slots.map { it.heading })
             assertEquals(name, want.map { it.optString("frame").ifEmpty { null } }, slots.map { it.frame })
-            assertEquals(name, want.map { phoneLines(it, got.state) }, slots.map { it.lines })
+            assertEquals(name, want.map { it.getJSONArray("lines").strings() }, slots.map { it.lines })
         }
     }
 
@@ -96,6 +89,14 @@ class TrustSlotsTest {
         val d = CASES[0].getJSONObject("detail")
         val got = SendDoor.readTrusted("send", d.getString("id"), 200, d.toString()) as SendDoor.Trusted
         assertEquals(29 * 60_000L + 30_000, got.leftMs)
+    }
+
+    @Test
+    fun `every state's words are the PC's`() {
+        val states = PC.getJSONObject("states")
+        for (state in states.keys()) assertEquals(state, states.getString(state), TrustSlots.stateLine(state))
+        assertEquals(SendRules.STATES, states.keys().asSequence().toSet())
+        assertEquals(PC.getString("stateOther").replace("{state}", "later"), TrustSlots.stateLine("later"))
     }
 
     @Test
@@ -176,7 +177,25 @@ class TrustAnswerTest {
             assertEquals(key, outcome, SendDoor.readSent(code, body.toString()))
             val words = SendWords.outcome(outcome)
             assertTrue("$key $words", words.contains("HTTP $code"))
+            assertEquals(key, answers.getJSONObject(kind).getString(what), words)
         }
+        // What an act came to, in SendActivity's words too: the PC's, {detail} filled.
+        val outcomes = PC.getJSONObject("outcomes")
+        val detail = "接続タイムアウト（SocketTimeoutException）"
+        for (what in outcomes.keys()) {
+            val want = outcomes.getString(what).replace("{detail}", detail)
+            val got = when (what) {
+                "lost" -> SendWords.outcome("lost", detail)
+                "cancel_lost" -> SendWords.cancelLost(detail)
+                "obscured" -> SendWords.OBSCURED
+                "sending_lost" -> SendWords.SENDING_LOST
+                // The page's only (src/a2ui/trust.ts).
+                "app_open", "stale" -> continue
+                else -> SendWords.outcome(what)
+            }
+            assertEquals(what, want, got)
+        }
+        assertEquals(outcomes.getString("cancel_lost").replace("{detail}", "応答がありません"), SendWords.cancelLost())
         // A 409 says its why, or its error.
         assertEquals("already_sent", SendDoor.readSent(409, """{"error":"already_sent"}"""))
         assertEquals("lost", SendDoor.readSent(503, "{}"))
@@ -252,6 +271,22 @@ class TrustTicketTest {
         assertEquals(r1, SendRequests.of(second.id))
         // And SendActivity's, for the same send.
         assertEquals(r1, SendRequests.of("t-trust-a", "from-a-saved-state"))
+    }
+}
+
+class TrustRelayTest {
+    @Test
+    fun `a notification opens the trust screen through a relay no other app can start, with the process's pass`() {
+        val manifest = File(REPO, "android/app/src/main/AndroidManifest.xml").readText()
+        val relay = Regex("""<activity\s+android:name="\.TrustRelay"[^>]*>""").find(manifest)!!.value
+        assertTrue(relay, relay.contains("android:exported=\"false\""))
+        val notices = File(REPO, "android/app/src/main/java/dev/shinochan/app/Notices.kt").readText()
+        assertTrue(notices.contains("TrustRelay.intent("))
+        assertFalse(notices.contains("putExtra(MainActivity.TRUST"))
+        assertTrue(TrustPass.ok(TrustPass.value))
+        assertFalse(TrustPass.ok(null))
+        assertFalse(TrustPass.ok(""))
+        assertFalse(TrustPass.ok(java.util.UUID.randomUUID().toString()))
     }
 }
 

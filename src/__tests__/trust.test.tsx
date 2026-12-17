@@ -54,7 +54,7 @@ test('the fixture is the PC’s, byte for byte (not formatted here)', () => {
     join(process.cwd(), 'src/__tests__/fixtures/phone-trust-v1.json'),
   );
   expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-    '6c13e1f1e205575bbd43a2a3d973e90223a762c4e1e6551d50445bbba261b42c',
+    '00b1c741a96490e80dc8d865cd5488302af1858c5d797ae27082d390ddf4e627',
   );
 });
 
@@ -65,16 +65,8 @@ test('the send kind: the PC’s slots, headings, conditions, order and places', 
   expect(SEND?.title).toBe(PC.title);
   expect(SEND?.slots).toEqual(PC.slots);
   expect(SEND?.actionsWhile).toBe(PC.actionsWhile);
-  expect(
-    SEND?.actions.map(({ action, tone, place }) => ({ action, tone, place })),
-  ).toEqual(
-    PC.actions.map(({ action, tone, place }) => ({ action, tone, place })),
-  );
-  // The words are this app's standard labels (the PC's table says やめる・送る).
-  expect(SEND?.actions.map((a) => [a.label, a.again])).toEqual([
-    ['キャンセル', 'キャンセルを再試行'],
-    ['送信', '再送信'],
-  ]);
+  // Ids, words (and the words once an act got no answer), tones and places.
+  expect(SEND?.actions).toEqual(PC.actions);
   expect(Object.keys(PC.when).sort()).toEqual(
     [...new Set(PC.slots.map((s) => s.when))].sort(),
   );
@@ -168,36 +160,49 @@ const ANSWER: Record<string, string> = {
   'status:503': 'starting',
 };
 
-test('every answer of the PC has its words, with its HTTP status', () => {
+test('every answer, outcome and refusal of the PC: its words, the same here', () => {
   const keys = [
     ...Object.keys(PC.answers.conflict).map((k) => `conflict:${k}`),
     ...Object.keys(PC.answers.status).map((k) => `status:${k}`),
   ];
   expect(keys.sort()).toEqual(Object.keys(ANSWER).sort());
+  const answers: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(PC.answers.conflict).map(([k, v]) => [`conflict:${k}`, v]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(PC.answers.status).map(([k, v]) => [`status:${k}`, v]),
+    ),
+  };
   for (const key of keys) {
     const words = saidWords(`refused:${ANSWER[key]}`);
-    expect(TRUST_SAID[ANSWER[key] as string]).toBe(words);
+    expect([key, words]).toEqual([key, answers[key]]);
     const status = key.startsWith('status:') ? key.slice(7) : '409';
     expect([key, words.includes(`HTTP ${status}`)]).toEqual([key, true]);
   }
-  // The PC's outcomes and states each have words here.
-  for (const o of [
-    'sent',
-    'failed',
-    'unknown',
-    'cancelled',
-    'stale',
-    'obscured',
-  ])
-    expect(TRUST_SAID[o]).toBeTruthy();
-  expect(saidWords('lost:接続タイムアウト（SocketTimeoutException）')).toBe(
-    '通信エラー: 接続タイムアウト（SocketTimeoutException）。送信されたかは不明です（再送信は同じリクエストとして扱われます）',
+  // What an act came to: the PC's words, {detail} filled.
+  const detail = '接続タイムアウト（SocketTimeoutException）';
+  const fill = (w: string, d: string) => w.replace('{detail}', d);
+  for (const [what, words] of Object.entries(PC.outcomes)) {
+    const got =
+      what === 'lost'
+        ? saidWords(`lost:${detail}`)
+        : what === 'cancel_lost'
+          ? saidWords(`lost:${detail}`, true)
+          : saidWords(`refused:${what}`);
+    expect([what, got]).toEqual([what, fill(words, detail)]);
+  }
+  expect(saidWords('lost', true)).toBe(
+    fill(PC.outcomes.cancel_lost, '応答がありません'),
   );
   // A cancel that got no answer never speaks of sending again.
   expect(saidWords('lost', true)).not.toContain('送信');
-  for (const why of Object.keys(PC.refused))
-    if (why !== 'no_route')
-      expect(refusedWords(why)).not.toContain('表示できません（');
+  // Why a screen is not shown.
+  for (const [why, words] of Object.entries(PC.refused))
+    expect([
+      why,
+      why === 'lost' ? refusedWords(`lost:${detail}`) : refusedWords(why),
+    ]).toEqual([why, fill(words, detail)]);
 });
 
 // --- Never reached by the conversation -------------------------------------------------------
@@ -619,28 +624,47 @@ test('a cancel that got no answer offers the cancel again, never a send again', 
     isolate(TRUST_SAID.not_waiting as string),
   );
   expect(label('キャンセルを再試行')).toBeNull();
-  // The host looked again: the PC's state speaks now.
-  await act(async () =>
-    emit(
-      'shinoTrust',
-      show('T1', {
-        state: 'cancelled',
-        waiting: false,
-        slots: CASE.slots
-          .map((s) =>
-            s.slot === 'send.state'
-              ? { ...s, lines: ['キャンセルしました'] }
-              : s,
-          )
-          .filter((s) => s.slot !== 'send.expiresAt'),
-      }),
-    ),
-  );
+  expect(label('送信、無効')).toBeNull();
+  // Only a send that got no answer makes the host read the record again
+  // (TrustMachineTest.kt): after a cancel, the answer is what stays.
   await settle();
-  expect(document.body.textContent).toContain(isolate('キャンセルしました'));
-  expect(document.body.textContent).not.toContain(
+  expect(document.body.textContent).toContain(
     isolate(TRUST_SAID.not_waiting as string),
   );
+});
+
+test('a send that got no answer, then a 503: still the same request again', async () => {
+  withHost();
+  render(
+    <MemoryRouter initialEntries={['/sends', `/confirm/send/${ID}`]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await settle();
+  await act(async () => emit('shinoTrust', show('T1')));
+  await settle();
+  await act(async () =>
+    emit('shinoTrust', JSON.stringify({ t: 'armed', ticket: 'T1', on: true })),
+  );
+  await settle();
+  await tap(label('送信'));
+  await act(async () => answer?.('lost'));
+  await settle();
+  await tap(label('再送信'));
+  // The host gives a 503 after a lost send as lost (the send may have gone).
+  await act(async () => answer?.('lost:HTTP 503 starting'));
+  await settle();
+  expect(label('再送信')).not.toBeNull();
+  expect(document.body.textContent).toContain(
+    isolate(saidWords('lost:HTTP 503 starting')),
+  );
+});
+
+test('every paragraph break is a line feed inside the isolates', () => {
+  for (const br of ['\r\n', '\r', '\u0085', '\u2029', '\u001c', '\n'])
+    expect(isolate(`a${br}b`)).toBe('\u2066a\u2069\n\u2066b\u2069');
+  // A line separator is not a paragraph's end.
+  expect(isolate('a\u2028b')).toBe('\u2066a\u2028b\u2069');
 });
 
 test('what the host says: refused, obscured, stale, an older PC', async () => {

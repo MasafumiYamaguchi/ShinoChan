@@ -101,12 +101,9 @@ object Notices {
         if (!allowed(context)) return
         channels(context)
         // One intent per notice: its own data, so that Android does not take one for another.
-        // A send's opens its trust screen in the page (MainActivity, TrustHost).
+        // A send's opens its trust screen in the page, through TrustRelay (not exported).
         val tapped = if (send != null) {
-            Intent(context, MainActivity::class.java)
-                .setData(Uri.parse("shinochan://send/$id"))
-                .putExtra(MainActivity.TRUST, send)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            TrustRelay.intent(context, send).setData(Uri.parse("shinochan://send/$id"))
         } else {
             Intent(context, MainActivity::class.java)
                 .setData(Uri.parse("shinochan://notice/$id"))
