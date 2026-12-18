@@ -14,6 +14,7 @@ export function StatusHeader() {
   const status = useLink((s) => s.status);
   const presence = useLink((s) => s.presence);
   const thinking = useChat((s) => s.streaming?.thinking ?? false);
+  const unwell = useChat((s) => s.unwell !== null);
   const link = { status, presence };
   return (
     <TopBar
@@ -26,10 +27,12 @@ export function StatusHeader() {
       }
     >
       <view {...probe('top.who')} className={styles.who}>
-        <Avatar size={28} mark={isHere(link) ? 'here' : 'away'} />
+        <Avatar size={28} mark={isHere(link, unwell) ? 'here' : 'away'} />
         <view className={styles.words}>
           <text className={styles.name}>しの</text>
-          <text className={styles.state}>{presenceLine(link, thinking)}</text>
+          <text className={styles.state}>
+            {presenceLine(link, thinking, unwell)}
+          </text>
         </view>
       </view>
     </TopBar>

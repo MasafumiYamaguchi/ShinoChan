@@ -54,8 +54,9 @@ export type Mine = {
   // What became of it, when that is not simply a reply.
   note: 'silent' | 'failed' | 'stopped' | null;
   // Why it failed: too big to send ('too-big'), the PC's 400 ('refused') or 413
-  // ('too-large'), the turn ended failed ('turn'), the PC lost it ('gone'), or it ended
-  // without its done event ('no-done').
+  // ('too-large'), the turn ended failed ('turn'), the PC lost it ('gone'), it ended
+  // without its done event ('no-done'), or something inside the PC is down ('unwell': the
+  // band above the message box says it, not a line under the message).
   cause?: FailCause;
   // A button of a surface was pressed: text is what it says.
   action?: Action;
@@ -105,6 +106,12 @@ type ChatState = {
   draftRev: number;
   // The picture that goes with it.
   photo: Photo | null;
+  // Something inside the PC is down (done's cause 'unwell'): the PC's one line of the cause,
+  // until the next message is sent or a turn ends well.
+  unwell: string | null;
+  // The PC holds a call until it is confirmed here (its trust screen, /confirm/approve/{id}):
+  // until it is answered, or its two minutes are over.
+  approving: { id: string; turnId: string } | null;
   type: (text: string) => void;
   send: () => void;
   stop: () => void;
@@ -118,7 +125,8 @@ export type FailCause =
   | 'too-large'
   | 'turn'
   | 'gone'
-  | 'no-done';
+  | 'no-done'
+  | 'unwell';
 
 // What a failed message says (src/screens/talk/Messages.tsx), and the toast for a turn that
 // failed with no message of this phone's.
@@ -130,7 +138,21 @@ export const FAILED_WORDS: Record<FailCause, string> = {
   turn: '応答の生成に失敗しました（done: failed）',
   gone: 'PC 側で会話のターンが失われました（HTTP 404/410。PC の再起動など）',
   'no-done': '応答が完了通知なしで終了しました（done イベントなし）',
+  unwell: '体調が悪いそうです',
 };
+// The band's words while something inside the PC is down.
+export const UNWELL_TITLE = '体調が悪いそうです';
+// How long the PC holds a call for its confirmation (S1-PHONE-AGENT §4.4).
+export const APPROVE_MS = 2 * 60_000;
+let approveTimer: ReturnType<typeof setTimeout> | null = null;
+// The held call is over here: answered, gone, or its time is up.
+export function approvalOver(id?: string) {
+  const now = useChat.getState().approving;
+  if (!now || (id !== undefined && now.id !== id)) return;
+  if (approveTimer) clearTimeout(approveTimer);
+  approveTimer = null;
+  useChat.setState({ approving: null });
+}
 
 export const MAX_TEXT = 2000;
 export const MAX_ACTION = 4000;
@@ -165,6 +187,8 @@ export const useChat = create<ChatState>((set, get) => ({
   draft: '',
   draftRev: 0,
   photo: null,
+  unwell: null,
+  approving: null,
 
   type: (draft) => set({ draft }),
 
@@ -447,6 +471,9 @@ function say(
   app?: AppFrom,
 ) {
   const id = nextId();
+  // A new turn: the PC drops a call it held (the owner's next turn), and says anew how it is.
+  approvalOver();
+  useChat.setState({ unwell: null });
   // Too big for the contract: it would be refused, so it is not sent.
   const tooBig = !!action && !fits(action);
   useChat.setState((s) => ({
@@ -715,6 +742,12 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
   } else if (event.type === 'ui') {
     // Shown under her reply to this turn, once it is whole.
     applyUi(event.messages, { turnId, anchor: streaming.id });
+  } else if (event.type === 'approve') {
+    // A call the PC holds until it is confirmed here: its trust screen opens (src/Host.tsx).
+    if (approveTimer) clearTimeout(approveTimer);
+    const id = event.id;
+    useChat.setState({ approving: { id, turnId } });
+    approveTimer = setTimeout(() => approvalOver(id), APPROVE_MS);
   } else if (event.type === 'app') {
     // An app she was asked for: its card, under her reply.
     addCard({
@@ -836,9 +869,15 @@ function finish() {
           },
         ],
       }));
-    const cause = endedBy ?? 'turn';
+    const unwell =
+      reason === 'failed' && ending?.cause === 'unwell' && !endedBy;
+    const cause = unwell ? 'unwell' : (endedBy ?? 'turn');
     endedBy = null;
-    if (reason === 'failed' && !asked) tellMe(FAILED_WORDS[cause]);
+    // One message for one cause: the band says it (with the PC's line), nothing else does;
+    // a turn that ends well takes it away.
+    if (unwell) useChat.setState({ unwell: ending?.detail ?? '' });
+    else if (reason === 'stop') useChat.setState({ unwell: null });
+    if (reason === 'failed' && !asked && !unwell) tellMe(FAILED_WORDS[cause]);
     if (asked && reason === 'failed')
       patchMine(asked.id, { note: 'failed', cause });
     else if (asked && !full && !asked.note)
@@ -878,6 +917,8 @@ useLink.subscribe((now, before) => {
 // For the tests and the dev scenes: an empty conversation, nothing going on.
 export function resetChat() {
   exchange++;
+  if (approveTimer) clearTimeout(approveTimer);
+  approveTimer = null;
   if (typist) clearTimeout(typist);
   typist = null;
   ending = null;

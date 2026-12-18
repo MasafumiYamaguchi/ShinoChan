@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { lastFailure } from '../door/client.js';
 import { AddSheet } from '../overlays/AddSheet.js';
 import { ForgetSheet, type Pressed } from '../overlays/ForgetSheet.js';
-import { useChat } from '../state/chat.js';
+import { UNWELL_TITLE, useChat } from '../state/chat.js';
 import { checkNow, type LinkPresence, useLink } from '../state/link.js';
 import { setLooking, useNotices } from '../state/notices.js';
 import { waitingCount, waitingTitle } from '../state/sends.js';
@@ -45,6 +45,10 @@ export function Talk() {
     return () => setLooking(false);
   }, []);
   const said = useUi((s) => s.said);
+  // Something inside the PC is down: its one line of the cause (null: it is not).
+  const unwell = useChat((s) => s.unwell);
+  // A call the PC holds for this phone's 「実行」 (its screen opened by itself; this reopens it).
+  const approving = useChat((s) => s.approving);
   const lift = useDockLift();
   const [dock, setDock] = useState(DOCK_HEIGHT);
 
@@ -69,6 +73,17 @@ export function Talk() {
         <Dock lift={lift} onHeight={setDock}>
           {said ? (
             <Notice icon="chat" title={said} />
+          ) : approving ? (
+            <Notice
+              icon="warning"
+              title="実行前の確認"
+              action={{
+                label: '確認',
+                onTap: () => nav(`/confirm/approve/${approving.id}`),
+              }}
+            />
+          ) : unwell !== null && presence.state === 'ready' ? (
+            <Notice icon="warning" title={UNWELL_TITLE} sub={unwell} />
           ) : waiting > 0 ? (
             <Notice
               icon="warning"

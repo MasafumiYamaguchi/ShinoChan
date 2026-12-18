@@ -49,6 +49,7 @@ const SCENES = [
   'chat+stopped',
   'chat+silent',
   'chat+failed',
+  'chat+unwell',
   'chat+forgotten',
   'chat+photo',
   'chat+busy',

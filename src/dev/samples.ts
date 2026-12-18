@@ -152,6 +152,15 @@ export const SAMPLES: Record<string, () => void> = {
     chat([...SAMPLE_CHAT, me(1, 'うん', { note: 'silent' })]),
   'chat+failed': () =>
     chat([...SAMPLE_CHAT, me(1, 'ありがとう', { note: 'failed' })]),
+  // Something inside the PC is down (done's cause 'unwell', the design's 「体調が悪いそうです」).
+  'chat+unwell': () =>
+    chat(
+      [
+        ...SAMPLE_CHAT,
+        me(1, 'もう一杯もらっていい？', { note: 'failed', cause: 'unwell' }),
+      ],
+      { unwell: 'Claude API: HTTP 529（overloaded_error）' },
+    ),
   'chat+forgotten': () =>
     chat([
       ...SAMPLE_CHAT,

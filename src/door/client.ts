@@ -12,6 +12,8 @@ export const PHONE_KV_APP_MAX = 256 * 1024;
 export const PHONE_REMIND_TEXT_MAX = 100;
 export const SHINO_CATALOG_1 = 'urn:shinochan:a2ui:catalog:shino-1';
 export const APP_ID = /^a_[0-9a-z]{8}$/;
+// The PC's one line of why it could not answer (done's detail).
+export const DETAIL_MAX = 120;
 // A job's name goes into a URL: letters, digits, _ and - only.
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -20,13 +22,22 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // sends: the host has the confirm screen for her mails (docs/connection.md, 「送る前の確認」).
 // trust: the page draws trust screens with the host's values (「信頼画面」); said beside sends
 // while the host keeps its own screen (0.6.x).
-export type Can = { ui?: 'basic' | 'shino-1'; apps?: 1; sends?: 1; trust?: 1 };
+// approve: the trust screen of kind approve (実行前の確認) - the PC asks before a call it holds
+// (S1-PHONE-AGENT §4.4); a phone that does not say it is never asked (the PC refuses the call).
+export type Can = {
+  ui?: 'basic' | 'shino-1';
+  apps?: 1;
+  sends?: 1;
+  trust?: 1;
+  approve?: 1;
+};
 export const canHeader = (can: Can): string =>
   [
     can.ui ? `ui=${can.ui}` : '',
     can.apps ? 'apps=1' : '',
     can.sends ? 'sends=1' : '',
     can.trust ? 'trust=1' : '',
+    can.approve ? 'approve=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -197,7 +208,17 @@ export type TurnEvent =
       id: string | null;
       job: string | null;
     }
-  | { n: number; type: 'done'; reason: 'stop' | 'cancelled' | 'failed' };
+  // The PC holds a call until it is confirmed here: its trust screen (/confirm/approve/{id}).
+  | { n: number; type: 'approve'; id: string }
+  // cause 'unwell': something inside the PC is down (the Claude API, its credit, ...); detail
+  // is the PC's one line of the cause.
+  | {
+      n: number;
+      type: 'done';
+      reason: 'stop' | 'cancelled' | 'failed';
+      cause?: 'unwell';
+      detail?: string;
+    };
 
 // 'lost': no answer from her side (no signal, the PC is off). The request may have arrived.
 // 'removed': the PC does not know this phone's token.
@@ -413,13 +434,22 @@ function readEvent(e: unknown): TurnEvent | null {
     if (v.op === 'open' ? !id : !job) return null;
     return { n, type: 'app', op: v.op, name: oneLine(v.name, 40), id, job };
   }
-  if (v.type === 'done')
-    return {
-      n,
-      type: 'done',
-      reason:
-        v.reason === 'stop' || v.reason === 'cancelled' ? v.reason : 'failed',
-    };
+  if (
+    v.type === 'approve' &&
+    typeof v.id === 'string' &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(v.id)
+  )
+    return { n, type: 'approve', id: v.id };
+  if (v.type === 'done') {
+    const reason =
+      v.reason === 'stop' || v.reason === 'cancelled' ? v.reason : 'failed';
+    // The cause only with a failure; its line made one line and short (the PC's words).
+    const detail =
+      typeof v.detail === 'string' ? oneLine(v.detail, DETAIL_MAX) : '';
+    return reason === 'failed' && v.cause === 'unwell'
+      ? { n, type: 'done', reason, cause: 'unwell', detail }
+      : { n, type: 'done', reason };
+  }
   // A kind added after this app was built: nothing to do for it.
   return null;
 }

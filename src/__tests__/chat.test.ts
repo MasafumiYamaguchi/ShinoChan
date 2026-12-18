@@ -4,6 +4,7 @@ import { type Action, actionOf, type Component } from '../a2ui/model';
 import { resetApps, useApps } from '../state/apps';
 import { forget } from '../state/book';
 import {
+  APPROVE_MS,
   act,
   canResend,
   follow,
@@ -14,6 +15,7 @@ import {
   sendFromApp,
   showPhoto,
   TICK_MS,
+  UNWELL_TITLE,
   useChat,
 } from '../state/chat';
 import { checkNow, resetLink, setShown, useLink } from '../state/link';
@@ -330,6 +332,82 @@ test('the turn is lost but she kept it: the history has both', async () => {
   await settle();
   expect(texts()).toEqual(['ただいま', 'おかえりなさい。']);
   expect(useChat.getState().messages[0]).toMatchObject({ note: null });
+});
+
+test('the PC unwell: one line, in the band; 再送信 stays; gone with a turn that ends well', async () => {
+  answer('turns', [202, { turnId: 't1' }], [202, { turnId: 't2' }]);
+  const unwell = {
+    n: 1,
+    type: 'done',
+    reason: 'failed',
+    cause: 'unwell',
+    detail: 'Claude API: HTTP 529（overloaded_error）\n',
+  };
+  answer('events', events([unwell], 1, true));
+  says('ねえ');
+  await settle();
+  const mine = useChat.getState().messages[0] as Mine;
+  expect(mine).toMatchObject({ note: 'failed', cause: 'unwell' });
+  expect(canResend(mine)).toBe(true);
+  expect(useChat.getState().unwell).toBe(
+    'Claude API: HTTP 529（overloaded_error）',
+  );
+  // Not said again as a line of its own.
+  expect(useUi.getState().said).toBeNull();
+  expect(UNWELL_TITLE).toBe('体調が悪いそうです');
+  // Sent again: the band goes; a turn that ends well does not bring it back.
+  answer('events', events([text(1, 'はい。'), done(2)], 2, true));
+  useChat.getState().resend(mine.id);
+  expect(useChat.getState().unwell).toBeNull();
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().unwell).toBeNull();
+  // A failure without the cause (an older PC): the failure's line, no band.
+  answer('turns', [202, { turnId: 't3' }]);
+  answer('events', events([done(1, 'failed')], 1, true));
+  says('もう一度');
+  await settle();
+  expect(useChat.getState().unwell).toBeNull();
+  expect(useChat.getState().messages.at(-1)).toMatchObject({
+    note: 'failed',
+    cause: 'turn',
+  });
+});
+
+test('a call the PC holds: noted with its turn; over with the next message or its two minutes', async () => {
+  answer('turns', [202, { turnId: 't1' }], [202, { turnId: 't2' }]);
+  const id = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b001';
+  answer(
+    'events',
+    events(
+      [text(1, '確かめてください。'), { n: 2, type: 'approve', id }, done(3)],
+      3,
+      true,
+    ),
+  );
+  says('部屋でまとめて');
+  await settle(TICK_MS * 20);
+  expect(useChat.getState().approving).toEqual({ id, turnId: 't1' });
+  // A malformed one is not taken (an older app ignores the type altogether).
+  await settle(APPROVE_MS);
+  expect(useChat.getState().approving).toBeNull();
+  answer(
+    'events',
+    events([{ n: 1, type: 'approve', id: '../x' }, done(2)], 2, true),
+  );
+  says('もう一度');
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().approving).toBeNull();
+});
+
+test('a new message drops the call the PC held', async () => {
+  answer('turns', [202, { turnId: 't1' }], [202, { turnId: 't2' }]);
+  const id = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b002';
+  answer('events', events([{ n: 1, type: 'approve', id }, done(2)], 2, true));
+  says('a');
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().approving?.id).toBe(id);
+  says('b');
+  expect(useChat.getState().approving).toBeNull();
 });
 
 test('an answer that was coming when the app was closed is followed', async () => {

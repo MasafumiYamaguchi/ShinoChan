@@ -43,9 +43,12 @@ export const yen = (n: number) =>
 export const dollars = (n: number) => `$${n.toFixed(2)}`;
 
 // The line under her name.
+// unwell: something inside the PC is down (the last turn's done said so): she is there,
+// but cannot answer well.
 export function presenceLine(
   link: { status: string; presence: LinkPresence },
   thinking: boolean,
+  unwell = false,
 ): string {
   if (link.status !== 'linked') return '未接続';
   switch (link.presence.state) {
@@ -58,13 +61,17 @@ export function presenceLine(
     case 'busy':
       return 'PC で会話中';
     default:
-      return thinking ? '考えています' : 'オンライン';
+      return thinking ? '考えています' : unwell ? '体調不良' : 'オンライン';
   }
 }
 
-export const isHere = (link: { status: string; presence: LinkPresence }) =>
+export const isHere = (
+  link: { status: string; presence: LinkPresence },
+  unwell = false,
+) =>
   link.status === 'linked' &&
-  (link.presence.state === 'ready' || link.presence.state === 'busy');
+  ((link.presence.state === 'ready' && !unwell) ||
+    link.presence.state === 'busy');
 
 // A network error by the exception the Android host names (HttpService.kt, OkHttp).
 const NET: [RegExp, string][] = [

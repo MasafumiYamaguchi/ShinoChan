@@ -7,8 +7,15 @@ import { App } from '../App';
 import { SAMPLES, showSample } from '../dev/samples';
 import { ForgetSheet } from '../overlays/ForgetSheet';
 import { OptionSheet } from '../overlays/OptionSheet';
+import { noteOf } from '../screens/talk/Messages';
 import { openDay, resetBook, useBook } from '../state/book';
-import { resetChat, resume, useChat } from '../state/chat';
+import {
+  canResend,
+  FAILED_WORDS,
+  resetChat,
+  resume,
+  useChat,
+} from '../state/chat';
 import { resetLink, useLink } from '../state/link';
 import { useUi } from '../state/ui';
 import { THEME_MODES, useTheme } from '../theme/store';
@@ -81,6 +88,22 @@ test('every screen renders', async () => {
   }
 });
 
+test('being unwell is said once, in the band: no line under the message, 再送信 kept', () => {
+  const failed = {
+    id: 'm',
+    role: 'me',
+    text: 'ねえ',
+    photo: null,
+    at: 0,
+    turnId: 't',
+    read: true,
+    note: 'failed',
+  } as const;
+  expect(noteOf({ ...failed, cause: 'unwell' })).toBeNull();
+  expect(noteOf({ ...failed, cause: 'turn' })).toBe(FAILED_WORDS.turn);
+  expect(canResend({ ...failed, cause: 'unwell' })).toBe(true);
+});
+
 test('each state of the conversation says what it is', () => {
   const says: Record<string, string[]> = {
     connect: ['しのに接続', 'ペアリングコード'],
@@ -98,6 +121,11 @@ test('each state of the conversation says what it is', () => {
     'chat+stopped': ['オンライン'],
     'chat+silent': ['オンライン'],
     'chat+failed': ['オンライン'],
+    'chat+unwell': [
+      '体調不良',
+      '体調が悪いそうです',
+      'Claude API: HTTP 529（overloaded_error）',
+    ],
     'chat+forgotten': ['オンライン'],
     'chat+photo': ['オンライン'],
     'chat+busy': ['PC で会話中です', 'PC で会話中'],
@@ -110,6 +138,11 @@ test('each state of the conversation says what it is', () => {
     showSample(scene);
     const { getAllByText, unmount } = renderAt('/');
     for (const w of words) expect(getAllByText(w).length).toBeGreaterThan(0);
+    // One message for one cause: being unwell is not said as a failure too.
+    if (scene === 'chat+unwell')
+      expect(document.body.textContent).not.toContain(
+        '応答の生成に失敗しました',
+      );
     unmount();
   }
 });

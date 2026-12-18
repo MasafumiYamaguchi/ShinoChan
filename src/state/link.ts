@@ -135,12 +135,13 @@ type Kept = { place: string; token: string };
 
 // What this phone can draw and open, as the PC is told: the shino-1 catalog always (this
 // app draws it), apps where the host can open them, mails to confirm where the host has
-// the confirm screen.
+// the confirm screen, the PC's held calls where it has the trust screens.
 export const phoneCan = (): Can => ({
   ui: 'shino-1',
   ...(apps.canOpen() ? { apps: 1 } : {}),
   ...(sends.available ? { sends: 1 } : {}),
-  ...(trust.available ? { trust: 1 } : {}),
+  // The host's trust screens show the PC's held calls too (実行前の確認).
+  ...(trust.available ? { trust: 1, approve: 1 } : {}),
 });
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {

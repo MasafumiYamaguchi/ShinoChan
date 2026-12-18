@@ -26,12 +26,15 @@ const NOTE: Record<NonNullable<Mine['note']>, string> = {
   failed: '送信に失敗しました',
   stopped: '停止しました',
 };
-const noteOf = (m: Mine) =>
-  m.note === 'failed' && m.cause
-    ? FAILED_WORDS[m.cause]
-    : m.note
-      ? NOTE[m.note]
-      : null;
+// The PC being unwell is said once, in the band above the message box: no line here.
+export const noteOf = (m: Mine) =>
+  m.note === 'failed' && m.cause === 'unwell'
+    ? null
+    : m.note === 'failed' && m.cause
+      ? FAILED_WORDS[m.cause]
+      : m.note
+        ? NOTE[m.note]
+        : null;
 
 export const MyMessage = memo(function MyMessage({
   message,
@@ -46,6 +49,7 @@ export const MyMessage = memo(function MyMessage({
   onTap?: () => void;
 }) {
   const { id, text, photo, read, note } = message;
+  const said = noteOf(message);
   return (
     <view className={styles.meRow}>
       {photo ? (
@@ -76,7 +80,7 @@ export const MyMessage = memo(function MyMessage({
           </view>
         ) : null}
       </view>
-      {note ? <text className={styles.meNote}>{noteOf(message)}</text> : null}
+      {said ? <text className={styles.meNote}>{said}</text> : null}
       {note === 'failed' && canResend(message) ? <Again id={id} /> : null}
     </view>
   );
