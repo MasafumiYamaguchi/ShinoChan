@@ -7,8 +7,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 
-// The trust screen (docs/connection.md, 「信頼画面」): the confirm of a mail drawn by the page
-// at /confirm/{kind}/{id}, with values that only come from here. The host reads the PC's record
+// The trust screen (docs/connection.md, 「信頼画面」): the confirm of a mail, or of a call the PC
+// holds (approve, S1-PHONE-AGENT §4.4), drawn by the page at /confirm/{kind}/{id}, with values that only come from here. The host reads the PC's record
 // itself (SendDoor.trust), checks its hash, and gives the page a table of slots that nothing
 // else on the page can write. Its rules, apart from Android, are tested against the PC's
 // fixture (src/__tests__/fixtures/phone-trust-v1.json) in TrustTest.kt; TrustHost.kt is the
@@ -18,7 +18,7 @@ object TrustRules {
     const val PATH = "/v1/trust"
     const val VERSION = 1
     val KIND = Regex("^[a-z]{1,16}$")
-    val KINDS = setOf("send")
+    val KINDS = setOf("send", "approve")
 
     // An ISO time of the PC's, in ms; null when it is not one.
     fun time(text: String): Long? = try {
@@ -57,8 +57,65 @@ object TrustTable {
         Action("send.confirm", SendWords.SEND, SendWords.AGAIN, "strong", "end"),
     )
 
+    const val APPROVE_TITLE = "実行前の確認"
+
+    val APPROVE_SLOTS = listOf(
+        Slot("approve.title", "操作", "always"),
+        Slot("approve.lines", "内容", "always", frame = "scroll"),
+        Slot("approve.expiresAt", "期限", "waiting"),
+        Slot("approve.state", "状態", "always"),
+    )
+
+    val APPROVE_ACTIONS = listOf(
+        Action("approve.cancel", SendWords.CANCEL, SendWords.CANCEL_AGAIN, "plain", "start"),
+        Action("approve.yes", ApproveRules.YES, ApproveRules.YES_AGAIN, "strong", "end"),
+    )
+
     // The actions are there only in this state.
     const val ACTIONS_WHILE = "waiting"
+}
+
+// A call the PC holds until it is confirmed here (S1-PHONE-AGENT §4.4): what the PC made from
+// the held call itself (the tool, a title, its lines), never her words about it.
+data class ApproveView(val tool: String, val title: String, val lines: List<String>)
+
+object ApproveRules {
+    const val YES = "実行"
+    const val YES_AGAIN = "実行を再試行"
+    const val WAITING = "未実行です。「実行」を押すまで実行されません"
+    const val NO_LINES = "（なし）"
+    private val TOOL = Regex("^[a-z_]{1,64}$")
+    private val KEYS = setOf("kind", "tool", "title", "lines")
+
+    fun stateOf(state: String) = if (state == "waiting") WAITING else "実行できない状態です（state: $state）"
+
+    // A line may break into paragraphs (the page closes each); nothing else unseen.
+    private fun shown(text: String) = !SendRules.hidden(text.replace('\n', ' '))
+
+    // What the screen shows, read from the canonical string after its hash matched: exactly the
+    // PC's keys (the bytes are the PC's: the hash says so); null when it is not one (then nothing
+    // is shown).
+    fun read(canonical: String): ApproveView? = try {
+        val o = org.json.JSONObject(canonical)
+        val keys = o.keys().asSequence().toSet()
+        if (keys != KEYS || o.opt("kind") != "approve") {
+            null
+        } else {
+            val tool = o.opt("tool") as? String
+            val title = o.opt("title") as? String
+            val list = o.opt("lines") as? org.json.JSONArray
+            val lines = list?.let { l -> (0 until l.length()).map { l.opt(it) as? String } }
+            if (tool == null || !TOOL.matches(tool) || title == null || title.isEmpty() || SendRules.hidden(title) ||
+                lines == null || lines.any { it == null || !shown(it) }
+            ) {
+                null
+            } else {
+                ApproveView(tool, title, lines.filterNotNull())
+            }
+        }
+    } catch (e: org.json.JSONException) {
+        null
+    }
 }
 
 // One slot as the page draws it: each line one value (a recipient, the subject, the body).
@@ -97,6 +154,19 @@ object TrustSlots {
             else -> emptyList()
         }
         return TrustTable.SEND_SLOTS.filter { on[it.`when`] == true }.map { TrustSlot(it.slot, it.heading, lines(it.slot), it.frame) }
+    }
+
+    // The approve kind's slots, in the table's order (the PC's approveSlots).
+    fun approve(card: ApproveView, state: String, leftMs: Long): List<TrustSlot> {
+        val on = mapOf("always" to true, "waiting" to (state == "waiting"))
+        fun lines(slot: String): List<String> = when (slot) {
+            "approve.title" -> listOf(card.title)
+            "approve.lines" -> card.lines.ifEmpty { listOf(ApproveRules.NO_LINES) }
+            "approve.expiresAt" -> listOf("あと ${minutesLeft(leftMs)} 分")
+            "approve.state" -> listOf(ApproveRules.stateOf(state))
+            else -> emptyList()
+        }
+        return TrustTable.APPROVE_SLOTS.filter { on[it.`when`] == true }.map { TrustSlot(it.slot, it.heading, lines(it.slot), it.frame) }
     }
 }
 

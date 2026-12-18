@@ -50,7 +50,7 @@ private class FakePorts : TrustPorts {
     val onPage = mutableListOf<String>()
 
     class Fetch(val kind: String, val id: String, val back: (SendDoor.Fetched, Long, String) -> Unit)
-    class Act(val id: String, val hash: String?, val requestId: String?, val back: (String, String) -> Unit)
+    class Act(val id: String, val hash: String?, val requestId: String?, val back: (String, String) -> Unit, val answer: String? = null)
     class Timer(val at: Long, val run: () -> Unit) {
         var gone = false
     }
@@ -69,6 +69,9 @@ private class FakePorts : TrustPorts {
     }
     override fun cancel(id: String, back: (String, String) -> Unit) {
         acts.addLast(Act(id, null, null, back))
+    }
+    override fun approve(id: String, hash: String, answer: String, back: (String, String) -> Unit) {
+        acts.addLast(Act(id, hash, null, back, answer))
     }
     override fun later(ms: Long, run: () -> Unit): () -> Unit {
         val t = Timer(now + ms, run)
@@ -538,5 +541,95 @@ class TrustMachineTest {
         assertTrue(ports.fetches.isEmpty())
         ports.advance(TrustMachine.TICK_MS * 2)
         assertEquals(1, ports.fetches.size)
+    }
+
+    // --- A call the PC holds (approve, S1-PHONE-AGENT §4.4) ---------------------------------
+
+    private val approveCase = FIXTURE.getJSONObject("approve").getJSONArray("cases").getJSONObject(0).getJSONObject("detail")
+    private val aid = approveCase.getString("id")
+    private val turn = "4f6c1d2e-8a9b-4c3d-9e0f-112233445566"
+    private fun approveTrusted() = SendDoor.readTrusted("approve", aid, 200, approveCase.toString()) as SendDoor.Trusted
+
+    private fun openApprove(): String {
+        m.begin("approve", aid)
+        ports.answerFetch(approveTrusted())
+        val ticket = ports.ticket()
+        m.drawn(ticket)
+        m.resumed(true)
+        m.focused(true)
+        ports.advance(SendRules.WAIT_MS)
+        return ticket
+    }
+
+    @Test
+    fun `approve - its slots, 実行 after the wait, the answer with the card's hash, the turn it started`() {
+        val ticket = openApprove()
+        val show = ports.last("show")!!
+        assertEquals("approve", show.getString("kind"))
+        val slots = show.getJSONArray("slots")
+        assertEquals(listOf("approve.title", "approve.lines", "approve.expiresAt", "approve.state"), (0 until slots.length()).map { slots.getJSONObject(it).getString("slot") })
+        assertTrue(ports.armed())
+        val out = results()
+        m.act(ticket, "send.confirm") { out += it }
+        assertEquals("refused:action", out.last())
+        m.act(ticket, "approve.yes") { out += it }
+        val asked = ports.acts.first()
+        assertEquals(aid, asked.id)
+        assertEquals(approveCase.getString("hash"), asked.hash)
+        assertEquals("yes", asked.answer)
+        // She is answering: held still, the same answer can go again.
+        ports.answerAct("answering")
+        assertEquals("refused:answering", out.last())
+        ports.advance(SendRules.WAIT_MS)
+        m.act(ticket, "approve.yes") { out += it }
+        ports.answerAct("lost", "接続タイムアウト（SocketTimeoutException）")
+        assertEquals("lost:接続タイムアウト（SocketTimeoutException）", out.last())
+        ports.advance(SendRules.WAIT_MS)
+        m.act(ticket, "approve.yes") { out += it }
+        ports.answerAct("approved:$turn")
+        assertEquals("approved:$turn", out.last())
+        m.act(ticket, "approve.yes") { out += it }
+        assertEquals("refused:not_waiting", out.last())
+    }
+
+    @Test
+    fun `approve - cancel answers no, expired is over, gone before it is shown is said, never the host's own screen`() {
+        var ticket = openApprove()
+        val out = results()
+        m.act(ticket, "approve.cancel") { out += it }
+        assertEquals("no", ports.acts.first().answer)
+        ports.answerAct("expired")
+        assertEquals("refused:expired", out.last())
+        m.close("approve", aid)
+        // Its two minutes: the record asked again says it is gone.
+        ticket = openApprove()
+        ports.advance(2 * 60_000L)
+        ports.answerFetch(SendDoor.Fetched.No("expired"))
+        assertEquals("expired", ports.last("said")!!.getString("what"))
+        m.act(ticket, "approve.yes") { out += it }
+        assertEquals("refused:not_waiting", out.last())
+        m.close("approve", aid)
+        m.begin("approve", aid)
+        ports.answerFetch(SendDoor.Fetched.No("expired"))
+        assertEquals("expired", ports.last("refused")!!.getString("why"))
+        m.begin("approve", aid)
+        ports.answerFetch(SendDoor.Fetched.No("none"))
+        assertEquals("none", ports.last("refused")!!.getString("why"))
+        assertTrue(ports.fallbacks.isEmpty())
+    }
+
+    @Test
+    fun `approve - a card that is not the PC's shape is not shown`() {
+        for (canonical in listOf(
+            "{\"kind\":\"send\",\"tool\":\"room_start\",\"title\":\"x\",\"lines\":[]}",
+            "{\"kind\":\"approve\",\"tool\":\"room_start\",\"title\":\"x\",\"lines\":[],\"more\":1}",
+            "{\"kind\":\"approve\",\"tool\":\"room_start\",\"title\":\"x\u202e\",\"lines\":[]}",
+            "{\"kind\":\"approve\",\"tool\":\"room_start\",\"title\":\"x\",\"lines\":[1]}",
+        )) {
+            m.begin("approve", aid)
+            val d = JSONObject(approveCase.toString()).put("canonical", canonical).put("hash", sha256(canonical))
+            ports.answerFetch(SendDoor.readTrusted("approve", aid, 200, d.toString()))
+            assertEquals(canonical, "unreadable", ports.last("refused")!!.getString("why"))
+        }
     }
 }

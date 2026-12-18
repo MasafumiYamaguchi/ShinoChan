@@ -916,6 +916,18 @@ test('the approve screen: expired (HTTP 410) is said, and nothing more can be do
     isolate(saidWords('refused:expired', false, 'approve')),
   );
   expect(label('実行')).toBeNull();
+  // Its two minutes over while it is up: the host says so, and the buttons go.
+  await act(async () => emit('shinoTrust', showApprove('A2')));
+  await settle();
+  expect(label('キャンセル')).not.toBeNull();
+  await act(async () =>
+    emit(
+      'shinoTrust',
+      JSON.stringify({ t: 'said', ticket: 'A2', what: 'expired' }),
+    ),
+  );
+  await settle();
+  expect(label('キャンセル')).toBeNull();
   // A record already gone is said so before anything is shown.
   await act(async () =>
     emit(

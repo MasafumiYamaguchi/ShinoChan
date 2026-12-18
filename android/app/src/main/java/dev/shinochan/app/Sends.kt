@@ -297,6 +297,16 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return noted(code, text, readCancelled(code, text))
     }
 
+    // The answer to a call the PC holds (S1-PHONE-AGENT §4.4): POST /v1/approvals/{id}
+    // {answer, hash}. One of the outcomes of readApproved. The same answer again is the same
+    // to the PC (it gives the turn of the first).
+    fun approve(id: String, hash: String, answer: String): String {
+        if (!SendRules.ID.matches(id) || answer !in setOf("yes", "no")) return "bad_request"
+        val body = JSONObject().put("answer", answer).put("hash", hash).toString()
+        val (code, text) = at("$APPROVALS/$id", "POST", body) ?: return "unlinked"
+        return noted(code, text, readApproved(code, text))
+    }
+
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
@@ -325,6 +335,8 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
 
     companion object {
         const val PATH = "/v1/sends"
+        const val APPROVALS = "/v1/approvals"
+        private val TURN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
         const val SURFACE = "X-Shino-Surface"
         const val CONFIRM = "confirm"
         const val CALL_TIMEOUT_S = 30L
@@ -391,6 +403,8 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
                         code == 404 && error == "no_route" -> "none"
                         code == 404 && error == "no_kind" -> "no_kind"
                         code == 404 && error == "no_send" -> "no_send"
+                        // A call the PC held: answered, expired or dropped.
+                        code == 410 -> "expired"
                         code == 503 && error == "starting" -> "starting"
                         else -> "lost"
                     },
@@ -410,6 +424,35 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
                 else -> return Fetched.No("lost")
             }
             return Trusted(kind, id, canonical, hash, state, expiresAt - now, note)
+        }
+
+        // 'approved:<turnId>' / 'declined:<turnId>' (the turn the answer started, for the page
+        // to follow), or why not: expired (410), hash_mismatch (412), answering (409 busy: the
+        // call is held still), sleeping (423), starting (503), bad_request (400), removed,
+        // none (404 no_route: phone.agent off), lost.
+        fun readApproved(code: Int, body: String): String {
+            val o = objectOf(body)
+            val error = str(o, "error")
+            return when {
+                code == 202 || code == 200 -> {
+                    val turn = str(o, "turnId")
+                    when {
+                        !TURN.matches(turn) -> "lost"
+                        str(o, "answer") == "yes" -> "approved:$turn"
+                        str(o, "answer") == "no" -> "declined:$turn"
+                        else -> "lost"
+                    }
+                }
+                code == 410 -> "expired"
+                code == 412 -> "hash_mismatch"
+                code == 409 -> "answering"
+                code == 423 -> "sleeping"
+                code == 503 && error == "starting" -> "starting"
+                code == 400 -> "bad_request"
+                code == 401 && error == "unauthorized" -> "removed"
+                code == 404 && error == "no_route" -> "none"
+                else -> "lost"
+            }
         }
 
         // 'sent', 'failed', 'unknown' (the PC's answer), or what refusal says.

@@ -129,7 +129,10 @@ export function trustCame(message: unknown) {
       if (!ticket || ticket !== s.ticket || typeof m.what !== 'string') return;
       set({
         said: saidWords(m.what, false, s.kind),
-        ...(m.what === 'stale' || m.what === 'sending_lost'
+        // Nothing more to do here: an old screen, a send that went silent, a held call gone.
+        ...(m.what === 'stale' ||
+        m.what === 'sending_lost' ||
+        m.what === 'expired'
           ? { over: true }
           : {}),
       });

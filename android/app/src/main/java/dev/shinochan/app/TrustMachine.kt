@@ -14,6 +14,8 @@ interface TrustPorts {
     fun fetch(kind: String, id: String, back: (SendDoor.Fetched, Long, String) -> Unit)
     fun send(id: String, hash: String, requestId: String, back: (outcome: String, detail: String) -> Unit)
     fun cancel(id: String, back: (outcome: String, detail: String) -> Unit)
+    // The answer to a call the PC holds (yes or no): POST /v1/approvals/{id}.
+    fun approve(id: String, hash: String, answer: String, back: (outcome: String, detail: String) -> Unit)
 
     // run after ms; the result takes it back.
     fun later(ms: Long, run: () -> Unit): () -> Unit
@@ -61,6 +63,8 @@ class TrustMachine(private val ports: TrustPorts) {
     private class Screen(val kind: String, val id: String) {
         var ticket: TrustTickets.Ticket? = null
         var mail: SendView? = null
+        var card: ApproveView? = null
+        val approve get() = kind == "approve"
         var state = ""
         var note: String? = null
         var leftMs = 0L
@@ -119,7 +123,8 @@ class TrustMachine(private val ports: TrustPorts) {
         arm(s)
     }
 
-    // done: sent, failed, unknown, cancelled, refused:<why>, lost[:<detail>], stale.
+    // done: sent, failed, unknown, cancelled, refused:<why>, lost[:<detail>], stale; for a call
+    // the PC holds: approved:<turnId>, declined:<turnId> (the turn the answer started).
     fun act(ticket: String, action: String, done: (String) -> Unit) {
         val s = screen
         val t = tickets.of(ticket)
@@ -127,16 +132,20 @@ class TrustMachine(private val ports: TrustPorts) {
         if (ports.appsOpen()) return done("refused:app_open")
         if (s.busy) return done("refused:busy")
         if (!s.waiting) return done("refused:not_waiting")
-        val confirm = when (action) {
-            "send.confirm" -> true
-            "send.cancel" -> false
+        val confirm = when ("${s.kind}:$action") {
+            "send:send.confirm", "approve:approve.yes" -> true
+            "send:send.cancel", "approve:approve.cancel" -> false
             else -> return done("refused:action")
         }
         if (confirm && !(s.drawn && resumed && focused && s.gate.open(ports.uptime()))) return done("refused:wait")
         s.busy = true
         disarm(s)
         val back = { outcome: String, detail: String -> answered(s, t, confirm, outcome, detail, done) }
-        if (confirm) ports.send(s.id, t.hash, SendRequests.of(s.id), back) else ports.cancel(s.id, back)
+        when {
+            s.approve -> ports.approve(s.id, t.hash, if (confirm) "yes" else "no", back)
+            confirm -> ports.send(s.id, t.hash, SendRequests.of(s.id), back)
+            else -> ports.cancel(s.id, back)
+        }
     }
 
     // The page left /confirm/{kind}/{id} (another one's leaving is not this one's).
@@ -229,7 +238,8 @@ class TrustMachine(private val ports: TrustPorts) {
     private fun came(s: Screen, got: SendDoor.Fetched, at: Long, detail: String) {
         if (got !is SendDoor.Trusted) {
             val why = (got as? SendDoor.Fetched.No)?.why ?: "lost"
-            if (why == "none") {
+            // A call the PC holds has no screen of the host's: an older PC's is said so.
+            if (why == "none" && !s.approve) {
                 // An older PC: its own screen.
                 send(JSONObject().put("t", "fallback").put("kind", s.kind).put("id", s.id))
                 end()
@@ -239,17 +249,20 @@ class TrustMachine(private val ports: TrustPorts) {
         }
         // The bytes as they came, or nothing at all.
         if (!SendRules.matches(got.canonical, got.hash)) return refuse(s, "hash_mismatch")
-        val mail = SendRules.read(got.canonical) ?: return refuse(s, "unreadable")
+        if (s.approve) {
+            s.card = ApproveRules.read(got.canonical) ?: return refuse(s, "unreadable")
+        } else {
+            s.mail = SendRules.read(got.canonical) ?: return refuse(s, "unreadable")
+        }
         s.ticket = tickets.issue(s.kind, s.id, got.hash)
-        took(s, got, mail, at)
+        took(s, got, at)
         s.gate.shown(ports.uptime())
         show(s)
         if (s.state == "sending") lookAgain(s)
         tick(s)
     }
 
-    private fun took(s: Screen, got: SendDoor.Trusted, mail: SendView, at: Long) {
-        s.mail = mail
+    private fun took(s: Screen, got: SendDoor.Trusted, at: Long) {
         s.state = got.state
         s.note = TrustNote.shown(got.note)
         s.leftMs = got.leftMs
@@ -270,7 +283,8 @@ class TrustMachine(private val ports: TrustPorts) {
     private fun show(s: Screen) {
         val t = s.ticket ?: return
         val slots = JSONArray()
-        for (one in TrustSlots.send(s.mail!!, s.state, left(s))) {
+        val shown = if (s.approve) TrustSlots.approve(s.card!!, s.state, left(s)) else TrustSlots.send(s.mail!!, s.state, left(s))
+        for (one in shown) {
             slots.put(
                 JSONObject().put("slot", one.slot).put("heading", one.heading).put("lines", JSONArray(one.lines))
                     .apply { if (one.frame != null) put("frame", one.frame) },
@@ -325,6 +339,7 @@ class TrustMachine(private val ports: TrustPorts) {
         s.busy = false
         // Another screen (or none) by now: the answer is not this page's.
         if (screen !== s || s.ticket !== t) return done("stale")
+        if (s.approve) return answeredCall(s, outcome, detail, done)
         // A 503 after a send that got no answer: that send may have gone. As if lost: the
         // same request again, and the PC's record looked at.
         val lost = outcome == "lost" || (outcome == "starting" && s.sendLost)
@@ -342,6 +357,29 @@ class TrustMachine(private val ports: TrustPorts) {
         if (s.sendLost && (outcome == "not_waiting" || outcome == "was_unknown")) refresh(s)
     }
 
+    // A call the PC holds: no answer, or the PC busy, asleep or starting, leaves it held (the
+    // same answer can go again: the PC takes it once). Otherwise it is over here.
+    private fun answeredCall(s: Screen, outcome: String, detail: String, done: (String) -> Unit) {
+        when {
+            outcome == "lost" -> {
+                done(if (detail.isNotEmpty()) "lost:$detail" else "lost")
+                arm(s)
+            }
+            outcome in HELD -> {
+                done("refused:$outcome")
+                arm(s)
+            }
+            outcome.startsWith("approved:") || outcome.startsWith("declined:") -> {
+                s.over = true
+                done(outcome)
+            }
+            else -> {
+                s.over = true
+                done("refused:$outcome")
+            }
+        }
+    }
+
     // The record again: the state, the time left. The ticket stays; only the slots change.
     // A record with another hash is not this screen's any more.
     private fun refresh(s: Screen) {
@@ -352,7 +390,7 @@ class TrustMachine(private val ports: TrustPorts) {
             when {
                 got is SendDoor.Trusted && got.hash == t.hash -> {
                     val was = s.state
-                    took(s, got, s.mail!!, at)
+                    took(s, got, at)
                     if (was != s.state) arm(s)
                     show(s)
                     if (s.state == "sending") lookAgain(s)
@@ -363,6 +401,12 @@ class TrustMachine(private val ports: TrustPorts) {
                     end(keepGuards = true)
                 }
                 s.state == "sending" -> lookAgain(s)
+                // A call the PC held is gone (its two minutes, or the owner's next turn).
+                s.approve && got is SendDoor.Fetched.No && got.why == "expired" -> {
+                    s.over = true
+                    disarm(s)
+                    say(t, "expired")
+                }
                 else -> Unit
             }
         }
@@ -424,6 +468,9 @@ class TrustMachine(private val ports: TrustPorts) {
         const val LOOK_AGAIN_MS = 2_000L
         const val LOOKS = 30
         const val TICK_MS = 15_000L
+
+        // What leaves a call the PC holds held (SendDoor.readApproved).
+        val HELD = setOf("answering", "sleeping", "starting")
 
         // How long a notification's screen waits for the page before SendActivity opens.
         const val PAGE_WAIT_MS = 8_000L

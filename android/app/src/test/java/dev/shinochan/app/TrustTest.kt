@@ -327,4 +327,78 @@ class TrustDoorTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"no_route"}"""))
         assertEquals(SendDoor.Fetched.No("none"), door.trust("send", d.getString("id")))
     }
+
+    @Test
+    fun `answers a call the PC holds with POST, the confirm mark and its hash, reads every answer`() {
+        val c = TRUST.getJSONObject("approve").getJSONArray("cases").objects()[0].getJSONObject("detail")
+        val id = c.getString("id")
+        val turn = "4f6c1d2e-8a9b-4c3d-9e0f-112233445566"
+        server.enqueue(MockResponse().setResponseCode(202).setBody("{\"turnId\":\"$turn\",\"answer\":\"yes\"}"))
+        assertEquals("approved:$turn", door.approve(id, c.getString("hash"), "yes"))
+        val asked = server.takeRequest()
+        assertEquals("POST", asked.method)
+        assertEquals("/v1/approvals/$id", asked.path)
+        assertEquals("confirm", asked.getHeader("X-Shino-Surface"))
+        assertEquals(JSONObject().put("answer", "yes").put("hash", c.getString("hash")).toString(), asked.body.readUtf8())
+        // Sent again: the PC's 200 with the first answer's turn.
+        server.enqueue(MockResponse().setBody("{\"turnId\":\"$turn\",\"answer\":\"no\"}"))
+        assertEquals("declined:$turn", door.approve(id, c.getString("hash"), "yes"))
+        for ((code, body, want) in listOf(
+            Triple(410, "{\"error\":\"gone\"}", "expired"),
+            Triple(412, "{\"error\":\"hash_mismatch\"}", "hash_mismatch"),
+            Triple(409, "{\"error\":\"busy\"}", "answering"),
+            Triple(423, "{\"error\":\"sleeping\"}", "sleeping"),
+            Triple(503, "{\"error\":\"starting\"}", "starting"),
+            Triple(400, "{\"error\":\"bad_request\"}", "bad_request"),
+            Triple(401, "{\"error\":\"unauthorized\"}", "removed"),
+            Triple(404, "{\"error\":\"no_route\"}", "none"),
+            Triple(202, "{\"turnId\":\"x\",\"answer\":\"yes\"}", "lost"),
+            Triple(500, "{}", "lost"),
+        )) {
+            server.enqueue(MockResponse().setResponseCode(code).setBody(body))
+            assertEquals("$code $body", want, door.approve(id, c.getString("hash"), "no"))
+        }
+        assertEquals("HTTP 500", door.lostDetail)
+        assertEquals("bad_request", door.approve(id, c.getString("hash"), "maybe"))
+        // Its record: 410 is gone.
+        server.enqueue(MockResponse().setResponseCode(410).setBody("{\"error\":\"gone\"}"))
+        assertEquals(SendDoor.Fetched.No("expired"), door.trust("approve", id))
+    }
 }
+
+class ApproveTableTest {
+    private val pc = TRUST.getJSONObject("table").getJSONObject("approve")
+
+    @Test
+    fun `the approve kind is the PC's - slots, actions, words, every case`() {
+        assertEquals(pc.getString("title"), TrustTable.APPROVE_TITLE)
+        assertEquals(
+            pc.getJSONArray("slots").objects().map {
+                TrustTable.Slot(it.getString("slot"), it.getString("heading"), it.getString("when"), it.optString("frame").ifEmpty { null })
+            },
+            TrustTable.APPROVE_SLOTS,
+        )
+        assertEquals(
+            pc.getJSONArray("actions").objects().map {
+                TrustTable.Action(it.getString("action"), it.getString("label"), it.getString("again"), it.getString("tone"), it.getString("place"))
+            },
+            TrustTable.APPROVE_ACTIONS,
+        )
+        assertEquals(pc.getJSONObject("states").getString("waiting"), ApproveRules.WAITING)
+        assertEquals(pc.getString("stateOther").replace("{state}", "x"), ApproveRules.stateOf("x"))
+        for (c in TRUST.getJSONObject("approve").getJSONArray("cases").objects()) {
+            val d = c.getJSONObject("detail")
+            assertTrue(SendRules.matches(d.getString("canonical"), d.getString("hash")))
+            val t = SendDoor.readTrusted("approve", d.getString("id"), 200, d.toString()) as SendDoor.Trusted
+            val card = ApproveRules.read(t.canonical)!!
+            val want = c.getJSONArray("slots").objects().map {
+                TrustSlot(it.getString("slot"), it.getString("heading"), it.getJSONArray("lines").strings(), it.optString("frame").ifEmpty { null })
+            }
+            assertEquals(c.getString("name"), want, TrustSlots.approve(card, t.state, t.leftMs))
+        }
+        // The PC's answers, as this host names them (the page's trust.test.tsx says the same).
+        val held = setOf("answering", "sleeping", "starting")
+        assertEquals(held, TrustMachine.HELD)
+    }
+}
+

@@ -52,6 +52,12 @@ class TrustHost(
                 main.post { back(outcome, detail) }
             }
 
+            override fun approve(id: String, hash: String, answer: String, back: (String, String) -> Unit) = off {
+                val outcome = door.approve(id, hash, answer)
+                val detail = door.lostDetail
+                main.post { back(outcome, detail) }
+            }
+
             override fun later(ms: Long, run: () -> Unit): () -> Unit {
                 val r = Runnable { run() }
                 main.postDelayed(r, ms)
