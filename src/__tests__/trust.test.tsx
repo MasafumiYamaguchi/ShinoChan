@@ -8,6 +8,8 @@ import { MemoryRouter } from 'react-router';
 import { App } from '../App';
 import { applyMessages, pressOf, type Surface } from '../a2ui/model';
 import {
+  APPROVE_AGAIN,
+  answeredTurn,
   isolate,
   refusedWords,
   saidWords,
@@ -54,13 +56,13 @@ test('the fixture is the PC’s, byte for byte (not formatted here)', () => {
     join(process.cwd(), 'src/__tests__/fixtures/phone-trust-v1.json'),
   );
   expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-    '00b1c741a96490e80dc8d865cd5488302af1858c5d797ae27082d390ddf4e627',
+    'bdd13b9a4fd14a500ec331d0385feff680f57e3451247dca14e655da62f49e9e',
   );
 });
 
 test('the send kind: the PC’s slots, headings, conditions, order and places', () => {
   expect(fixture.v).toBe(1);
-  expect(fixture.kinds).toEqual(['send']);
+  expect(fixture.kinds).toEqual(['send', 'approve']);
   expect(Object.keys(TRUST_TABLE)).toEqual(fixture.kinds);
   expect(SEND?.title).toBe(PC.title);
   expect(SEND?.slots).toEqual(PC.slots);
@@ -756,12 +758,178 @@ test('nothing is drawn over a trust screen: no drawer', async () => {
   expect(container.textContent).not.toContain('drawer-mark');
 });
 
-test('the phone says it draws trust screens', () => {
+test('the phone says it draws trust screens, the PC’s held calls too', () => {
   withHost();
-  expect(phoneCan()).toEqual({ ui: 'shino-1', sends: 1, trust: 1 });
+  expect(phoneCan()).toEqual({
+    ui: 'shino-1',
+    sends: 1,
+    trust: 1,
+    approve: 1,
+  });
   expect(canHeader({ ui: 'shino-1', sends: 1, trust: 1 })).toBe(
     `ui=shino-1;sends=1;${fixture.can}`,
   );
+  expect(canHeader(phoneCan())).toBe(
+    `ui=shino-1;sends=1;${fixture.can};approve=1`,
+  );
+});
+
+// --- The approve kind (S1-PHONE-AGENT §4.4) --------------------------------------------------
+
+const APPROVE = fixture.table.approve;
+const ACASE = fixture.approve
+  .cases[0] as (typeof fixture.approve.cases)[number];
+const AID = ACASE.detail.id;
+const TURN = '4f6c1d2e-8a9b-4c3d-9e0f-112233445566';
+const showApprove = (ticket: string) =>
+  JSON.stringify({
+    t: 'show',
+    ticket,
+    kind: 'approve',
+    id: AID,
+    slots: ACASE.slots,
+    note: null,
+    state: 'waiting',
+    waiting: true,
+  });
+
+test('the approve kind: the PC’s slots, actions and words, every one', () => {
+  const kind = TRUST_TABLE.approve as NonNullable<typeof SEND>;
+  expect(kind.title).toBe(APPROVE.title);
+  expect(kind.slots).toEqual(APPROVE.slots);
+  expect(kind.actions).toEqual(APPROVE.actions);
+  expect(kind.actionsWhile).toBe(APPROVE.actionsWhile);
+  for (const c of fixture.approve.cases)
+    expect(slotsOf(kind, c.slots)).toEqual(c.slots);
+  const detail = '接続タイムアウト（SocketTimeoutException）';
+  const fill = (w: string) => w.replace('{detail}', detail);
+  for (const [what, words] of Object.entries(APPROVE.outcomes)) {
+    const got =
+      what === 'lost'
+        ? saidWords(`lost:${detail}`, false, 'approve')
+        : what === 'cancel_lost'
+          ? saidWords(`lost:${detail}`, true, 'approve')
+          : what === 'approved' || what === 'declined'
+            ? saidWords(`${what}:${TURN}`, false, 'approve')
+            : saidWords(`refused:${what}`, false, 'approve');
+    expect([what, got]).toEqual([what, fill(words)]);
+  }
+  // The PC's answers, as the host names them (SendDoor.readApproved, the same in TrustTest.kt).
+  const answer: Record<string, string> = {
+    'conflict:busy': 'answering',
+    'conflict:other': 'answering',
+    'status:400': 'bad_request',
+    'status:410': 'expired',
+    'status:412': 'hash_mismatch',
+    'status:423': 'sleeping',
+    'status:503': 'starting',
+  };
+  for (const [k, v] of Object.entries(APPROVE.answers.conflict))
+    expect(
+      saidWords(`refused:${answer[`conflict:${k}`]}`, false, 'approve'),
+    ).toBe(v);
+  for (const [k, v] of Object.entries(APPROVE.answers.status))
+    expect(
+      saidWords(`refused:${answer[`status:${k}`]}`, false, 'approve'),
+    ).toBe(v);
+  for (const [why, words] of Object.entries(APPROVE.refused))
+    expect([
+      why,
+      why === 'lost'
+        ? refusedWords(`lost:${detail}`, 'approve')
+        : refusedWords(why, 'approve'),
+    ]).toEqual([why, fill(words)]);
+  // The calls the PC still holds; the turn an answer started.
+  expect([...APPROVE_AGAIN].sort()).toEqual(
+    ['refused:answering', 'refused:sleeping', 'refused:starting'].sort(),
+  );
+  expect(answeredTurn(`approved:${TURN}`)).toBe(TURN);
+  expect(answeredTurn(`declined:${TURN}`)).toBe(TURN);
+  expect(answeredTurn('approved:x')).toBeNull();
+  expect(answeredTurn('refused:expired')).toBeNull();
+});
+
+test('the approve screen: 「実行」 armed by the host; busy keeps it, the answer follows the turn and goes back', async () => {
+  withHost();
+  const asked: string[] = [];
+  lynx.fetch = (async (url: string) => {
+    asked.push(url);
+    return {
+      status: 200,
+      text: async () => '{"events":[],"next":0,"done":false}',
+    };
+  }) as unknown as typeof lynx.fetch;
+  const { container } = render(
+    <MemoryRouter initialEntries={['/', `/confirm/approve/${AID}`]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await settle();
+  expect(calls.open).toEqual([['approve', AID]]);
+  await act(async () => emit('shinoTrust', showApprove('A1')));
+  await settle();
+  expect(texts(container)).toContain('実行前の確認');
+  for (const line of ACASE.slots.flatMap((x) => x.lines))
+    expect(document.body.textContent).toContain(isolate(line));
+  await tap(label('実行、無効'));
+  expect(calls.act).toEqual([]);
+  await act(async () =>
+    emit('shinoTrust', JSON.stringify({ t: 'armed', ticket: 'A1', on: true })),
+  );
+  await settle();
+  await tap(label('実行'));
+  expect(calls.act).toEqual([['A1', 'approve.yes']]);
+  // She is answering: the call is held still, the same answer can go again.
+  await act(async () => answer?.('refused:answering'));
+  await settle();
+  expect(document.body.textContent).toContain(
+    isolate(saidWords('refused:answering', false, 'approve')),
+  );
+  expect(label('実行')).not.toBeNull();
+  await tap(label('実行'));
+  await act(async () => answer?.(`approved:${TURN}`));
+  await settle();
+  // Back to the conversation, following the turn the answer started.
+  expect(calls.close).toEqual([['approve', AID]]);
+  expect(container.textContent).not.toContain('実行前の確認');
+});
+
+test('the approve screen: expired (HTTP 410) is said, and nothing more can be done', async () => {
+  withHost();
+  render(
+    <MemoryRouter initialEntries={['/', `/confirm/approve/${AID}`]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await settle();
+  await act(async () => emit('shinoTrust', showApprove('A1')));
+  await act(async () =>
+    emit('shinoTrust', JSON.stringify({ t: 'armed', ticket: 'A1', on: true })),
+  );
+  await settle();
+  await tap(label('キャンセル'));
+  expect(calls.act).toEqual([['A1', 'approve.cancel']]);
+  await act(async () => answer?.('refused:expired'));
+  await settle();
+  expect(document.body.textContent).toContain('期限切れ');
+  expect(document.body.textContent).toContain(
+    isolate(saidWords('refused:expired', false, 'approve')),
+  );
+  expect(label('実行')).toBeNull();
+  // A record already gone is said so before anything is shown.
+  await act(async () =>
+    emit(
+      'shinoTrust',
+      JSON.stringify({
+        t: 'refused',
+        kind: 'approve',
+        id: AID,
+        why: 'expired',
+      }),
+    ),
+  );
+  await settle();
+  expect(document.body.textContent).toContain('期限切れです（HTTP 410）');
 });
 
 // --- No way from the page to the PC's record ---------------------------------------------------

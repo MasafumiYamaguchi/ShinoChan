@@ -2,7 +2,8 @@
  "v": 1,
  "can": "trust=1",
  "kinds": [
-  "send"
+  "send",
+  "approve"
  ],
  "routes": {
   "get": "GET /v1/trust/{kind}/{id}",
@@ -197,6 +198,105 @@
     "starting": "PC が起動中です（HTTP 503 starting）",
     "invalid": "確認の種類または id が不正です",
     "unsupported": "このホストは送信確認画面に未対応です",
+    "lost": "通信エラー: {detail}"
+   }
+  },
+  "approve": {
+   "title": "実行前の確認",
+   "slots": [
+    {
+     "slot": "approve.title",
+     "heading": "操作",
+     "when": "always"
+    },
+    {
+     "slot": "approve.lines",
+     "heading": "内容",
+     "when": "always",
+     "frame": "scroll"
+    },
+    {
+     "slot": "approve.expiresAt",
+     "heading": "期限",
+     "when": "waiting"
+    },
+    {
+     "slot": "approve.state",
+     "heading": "状態",
+     "when": "always"
+    }
+   ],
+   "actions": [
+    {
+     "action": "approve.cancel",
+     "label": "キャンセル",
+     "again": "キャンセルを再試行",
+     "tone": "plain",
+     "place": "start"
+    },
+    {
+     "action": "approve.yes",
+     "label": "実行",
+     "again": "実行を再試行",
+     "tone": "strong",
+     "place": "end"
+    }
+   ],
+   "actionsWhile": "waiting",
+   "states": {
+    "waiting": "未実行です。「実行」を押すまで実行されません"
+   },
+   "outcomes": {
+    "approved": "実行を開始しました（HTTP 202）",
+    "declined": "キャンセルしました（未実行）",
+    "expired": "期限切れのため実行していません（HTTP 410）",
+    "hash_mismatch": "内容が PC と一致しないため実行していません（HTTP 412）",
+    "answering": "しのが応答中のため実行していません（HTTP 409 busy）",
+    "sleeping": "おやすみ中のため実行していません（HTTP 423 sleeping）",
+    "bad_request": "リクエストを拒否されました。実行していません（HTTP 400）",
+    "starting": "PC が起動中のため実行していません（HTTP 503 starting）",
+    "removed": "この端末の登録が PC にありません（HTTP 401 unauthorized）",
+    "none": "PC 側で実行前の確認が無効です（HTTP 404 no_route）",
+    "unlinked": "未接続です",
+    "app_open": "道具が開いているため操作できません",
+    "stale": "画面が古くなったため操作できません。開き直してください",
+    "obscured": "他のアプリのウィンドウが重なっているため操作できません",
+    "lost": "通信エラー: {detail}。実行されたかは不明です",
+    "cancel_lost": "通信エラー: {detail}。キャンセルされたかは不明です"
+   },
+   "stateOther": "実行できない状態です（state: {state}）",
+   "fill": {
+    "state": "the state as the PC gave it",
+    "detail": "what the request came to (e.g. 接続タイムアウト（SocketTimeoutException）); 応答がありません when nothing is known"
+   },
+   "answers": {
+    "conflict": {
+     "busy": "しのが応答中のため実行していません（HTTP 409 busy）",
+     "other": "しのが応答中のため実行していません（HTTP 409 busy）"
+    },
+    "status": {
+     "400": "リクエストを拒否されました。実行していません（HTTP 400）",
+     "410": "期限切れのため実行していません（HTTP 410）",
+     "412": "内容が PC と一致しないため実行していません（HTTP 412）",
+     "423": "おやすみ中のため実行していません（HTTP 423 sleeping）",
+     "503": "PC が起動中のため実行していません（HTTP 503 starting）"
+    }
+   },
+   "when": {
+    "always": "always",
+    "waiting": "state is waiting"
+   },
+   "refused": {
+    "hash_mismatch": "ハッシュが一致しないため表示しません（SHA-256 不一致）",
+    "unreadable": "内容の形式エラーのため表示しません",
+    "expired": "期限切れです（HTTP 410）",
+    "no_kind": "PC がこの確認の種類に未対応です（HTTP 404 no_kind）",
+    "none": "PC 側で実行前の確認が無効です（HTTP 404 no_route）",
+    "removed": "この端末の登録が PC にありません（HTTP 401 unauthorized）",
+    "unlinked": "未接続です",
+    "starting": "PC が起動中です（HTTP 503 starting）",
+    "invalid": "確認の種類または id が不正です",
+    "unsupported": "このホストは実行前の確認画面に未対応です",
     "lost": "通信エラー: {detail}"
    }
   }
@@ -899,5 +999,232 @@
     }
    ]
   }
- ]
+ ],
+ "approve": {
+  "get": "GET /v1/trust/approve/{id}: the record of the card standing (state waiting); answered, expired or discarded: 410 gone; phone.agent off: 404 no_route",
+  "answer": "POST /v1/approvals/{id} with X-Shino-Surface: confirm and {answer: yes|no, hash} -> 202 {turnId, answer} (the phone follows the turn: yes resumes the held call, no says the PC's line); the same id again: 200 and the same turn with the first answer",
+  "errors": [
+   {
+    "status": 400,
+    "error": "bad_request",
+    "when": "no X-Shino-Surface: confirm, or not the body's shape"
+   },
+   {
+    "status": 404,
+    "error": "no_route",
+    "when": "phone.agent off (an older PC answers no_kind on GET)"
+   },
+   {
+    "status": 409,
+    "error": "busy",
+    "when": "a turn runs: the card stays, the same answer may be sent again"
+   },
+   {
+    "status": 410,
+    "error": "gone",
+    "when": "answered, expired (2 minutes), or discarded (the owner's next turn, a new wait, the app closed)"
+   },
+   {
+    "status": 412,
+    "error": "hash_mismatch",
+    "when": "the hash is not the card's"
+   },
+   {
+    "status": 423,
+    "error": "sleeping",
+    "when": "she sleeps: the card stays until it expires"
+   },
+   {
+    "status": 503,
+    "error": "starting",
+    "when": "the PC is starting"
+   }
+  ],
+  "cases": [
+   {
+    "name": "room_start after reading a mail: the project, the whole request, the screen; 2 minutes left",
+    "detail": {
+     "v": 1,
+     "kind": "approve",
+     "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b001",
+     "canonical": "{\"kind\":\"approve\",\"tool\":\"room_start\",\"title\":\"作業部屋で始めます\",\"lines\":[\"プロジェクト: invoice\",\"頼み: 請求書のメールの内容で、来月分の資料を作業部屋でまとめる\",\"画面を使う\"]}",
+     "hash": "b1f8cf4eaaa92abe2c2a543e548ccf8f39f2452110936edbe2d94722c04f5391",
+     "state": "waiting",
+     "expiresAt": "2026-12-17T03:02:00.000Z",
+     "now": "2026-12-17T03:00:00.000Z",
+     "note": null
+    },
+    "slots": [
+     {
+      "slot": "approve.title",
+      "heading": "操作",
+      "lines": [
+       "作業部屋で始めます"
+      ]
+     },
+     {
+      "slot": "approve.lines",
+      "heading": "内容",
+      "lines": [
+       "プロジェクト: invoice",
+       "頼み: 請求書のメールの内容で、来月分の資料を作業部屋でまとめる",
+       "画面を使う"
+      ],
+      "frame": "scroll"
+     },
+     {
+      "slot": "approve.expiresAt",
+      "heading": "期限",
+      "lines": [
+       "あと 2 分"
+      ]
+     },
+     {
+      "slot": "approve.state",
+      "heading": "状態",
+      "lines": [
+       "未実行です。「実行」を押すまで実行されません"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "gmail_watch create after reading the web: the name, the rule, the request",
+    "detail": {
+     "v": 1,
+     "kind": "approve",
+     "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b002",
+     "canonical": "{\"kind\":\"approve\",\"tool\":\"gmail_watch\",\"title\":\"メールの見張りを作ります\",\"lines\":[\"名前: 田中さん\",\"条件: from=tanaka@example.com subject=請求\",\"頼み: 要点を知らせる\"]}",
+     "hash": "b86a3bfa3a4a79f28d0d6af368f614ef9c90b82831f781485c9d57ea77990d17",
+     "state": "waiting",
+     "expiresAt": "2026-12-17T03:01:30.000Z",
+     "now": "2026-12-17T03:00:00.000Z",
+     "note": null
+    },
+    "slots": [
+     {
+      "slot": "approve.title",
+      "heading": "操作",
+      "lines": [
+       "メールの見張りを作ります"
+      ]
+     },
+     {
+      "slot": "approve.lines",
+      "heading": "内容",
+      "lines": [
+       "名前: 田中さん",
+       "条件: from=tanaka@example.com subject=請求",
+       "頼み: 要点を知らせる"
+      ],
+      "frame": "scroll"
+     },
+     {
+      "slot": "approve.expiresAt",
+      "heading": "期限",
+      "lines": [
+       "あと 2 分"
+      ]
+     },
+     {
+      "slot": "approve.state",
+      "heading": "状態",
+      "lines": [
+       "未実行です。「実行」を押すまで実行されません"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "reminder_remove all: the count (cannot be undone)",
+    "detail": {
+     "v": 1,
+     "kind": "approve",
+     "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b003",
+     "canonical": "{\"kind\":\"approve\",\"tool\":\"reminder_remove\",\"title\":\"リマインドを消します\",\"lines\":[\"3件のリマインドをすべて消します（戻せません）\"]}",
+     "hash": "7f8c7a0f4d1a9c6250af860358c9f2f345ba0a66cb5209528335a90335a24d9c",
+     "state": "waiting",
+     "expiresAt": "2026-12-17T03:00:20.000Z",
+     "now": "2026-12-17T03:00:00.000Z",
+     "note": null
+    },
+    "slots": [
+     {
+      "slot": "approve.title",
+      "heading": "操作",
+      "lines": [
+       "リマインドを消します"
+      ]
+     },
+     {
+      "slot": "approve.lines",
+      "heading": "内容",
+      "lines": [
+       "3件のリマインドをすべて消します（戻せません）"
+      ],
+      "frame": "scroll"
+     },
+     {
+      "slot": "approve.expiresAt",
+      "heading": "期限",
+      "lines": [
+       "あと 1 分"
+      ]
+     },
+     {
+      "slot": "approve.state",
+      "heading": "状態",
+      "lines": [
+       "未実行です。「実行」を押すまで実行されません"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "reminder_remove forget: the name (cannot be undone)",
+    "detail": {
+     "v": 1,
+     "kind": "approve",
+     "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b004",
+     "canonical": "{\"kind\":\"approve\",\"tool\":\"reminder_remove\",\"title\":\"リマインドを消します\",\"lines\":[\"『薬を飲む』を消します（戻せません）\"]}",
+     "hash": "1cef9fd3a5565dec3160c9463f1a8fd714dde322ae349f6fd25e1bb28b7f83f4",
+     "state": "waiting",
+     "expiresAt": "2026-12-17T03:02:00.000Z",
+     "now": "2026-12-17T03:00:00.000Z",
+     "note": null
+    },
+    "slots": [
+     {
+      "slot": "approve.title",
+      "heading": "操作",
+      "lines": [
+       "リマインドを消します"
+      ]
+     },
+     {
+      "slot": "approve.lines",
+      "heading": "内容",
+      "lines": [
+       "『薬を飲む』を消します（戻せません）"
+      ],
+      "frame": "scroll"
+     },
+     {
+      "slot": "approve.expiresAt",
+      "heading": "期限",
+      "lines": [
+       "あと 2 分"
+      ]
+     },
+     {
+      "slot": "approve.state",
+      "heading": "状態",
+      "lines": [
+       "未実行です。「実行」を押すまで実行されません"
+      ]
+     }
+    ]
+   }
+  ]
+ }
 }

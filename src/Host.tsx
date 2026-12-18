@@ -6,7 +6,7 @@ import { onBack, onHostProps, onShown } from './native/host.js';
 import { notify } from './native/notify.js';
 import { trust } from './native/trust.js';
 import { cancelOpening, checkJobs } from './state/apps.js';
-import { follow, resume, sendFromApp } from './state/chat.js';
+import { follow, resume, sendFromApp, useChat } from './state/chat.js';
 import { readInsets } from './state/insets.js';
 import { restoreLink, setShown, useLink } from './state/link.js';
 import {
@@ -31,6 +31,8 @@ export function Host() {
   const status = useLink((s) => s.status);
   const state = useLink((s) => s.presence.state);
   const stray = useLink((s) => s.strayTurn);
+  // A call the PC holds for this phone's 「実行」: its trust screen, once per call.
+  const approving = useChat((s) => s.approving?.id ?? null);
   // A tapped notification of an app's: the tool box, not the conversation.
   const openApp = useNotices(
     (s) => s.open && s.list.some((n) => n.id === s.open && n.kind === 'app'),
@@ -126,6 +128,11 @@ export function Host() {
   useEffect(() => {
     if (trustAsked) goToTrust(trustAsked.kind, trustAsked.id);
   }, [trustAsked]);
+
+  useEffect(() => {
+    if (approving && trust.available)
+      askTrust({ kind: 'approve', id: approving });
+  }, [approving]);
 
   useEffect(() => {
     if (!openApp) return;

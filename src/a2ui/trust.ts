@@ -70,6 +70,39 @@ export const TRUST_TABLE: Record<string, TrustKind> = {
     ],
     actionsWhile: 'waiting',
   },
+  // A call the PC holds until it is confirmed here (S1-PHONE-AGENT §4.4): what the PC made
+  // from the held call itself, never her words about it.
+  approve: {
+    title: '実行前の確認',
+    slots: [
+      { slot: 'approve.title', heading: '操作', when: 'always' },
+      {
+        slot: 'approve.lines',
+        heading: '内容',
+        when: 'always',
+        frame: 'scroll',
+      },
+      { slot: 'approve.expiresAt', heading: '期限', when: 'waiting' },
+      { slot: 'approve.state', heading: '状態', when: 'always' },
+    ],
+    actions: [
+      {
+        action: 'approve.cancel',
+        label: 'キャンセル',
+        again: 'キャンセルを再試行',
+        tone: 'plain',
+        place: 'start',
+      },
+      {
+        action: 'approve.yes',
+        label: '実行',
+        again: '実行を再試行',
+        tone: 'strong',
+        place: 'end',
+      },
+    ],
+    actionsWhile: 'waiting',
+  },
 };
 
 export const trustKind = (kind: string): TrustKind | null =>
@@ -391,14 +424,52 @@ export const TRUST_SAID: Record<string, string> = {
   obscured: '他のアプリのウィンドウが重なっているため操作できません',
   sending_lost: '送信処理中に応答が途絶えました。結果は一覧で確認してください',
 };
-export const saidWords = (what: string, cancel = false): string => {
+// The approve kind's (its act() gives approved:<turnId>, declined:<turnId>, refused:<why>).
+export const APPROVE_SAID: Record<string, string> = {
+  approved: '実行を開始しました（HTTP 202）',
+  declined: 'キャンセルしました（未実行）',
+  expired: '期限切れのため実行していません（HTTP 410）',
+  hash_mismatch: '内容が PC と一致しないため実行していません（HTTP 412）',
+  answering: 'しのが応答中のため実行していません（HTTP 409 busy）',
+  sleeping: 'おやすみ中のため実行していません（HTTP 423 sleeping）',
+  bad_request: 'リクエストを拒否されました。実行していません（HTTP 400）',
+  starting: 'PC が起動中のため実行していません（HTTP 503 starting）',
+  removed: 'この端末の登録が PC にありません（HTTP 401 unauthorized）',
+  none: 'PC 側で実行前の確認が無効です（HTTP 404 no_route）',
+  unlinked: '未接続です',
+  app_open: '道具が開いているため操作できません',
+  stale: '画面が古くなったため操作できません。開き直してください',
+  obscured: '他のアプリのウィンドウが重なっているため操作できません',
+};
+// The approve kind's answers that leave the call held: the same answer can be sent again.
+export const APPROVE_AGAIN = new Set([
+  'refused:answering',
+  'refused:sleeping',
+  'refused:starting',
+]);
+export const saidWords = (
+  what: string,
+  cancel = false,
+  kind = 'send',
+): string => {
   const [head = '', ...rest] = what.split(':');
+  const approve = kind === 'approve';
   if (head === 'lost')
     return cancel
       ? `${lost(rest.join(':'))}。キャンセルされたかは不明です`
-      : `${lost(rest.join(':'))}。送信されたかは不明です（再送信は同じリクエストとして扱われます）`;
+      : approve
+        ? `${lost(rest.join(':'))}。実行されたかは不明です`
+        : `${lost(rest.join(':'))}。送信されたかは不明です（再送信は同じリクエストとして扱われます）`;
+  if (approve && (head === 'approved' || head === 'declined'))
+    return APPROVE_SAID[head] as string;
   const key = head === 'refused' ? rest.join(':') : what;
-  return TRUST_SAID[key] ?? `操作できません（${key}）`;
+  const words = approve ? APPROVE_SAID : TRUST_SAID;
+  return (ownKey(words, key) ? words[key] : null) ?? `操作できません（${key}）`;
+};
+// The turn an approve's answer started (the phone follows it): approved:<turnId>.
+export const answeredTurn = (result: string): string | null => {
+  const m = /^(?:approved|declined):([0-9a-f-]{36})$/.exec(result);
+  return m ? (m[1] as string) : null;
 };
 
 // Why a trust screen is not shown.
@@ -414,8 +485,21 @@ export const TRUST_REFUSED: Record<string, string> = {
   invalid: '確認の種類または id が不正です',
   unsupported: 'このホストは送信確認画面に未対応です',
 };
-export const refusedWords = (why: string): string => {
+export const APPROVE_REFUSED: Record<string, string> = {
+  hash_mismatch: 'ハッシュが一致しないため表示しません（SHA-256 不一致）',
+  unreadable: '内容の形式エラーのため表示しません',
+  expired: '期限切れです（HTTP 410）',
+  no_kind: 'PC がこの確認の種類に未対応です（HTTP 404 no_kind）',
+  none: 'PC 側で実行前の確認が無効です（HTTP 404 no_route）',
+  removed: 'この端末の登録が PC にありません（HTTP 401 unauthorized）',
+  unlinked: '未接続です',
+  starting: 'PC が起動中です（HTTP 503 starting）',
+  invalid: '確認の種類または id が不正です',
+  unsupported: 'このホストは実行前の確認画面に未対応です',
+};
+export const refusedWords = (why: string, kind = 'send'): string => {
   const [head = '', ...rest] = why.split(':');
   if (head === 'lost') return lost(rest.join(':'));
-  return TRUST_REFUSED[why] ?? `表示できません（${why}）`;
+  const words = kind === 'approve' ? APPROVE_REFUSED : TRUST_REFUSED;
+  return (ownKey(words, why) ? words[why] : null) ?? `表示できません（${why}）`;
 };

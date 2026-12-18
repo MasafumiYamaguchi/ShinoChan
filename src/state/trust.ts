@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import {
+  APPROVE_AGAIN,
   refusedWords,
   saidWords,
   shownNote,
@@ -67,11 +68,12 @@ export function openTrust(
 ): 'opening' | 'invalid' | 'unsupported' {
   set({ ...START, kind, id, phase: 'opening' }, true);
   if (!trustKind(kind) || !TRUST_KIND.test(kind) || !TRUST_ID.test(id)) {
-    set({ phase: 'refused', refused: refusedWords('invalid') });
+    set({ phase: 'refused', refused: refusedWords('invalid', kind) });
     return 'invalid';
   }
   const r = host.open(kind, id);
-  if (r !== 'opening') set({ phase: 'refused', refused: refusedWords(r) });
+  if (r !== 'opening')
+    set({ phase: 'refused', refused: refusedWords(r, kind) });
   return r;
 }
 
@@ -126,7 +128,7 @@ export function trustCame(message: unknown) {
     case 'said':
       if (!ticket || ticket !== s.ticket || typeof m.what !== 'string') return;
       set({
-        said: saidWords(m.what),
+        said: saidWords(m.what, false, s.kind),
         ...(m.what === 'stale' || m.what === 'sending_lost'
           ? { over: true }
           : {}),
@@ -139,7 +141,7 @@ export function trustCame(message: unknown) {
         ticket: null,
         slots: [],
         note: null,
-        refused: refusedWords(m.why),
+        refused: refusedWords(m.why, s.kind),
       });
       return;
     case 'fallback':
@@ -149,21 +151,33 @@ export function trustCame(message: unknown) {
 }
 
 // An action of the table was pressed. The host checks it all again; the page only says which,
-// with its ticket.
-export async function pressTrust(action: string) {
+// with its ticket. Gives what the host's act() came to (null: not asked, or not this screen's
+// any more).
+export async function pressTrust(action: string): Promise<string | null> {
   const s = useTrust.getState();
   const ticket = s.ticket;
-  if (!ticket || s.busy || s.over || !s.waiting) return;
+  if (!ticket || s.busy || s.over || !s.waiting) return null;
   set({ busy: action });
   const result = await host.act(ticket, action);
-  if (useTrust.getState().ticket !== ticket) return;
+  if (useTrust.getState().ticket !== ticket) return null;
   set({ busy: null });
   const cancel = action.endsWith('.cancel');
-  if (result === 'refused:wait' || result === 'refused:busy') return;
-  if (result === 'lost' || result.startsWith('lost:'))
-    return set({ said: saidWords(result, cancel), lost: action });
-  if (result === 'refused:app_open') return set({ said: saidWords(result) });
-  set({ said: saidWords(result), over: true, armed: false });
+  const kind = s.kind;
+  if (result === 'refused:wait' || result === 'refused:busy') return result;
+  if (result === 'lost' || result.startsWith('lost:')) {
+    set({ said: saidWords(result, cancel, kind), lost: action });
+    return result;
+  }
+  // The PC holds the call still (busy, asleep, starting): the same answer can go again.
+  if (
+    result === 'refused:app_open' ||
+    (kind === 'approve' && APPROVE_AGAIN.has(result))
+  ) {
+    set({ said: saidWords(result, false, kind) });
+    return result;
+  }
+  set({ said: saidWords(result, false, kind), over: true, armed: false });
+  return result;
 }
 
 export function resetTrust() {
