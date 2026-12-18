@@ -12,6 +12,8 @@ type TrustModule = {
   close(kind: string, id: string): void;
   listen(on: boolean): void;
   pending(): string | null;
+  // The kinds the host draws ("approve,send"); a host older than the approve kind has none.
+  kinds?(): string;
 };
 const trustModule = () => nativeModule<TrustModule>('ShinoTrust');
 
@@ -24,6 +26,17 @@ export const trust = {
   // This phone draws trust screens: the PC is told so (can.trust).
   get available() {
     return hasModule('ShinoTrust');
+  },
+  // The host draws this kind of trust screen: it says so itself (ShinoTrust.kinds). A page
+  // newer than its host (a JS-only update) does not claim a kind the host cannot show.
+  handles(kind: string): boolean {
+    const m = trustModule();
+    if (!m || typeof m.kinds !== 'function') return false;
+    try {
+      return String(m.kinds()).split(',').includes(kind);
+    } catch {
+      return false;
+    }
   },
   open(kind: string, id: string): OpenTrust {
     const m = trustModule();

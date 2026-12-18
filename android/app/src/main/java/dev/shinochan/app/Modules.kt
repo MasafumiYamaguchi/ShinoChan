@@ -177,6 +177,10 @@ class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
     @LynxMethod
     fun pending(): String? = host.takePending()
 
+    // The kinds this host draws ("approve,send"): the page says can.approve only when approve is here.
+    @LynxMethod
+    fun kinds(): String = TrustRules.kindsWire()
+
     // The page went away (a reload): its ticket goes with it.
     override fun destroy() = host.pageGone(page)
 }

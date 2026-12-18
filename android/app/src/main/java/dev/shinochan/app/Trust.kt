@@ -20,6 +20,11 @@ object TrustRules {
     val KIND = Regex("^[a-z]{1,16}$")
     val KINDS = setOf("send", "approve")
 
+    // The kinds this host draws, as the page asks for them (ShinoTrust.kinds): the page tells the
+    // PC can.approve only when the host it runs on says approve here - a page newer than its
+    // host does not claim a screen the host cannot show.
+    fun kindsWire(): String = KINDS.sorted().joinToString(",")
+
     // An ISO time of the PC's, in ms; null when it is not one.
     fun time(text: String): Long? = try {
         Instant.parse(text).toEpochMilli()

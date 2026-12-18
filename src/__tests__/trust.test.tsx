@@ -263,6 +263,7 @@ function withHost(modules: Record<string, unknown> = {}) {
         pending = null;
         return p;
       },
+      kinds: () => 'approve,send',
     },
     ...modules,
   });
@@ -772,6 +773,28 @@ test('the phone says it draws trust screens, the PC’s held calls too', () => {
   expect(canHeader(phoneCan())).toBe(
     `ui=shino-1;sends=1;${fixture.can};approve=1`,
   );
+});
+
+test('can.approve only when the host says it draws approve: an older host (no kinds), send alone, a failing kinds - trust alone', () => {
+  const trustOf = (kinds: unknown) => {
+    withHost();
+    const m = (NativeModules as Record<string, Record<string, unknown>>)
+      .ShinoTrust as Record<string, unknown>;
+    if (kinds === undefined) delete m.kinds;
+    else m.kinds = kinds;
+    return phoneCan();
+  };
+  const trustOnly = { ui: 'shino-1', sends: 1, trust: 1 };
+  expect(trustOf(undefined)).toEqual(trustOnly);
+  expect(trustOf(() => 'send')).toEqual(trustOnly);
+  expect(trustOf(() => 'sendapprove')).toEqual(trustOnly);
+  expect(
+    trustOf(() => {
+      throw new Error('x');
+    }),
+  ).toEqual(trustOnly);
+  expect(trustOf(() => 'approve,send')).toEqual({ ...trustOnly, approve: 1 });
+  expect(fixture.kinds.slice().sort().join(',')).toBe('approve,send');
 });
 
 // --- The approve kind (S1-PHONE-AGENT §4.4) --------------------------------------------------

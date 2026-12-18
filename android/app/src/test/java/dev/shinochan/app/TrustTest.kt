@@ -48,6 +48,12 @@ class TrustTableTest {
         assertEquals(TRUST.getJSONObject("routes").getString("id"), SendRules.ID.pattern)
         assertEquals(TRUST.getString("can"), "trust=1")
     }
+
+    @Test
+    fun `the kinds the host tells the page (ShinoTrust kinds) are the fixture's, approve among them`() {
+        assertEquals(TRUST.getJSONArray("kinds").strings().sorted().joinToString(","), TrustRules.kindsWire())
+        assertEquals("approve,send", TrustRules.kindsWire())
+    }
 }
 
 class TrustSlotsTest {
