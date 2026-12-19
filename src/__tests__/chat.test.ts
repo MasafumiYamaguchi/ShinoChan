@@ -367,7 +367,7 @@ test('the PC unwell: one line, in the band; 再送信 stays; gone with a turn th
   says('もう一度');
   await settle();
   expect(useChat.getState().unwell).toBeNull();
-  expect(useChat.getState().messages.at(-1)).toMatchObject({
+  expect(useChat.getState().messages.slice(-1)[0]).toMatchObject({
     note: 'failed',
     cause: 'turn',
   });
