@@ -3,6 +3,7 @@ import type { NodesRef } from '@lynx-js/types';
 
 import { probe } from '../dev/probe.js';
 import { ear } from '../native/ear.js';
+import { jobHost } from '../native/job.js';
 import { pick } from '../native/pick.js';
 import { addFile } from '../overlays/AddSheet.js';
 import { canSend, MAX_TEXT, showPhoto, useChat } from '../state/chat.js';
@@ -105,7 +106,15 @@ export function Composer() {
             icon="stop"
             label="停止"
             // Without a signal the stop would not arrive either.
-            variant={stopping || presence.state !== 'ready' ? 'off' : 'ink'}
+            variant={
+              stopping ||
+              !(
+                presence.state === 'ready' ||
+                (presence.state === 'busy' && jobHost.available)
+              )
+                ? 'off'
+                : 'ink'
+            }
             onTap={stop}
           />
         ) : (

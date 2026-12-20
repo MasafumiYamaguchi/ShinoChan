@@ -16,6 +16,7 @@ import { Cost } from './screens/Cost.js';
 import { Holds } from './screens/Holds.js';
 import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
+import { Jobs } from './screens/Jobs.js';
 import { Sends } from './screens/Sends.js';
 import { Settings } from './screens/Settings.js';
 import { Talk } from './screens/Talk.js';
@@ -41,6 +42,7 @@ export function App() {
         <Route path="/apps/trash" element={<Trash />} />
         <Route path="/undos" element={<Undos />} />
         <Route path="/holds" element={<Holds />} />
+        <Route path="/jobs" element={<Jobs />} />
         <Route path="/cost" element={<Cost />} />
         <Route path="/sends" element={<Sends />} />
         <Route path="/search" element={<Search />} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import { lastFailure } from '../door/client.js';
+import { jobHost } from '../native/job.js';
 import { AddSheet } from '../overlays/AddSheet.js';
 import { ForgetSheet, type Pressed } from '../overlays/ForgetSheet.js';
 import { UNWELL_TITLE, useChat } from '../state/chat.js';
@@ -110,7 +111,10 @@ export function Talk() {
 function Why({ presence, empty }: { presence: LinkPresence; empty: boolean }) {
   switch (presence.state) {
     case 'busy':
-      return <Notice icon="chat" title="PC で会話中です" />;
+      // With jobs the words can be sent: they wait their place.
+      return jobHost.available ? null : (
+        <Notice icon="chat" title="PC で会話中です" />
+      );
     case 'unreachable':
       return empty ? (
         <Notice

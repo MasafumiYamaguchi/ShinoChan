@@ -173,6 +173,7 @@ export function StreamingMessage() {
   const text = useChat((s) => s.streaming?.text ?? '');
   const full = useChat((s) => s.streaming?.full ?? '');
   const thinking = useChat((s) => s.streaming?.thinking ?? false);
+  const queued = useChat((s) => s.streaming?.queued ?? null);
   // The dots come after the words she has already said, once those are out.
   const dots = thinking && text === full;
   return (
@@ -187,6 +188,13 @@ export function StreamingMessage() {
           ) : null}
           {text && dots ? <view className={styles.gap} /> : null}
           {dots ? <Typing /> : null}
+          {queued !== null ? (
+            <view className={styles.aiBubble}>
+              <text
+                className={styles.aiText}
+              >{`順番待ち（${queued} 番目）`}</text>
+            </view>
+          ) : null}
         </view>
       </view>
     </view>

@@ -18,6 +18,7 @@ const ROUTES = new Map<string, string>([
   ['settings', '/settings'],
   ['undos', '/undos'],
   ['holds', '/holds'],
+  ['jobs', '/jobs'],
   ['cost', '/cost'],
   ['cost+stopped', '/cost'],
   ['trash', '/apps/trash'],

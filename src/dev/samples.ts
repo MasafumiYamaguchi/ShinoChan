@@ -1,9 +1,10 @@
-import type { CostDetail, Line } from '../door/client.js';
+import type { CostDetail, Job, Line } from '../door/client.js';
 import { holdHash } from '../door/sha256.js';
 import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
 import { useCost } from '../state/cost.js';
 import { offerHolds, useHold } from '../state/hold.js';
+import { useJobs } from '../state/jobs.js';
 import { useLink } from '../state/link.js';
 import { useNotices } from '../state/notices.js';
 import { addHoldCard, addUndoCard } from '../state/surfaces.js';
@@ -51,7 +52,14 @@ const chat = (
 ) => useChat.setState({ messages, ...more });
 const answering = (text: string, thinking: boolean) => ({
   phase: 'answering' as const,
-  streaming: { id: 'now', turnId: 't1', full: text, text, thinking },
+  streaming: {
+    id: 'now',
+    turnId: 't1',
+    full: text,
+    text,
+    thinking,
+    queued: null,
+  },
 });
 const presence = (p: ReturnType<typeof useLink.getState>['presence']): void =>
   useLink.setState({ presence: p });
@@ -195,6 +203,71 @@ const holds = () => {
     load: 'ready',
   });
 };
+// The jobs (J1): every state, and the stopped ones with 続ける (a money stop says its $2).
+const JOB = (n: number) => `0b9f6a43-5d61-4c39-9a0e-0d55d4a1d00${n}`;
+const jobOf = (n: number, more: Partial<Job>): Job => ({
+  id: JOB(n),
+  title: '',
+  kind: 'owner',
+  state: 'done',
+  why: null,
+  detail: '',
+  steps: 3,
+  usedUsd: 0.5,
+  budgetUsd: 2,
+  at: AT - n * 60_000,
+  canStop: false,
+  canContinue: false,
+  addUsd: null,
+  ...more,
+});
+const jobList = (): Job[] => [
+  jobOf(1, {
+    title: '請求書をまとめて',
+    state: 'queued',
+    steps: 1,
+    canStop: true,
+  }),
+  jobOf(2, {
+    title: '来週の予定を調べて',
+    state: 'running',
+    usedUsd: 0.42,
+    canStop: true,
+  }),
+  jobOf(3, {
+    title: '請求書を見て',
+    state: 'interrupted',
+    why: 'money',
+    steps: 7,
+    usedUsd: 1.95,
+    canContinue: true,
+    addUsd: 2,
+  }),
+  jobOf(4, {
+    title: '朝のメールを整理して',
+    state: 'interrupted',
+    why: 'error',
+    detail: 'HTTP 529',
+    steps: 4,
+    usedUsd: 0.31,
+    canContinue: true,
+  }),
+  jobOf(5, {
+    title: '部屋の片付けの計画',
+    state: 'paused',
+    why: 'owner',
+    steps: 2,
+    canContinue: true,
+  }),
+  jobOf(6, { title: '献立を考えて', state: 'done', usedUsd: 0.12 }),
+  jobOf(7, {
+    title: 'ファイルの整理',
+    state: 'failed',
+    why: 'restart',
+    steps: 1,
+  }),
+];
+const jobs = () => useJobs.setState({ list: jobList(), load: 'ready' });
 const trashed = () =>
   useTrash.setState({
     list: [
@@ -459,6 +532,43 @@ export const SAMPLES: Record<string, () => void> = {
       undoId: UNDO_NOW,
     });
   },
+  'chat+queued': () =>
+    chat([...SAMPLE_CHAT, me(1, '請求書を見ておいて')], {
+      phase: 'answering',
+      streaming: {
+        id: 'now',
+        turnId: 't1',
+        full: '',
+        text: '',
+        thinking: false,
+        queued: 2,
+      },
+    }),
+  // A turn nobody watched stopped: its notice, and 続ける under it.
+  'chat+jobnotice': () => {
+    jobs();
+    chat([me(0, 'ありがとう'), her(0, 'どういたしまして。')]);
+    useNotices.setState({
+      list: [
+        {
+          id: COST_NOTICE,
+          kind: 'reply',
+          at: AT,
+          text: '請求書を見て: 途中で止まりました（HTTP 529）',
+          turnId: null,
+          reason: 'stop',
+          sub: null,
+          seen: false,
+          appId: null,
+          job: null,
+          sendId: null,
+          undo: [],
+          holds: [],
+          costStop: null,
+        },
+      ],
+    });
+  },
   'chat+hold': () => {
     holds();
     chat([
@@ -479,6 +589,7 @@ export const SAMPLES: Record<string, () => void> = {
 const SCREENS: Record<string, () => void> = {
   undos,
   holds,
+  jobs,
   trash: trashed,
   cost,
   'cost+stopped': costStopped,

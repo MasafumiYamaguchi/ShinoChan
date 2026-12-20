@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router';
 
 import type { Cost } from '../door/client.js';
 import { holdHost } from '../native/hold.js';
+import { jobHost } from '../native/job.js';
 import { OptionSheet } from '../overlays/OptionSheet.js';
 import { type Load, loadUsage, useBook } from '../state/book.js';
 import { loadHolds, pendingCount, useHold } from '../state/hold.js';
+import { loadJobs, useJobs } from '../state/jobs.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { APP_BUILD, APP_VERSION } from '../state/version.js';
@@ -40,6 +42,16 @@ export function Settings() {
   const waiting = useHold((h) => pendingCount(h.entries));
   useEffect(() => {
     if (status === 'linked' && holdHost.available) void loadHolds();
+  }, [status]);
+  // How many jobs run or wait for her 「続ける」 (read only where this phone can press them).
+  const going = useJobs(
+    (j) =>
+      j.list.filter(
+        (x) => x.state === 'queued' || x.state === 'running' || x.canContinue,
+      ).length,
+  );
+  useEffect(() => {
+    if (status === 'linked' && jobHost.available) void loadJobs();
   }, [status]);
 
   return (
@@ -125,6 +137,14 @@ export function Settings() {
                   {...(waiting > 0 ? { value: `${waiting} 件` } : {})}
                   chevron
                   onTap={() => nav('/holds')}
+                />
+                <Row
+                  icon="sparkle"
+                  label="仕事"
+                  divider
+                  {...(going > 0 ? { value: `${going} 件` } : {})}
+                  chevron
+                  onTap={() => nav('/jobs')}
                 />
                 <Row
                   icon="refresh"

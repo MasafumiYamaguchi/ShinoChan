@@ -4,6 +4,7 @@ import { useEffect, useRef } from '@lynx-js/react';
 import type { CostStop, Notice } from '../../door/client.js';
 import type { Pressed } from '../../overlays/ForgetSheet.js';
 import { type Message, useChat } from '../../state/chat.js';
+import { useJobs } from '../../state/jobs.js';
 import {
   NOTICE_TAG,
   noticesAmong,
@@ -17,6 +18,7 @@ import { dateLabel } from '../../state/words.js';
 import { AppCardView } from './AppCard.js';
 import { CostCardView } from './CostCard.js';
 import { HoldCardsView } from './HoldCard.js';
+import { JobCardsView } from './JobCard.js';
 import {
   DateChip,
   GoneChip,
@@ -36,6 +38,7 @@ type Item =
   | { id: string; role: 'app'; cardId: string }
   | { id: string; role: 'undo'; undoId: string }
   | { id: string; role: 'hold'; holdIds: string[] }
+  | { id: string; role: 'jobs'; ids: string[] }
   | { id: string; role: 'cost'; noticeId: string; stop: CostStop }
   | { id: string; role: 'notice'; at: number; notice: Notice };
 
@@ -57,6 +60,8 @@ function itemsOf(
   streamingId: string | null,
   surfaces: Placed[],
   answering: string | null,
+  // The stopped jobs the PC offers 「続ける」 for: under the newest reply notice.
+  gone: string[] = [],
 ): Item[] {
   // A surface goes under her reply; with no reply (she said nothing), under my words of
   // that turn. Not while the reply is still arriving.
@@ -119,6 +124,18 @@ function itemsOf(
         stop: m.notice.costStop,
       });
   }
+  if (gone.length) {
+    let at = -1;
+    items.forEach((m, i) => {
+      if (m.role === 'notice' && m.notice.kind === 'reply') at = i;
+    });
+    if (at >= 0)
+      items.splice(at + 1, 0, {
+        id: `jobs-${gone[0]}`,
+        role: 'jobs',
+        ids: gone,
+      });
+  }
   if (streamingId) items.push({ id: streamingId, role: 'streaming' });
   return items;
 }
@@ -177,7 +194,8 @@ export function Thread({
   const open = useNotices((s) => s.open);
   // Her cell appears with the dots or the first words, not when the turn is taken.
   const streamingId = useChat((s) =>
-    s.streaming && (s.streaming.thinking || s.streaming.text)
+    s.streaming &&
+    (s.streaming.thinking || s.streaming.text || s.streaming.queued !== null)
       ? s.streaming.id
       : null,
   );
@@ -192,6 +210,14 @@ export function Thread({
     ].join('\n'),
   );
 
+  // Read where the PC takes jobs; only the ones it offers 「続ける」 for.
+  const goneKey = useJobs((s) =>
+    s.list
+      .filter((j) => j.canContinue)
+      .map((j) => j.id)
+      .join(','),
+  );
+  const gone = goneKey ? goneKey.split(',') : [];
   const list = useRef<ListRef>(null);
   const items = itemsOf(
     messages,
@@ -199,6 +225,7 @@ export function Thread({
     streamingId,
     placed(surfaceKey),
     answering,
+    gone,
   );
   const count = items.length;
   // Probe names for the layout probe (dev builds): me0, ai0, me1, ai1… by kind.
@@ -288,6 +315,8 @@ export function Thread({
               <UndoCardView undoId={m.undoId} />
             ) : m.role === 'hold' ? (
               <HoldCardsView ids={m.holdIds} />
+            ) : m.role === 'jobs' ? (
+              <JobCardsView ids={m.ids} />
             ) : m.role === 'cost' ? (
               <CostCardView noticeId={m.noticeId} stop={m.stop} />
             ) : m.role === 'notice' ? (
@@ -339,10 +368,11 @@ function FollowStream({
   const first = useRef(true);
   const text = useChat((s) => s.streaming?.text ?? null);
   const thinking = useChat((s) => s.streaming?.thinking ?? false);
+  const queued = useChat((s) => s.streaming?.queued ?? null);
   useEffect(() => {
     // The list opens at the bottom by itself.
     if (first.current) first.current = false;
     else if (text !== null) list.current?.scrollTo(false, 'bottom', last, 0);
-  }, [text, thinking, last, list]);
+  }, [text, thinking, queued, last, list]);
   return null;
 }
