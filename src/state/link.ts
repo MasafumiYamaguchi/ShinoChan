@@ -16,6 +16,7 @@ import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
 import { sends } from '../native/sends.js';
 import { trust } from '../native/trust.js';
+import { undoHost } from '../native/undo.js';
 
 // The link to the PC she lives on: whether there is one, and how she is right now.
 // In our own host app the token is kept in the phone's key store (src/native/keep); in
@@ -143,6 +144,8 @@ export const phoneCan = (): Can => ({
   ...(trust.available ? { trust: 1 } : {}),
   // The PC's held calls (実行前の確認), only when the host itself says it draws them.
   ...(trust.available && trust.handles('approve') ? { approve: 1 } : {}),
+  // What she did can be taken back from here: only where the host presses it itself.
+  ...(undoHost.available ? { undo: 1 } : {}),
 });
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {

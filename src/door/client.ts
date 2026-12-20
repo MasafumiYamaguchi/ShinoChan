@@ -24,12 +24,15 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // while the host keeps its own screen (0.6.x).
 // approve: the trust screen of kind approve (実行前の確認) - the PC asks before a call it holds
 // (S1-PHONE-AGENT §4.4); a phone that does not say it is never asked (the PC refuses the call).
+// undo: the host presses 「取り消す」 itself (ShinoUndo, which sets the confirm mark), so the PC
+// offers what can be taken back (undo events, notices' undo; R3).
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
   sends?: 1;
   trust?: 1;
   approve?: 1;
+  undo?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -38,6 +41,7 @@ export const canHeader = (can: Can): string =>
     can.sends ? 'sends=1' : '',
     can.trust ? 'trust=1' : '',
     can.approve ? 'approve=1' : '',
+    can.undo ? 'undo=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -176,7 +180,39 @@ export type Notice = {
   job: string | null;
   // A mail's ('send'): the send it is about (without one, the notice's own id is).
   sendId: string | null;
+  // What an unattended turn did that can be taken back (only for a phone that said undo=1).
+  undo: UndoOffer[];
 };
+// Something the PC did without asking that can be taken back (docs/connection.md, 「取り消し」).
+// The label is the PC's own fixed words, ending in 取り消す / 戻す / 止める. expires: null is
+// no end (until it is pressed).
+export type UndoOffer = { id: string; label: string; expires: number | null };
+// A live record of the list of undos: at is when the PC made it.
+export type UndoRecord = UndoOffer & { at: number };
+export type UndoPage = { undos: UndoRecord[]; before: string | null };
+// What the press of one came to. code is its HTTP status, line the PC's own words.
+export type UndoAnswer =
+  | { kind: 'done' | 'gone' | 'failed'; code: number; line: string }
+  // 404 unknown: no such record (or its time is over).
+  | { kind: 'unknown'; code: number }
+  // 400, 404 no_route, 503 starting, and a status the route does not answer with.
+  | { kind: 'refused'; code: number; error: string }
+  | { kind: 'starting'; code: number }
+  | { kind: 'none'; code: number }
+  | { kind: 'removed' | 'lost' };
+// The trash of the tool box (docs/connection.md, 「道具箱のごみ箱」).
+export type TrashedApp = {
+  id: string;
+  name: string;
+  version: number;
+  trashed: number;
+  expires: number;
+};
+export type Restored = {
+  restored: { id: string; name: string }[];
+  missing: string[];
+};
+export type NoTrash = NoApps;
 export type NoticePage = {
   notices: Notice[];
   before: string | null;
@@ -210,6 +246,8 @@ export type TurnEvent =
     }
   // The PC holds a call until it is confirmed here: its trust screen (/confirm/approve/{id}).
   | { n: number; type: 'approve'; id: string }
+  // Something she just did can be taken back: after her words, before done.
+  | ({ n: number; type: 'undo' } & UndoOffer)
   // cause 'unwell': something inside the PC is down (the Claude API, its credit, ...); detail
   // is the PC's one line of the cause.
   | {
@@ -440,6 +478,10 @@ function readEvent(e: unknown): TurnEvent | null {
     /^[A-Za-z0-9_-]{1,64}$/.test(v.id)
   )
     return { n, type: 'approve', id: v.id };
+  if (v.type === 'undo') {
+    const offer = readUndoOffer(v);
+    return offer && { n, type: 'undo', ...offer };
+  }
   if (v.type === 'done') {
     const reason =
       v.reason === 'stop' || v.reason === 'cancelled' ? v.reason : 'failed';
@@ -498,6 +540,74 @@ const KINDS = new Set(['reply', 'reminder', 'talk', 'test', 'app', 'send']);
 export const NOTICE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+export const UNDO_ID = NOTICE_ID;
+export const UNDO_LABEL_MAX = 60;
+export const UNDO_LINE_MAX = 120;
+// A record the PC offers: a UUID, its words (one line), the end of its time (null: none).
+function readUndoOffer(o: Record<string, unknown>): UndoOffer | null {
+  if (typeof o.id !== 'string' || !UNDO_ID.test(o.id)) return null;
+  const label =
+    typeof o.label === 'string' ? oneLine(o.label, UNDO_LABEL_MAX) : '';
+  if (!label) return null;
+  return { id: o.id, label, expires: time(o.expires) };
+}
+const readUndo = (o: Record<string, unknown>): UndoRecord | null => {
+  const offer = readUndoOffer(o);
+  const at = time(o.at);
+  return offer && at !== null ? { ...offer, at } : null;
+};
+
+// The press of one, from the host's status and body (android/.../Sends.kt SendDoor.undo:
+// 499 is no answer, its body the network error).
+export function readUndoAnswer(code: number, text: string): UndoAnswer {
+  let parsed: unknown = {};
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    // A page from something in between.
+  }
+  const body = record(parsed);
+  const r: Raw = code === NO_ANSWER ? netFailure(text) : { status: code, body };
+  if (code === NO_ANSWER) {
+    lost(r);
+    return { kind: 'lost' };
+  }
+  if (removed(r)) return { kind: 'removed' };
+  const line =
+    typeof body.line === 'string' ? oneLine(body.line, UNDO_LINE_MAX) : '';
+  if (code === 200 && body.status === 'done' && line)
+    return { kind: 'done', code, line };
+  if (code === 409 && body.error === 'gone' && line)
+    return { kind: 'gone', code, line };
+  if (code === 502 && body.error === 'failed' && line)
+    return { kind: 'failed', code, line };
+  if (code === 404 && body.error === 'unknown')
+    return { kind: 'unknown', code };
+  if (code === 404 && body.error === 'no_route') return { kind: 'none', code };
+  if (code === 503 && body.error === 'starting')
+    return { kind: 'starting', code };
+  if (code === 400 && typeof body.error === 'string')
+    return { kind: 'refused', code, error: body.error };
+  lost(r);
+  return { kind: 'lost' };
+}
+
+const readTrashed = (o: Record<string, unknown>): TrashedApp | null => {
+  const trashed = time(o.trashed);
+  const expires = time(o.expires);
+  const version = count(o.version);
+  if (
+    typeof o.id !== 'string' ||
+    !APP_ID.test(o.id) ||
+    typeof o.name !== 'string' ||
+    trashed === null ||
+    expires === null ||
+    version < 1
+  )
+    return null;
+  return { id: o.id, name: oneLine(o.name, 40), version, trashed, expires };
+};
+
 const readNotice = (o: Record<string, unknown>): Notice | null => {
   const at = time(o.at);
   if (
@@ -525,6 +635,7 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
       SEND_ID.test(o.sendId)
         ? o.sendId
         : null,
+    undo: listOf(o.undo, readUndoOffer).slice(0, 20),
   };
 };
 
@@ -1052,6 +1163,48 @@ export function openDoor(
       const r = await get('/v1/sends');
       if (r.status === 200) return listOf(r.body.sends, readSend);
       return noBook(r);
+    },
+
+    // What can be taken back, newest first (docs/connection.md, 「取り消し」). The press itself
+    // is the host's (src/native/undo.ts): only it sets the confirm mark.
+    async undos(
+      ask: { limit?: number; before?: string } = {},
+    ): Promise<UndoPage | NoBook> {
+      const query = Object.entries(ask)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+        .join('&');
+      const r = await get(`/v1/undos${query ? `?${query}` : ''}`);
+      if (r.status !== 200 || !Array.isArray(r.body.undos)) return noBook(r);
+      return {
+        undos: listOf(r.body.undos, readUndo),
+        before: typeof r.body.before === 'string' ? r.body.before : null,
+      };
+    },
+
+    // The tool box's trash, newest first.
+    async trash(): Promise<TrashedApp[] | NoTrash> {
+      const r = await get('/v1/apps/trash');
+      if (r.status !== 200) return noApps(r);
+      return listOf(r.body.apps, readTrashed);
+    },
+
+    // Puts apps back: these ids, or all of them.
+    async restoreTrash(
+      what: { ids: string[] } | { all: true },
+    ): Promise<Restored | NoTrash> {
+      const r = await call(fetch, `${base}/v1/apps/trash/restore`, token, what);
+      if (r.status !== 200 || !Array.isArray(r.body.restored)) return noApps(r);
+      return {
+        restored: listOf(r.body.restored, (o) =>
+          typeof o.id === 'string' && APP_ID.test(o.id)
+            ? { id: o.id, name: oneLine(String(o.name ?? ''), 40) }
+            : null,
+        ),
+        missing: (Array.isArray(r.body.missing) ? r.body.missing : []).filter(
+          (id): id is string => typeof id === 'string',
+        ),
+      };
     },
 
     async usage(): Promise<Usage | NoBook> {

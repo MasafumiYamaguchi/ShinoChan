@@ -62,9 +62,10 @@ class MainActivity : ComponentActivity() {
             },
         )
         val remind = RemindAsk(this)
+        val sendDoor = SendDoor(HttpService.client) { Link.of(notify.keep) }
         trust = TrustHost(
             this,
-            SendDoor(HttpService.client) { Link.of(notify.keep) },
+            sendDoor,
             apps,
             toPage = { message -> send("shinoTrust", message) },
             openOnPage = { kind, id -> runOnUiThread { if (props != null) send("shinoOpenTrust", kind, id) } },
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoApps", AppsModule::class.java, AppsModule.Calls(apps, remind))
             registerModule("ShinoSends", SendsModule::class.java, SendsModule.Calls(::openSend))
             registerModule("ShinoTrust", TrustModule::class.java, trust)
+            registerModule("ShinoUndo", UndoModule::class.java, UndoHost(sendDoor))
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".

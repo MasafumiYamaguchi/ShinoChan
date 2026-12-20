@@ -1,0 +1,94 @@
+{
+  "_": "The PC's samples of R3 (its docs/system/20-phone.md §9). The fake door's check (scripts/check-fake-door.mjs) and the app's tests use the same.",
+  "can": "ui=shino-1;undo=1",
+  "event": {
+    "n": 2,
+    "type": "undo",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa",
+    "label": "リマインドの登録を取り消す",
+    "expires": null
+  },
+  "list": {
+    "request": "GET /v1/undos?limit=50&before=1766188800000.12",
+    "response": {
+      "undos": [
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0bb",
+          "label": "リマインド2件を戻す",
+          "expires": "2026-12-27T00:00:00.000Z",
+          "at": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa",
+          "label": "リマインドの登録を取り消す",
+          "expires": null,
+          "at": "2026-12-19T00:00:00.000Z"
+        }
+      ],
+      "before": "1766188800000.12"
+    }
+  },
+  "press": {
+    "request": "POST /v1/undos/{id} with X-Shino-Surface: confirm and {}",
+    "done": [
+      200,
+      { "status": "done", "line": "取り消しました: 時刻の頼みの登録" }
+    ],
+    "unknown": [404, { "error": "unknown" }],
+    "gone": [
+      409,
+      {
+        "error": "gone",
+        "line": "もう取り消せません（済んだか、もうありません）"
+      }
+    ],
+    "failed": [
+      502,
+      {
+        "error": "failed",
+        "line": "今は取り消せませんでした（あとでもう一度）"
+      }
+    ],
+    "bad_request": [400, { "error": "bad_request" }],
+    "no_route": [404, { "error": "no_route" }],
+    "starting": [503, { "error": "starting" }],
+    "removed": [401, { "error": "unauthorized" }]
+  },
+  "notice": {
+    "id": "0b0c0d0e-0000-4000-8000-0000000000c1",
+    "kind": "reminder",
+    "at": "2026-12-20T03:00:00.000Z",
+    "text": "朝のメールを見張っておきました。",
+    "turnId": null,
+    "reason": null,
+    "sub": null,
+    "seen": false,
+    "undo": [
+      {
+        "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0cc",
+        "label": "メールの見張りの登録を取り消す",
+        "expires": null
+      }
+    ]
+  },
+  "trash": {
+    "list": {
+      "apps": [
+        {
+          "id": "a_0abc1234",
+          "name": "家計簿",
+          "version": 2,
+          "trashed": "2026-12-20T00:00:00.000Z",
+          "expires": "2026-12-27T00:00:00.000Z"
+        }
+      ]
+    },
+    "restore": {
+      "request": { "ids": ["a_0abc1234"] },
+      "response": {
+        "restored": [{ "id": "a_0abc1234", "name": "家計簿" }],
+        "missing": ["a_0000dead"]
+      }
+    }
+  }
+}

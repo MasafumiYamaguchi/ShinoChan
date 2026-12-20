@@ -21,6 +21,7 @@ import {
 import { checkNow, resetLink, setShown, useLink } from '../state/link';
 import { applyUi, useSurfaces, writeData } from '../state/surfaces';
 import { useUi } from '../state/ui';
+import { resetUndo, useUndo } from '../state/undo';
 import fixture from './fixtures/door-v1.json';
 
 // The conversation against a scripted PC: each request takes the next answer queued for
@@ -128,6 +129,7 @@ afterEach(() => {
   resetChat();
   resetLink();
   resetApps();
+  resetUndo();
   rs.useRealTimers();
   lynx.fetch = realFetch;
 });
@@ -397,6 +399,43 @@ test('a call the PC holds: noted with its turn; over with the next message or it
   says('もう一度');
   await settle(TICK_MS * 4);
   expect(useChat.getState().approving).toBeNull();
+});
+
+test('an undo offer after her words: kept once under her reply; a bad one is not', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  const id = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa';
+  answer(
+    'events',
+    events(
+      [
+        text(1, '登録しました。'),
+        {
+          n: 2,
+          type: 'undo',
+          id,
+          label: 'リマインドの登録を取り消す',
+          expires: null,
+        },
+        { n: 3, type: 'undo', id: '../x', label: '取り消す', expires: null },
+        done(4),
+      ],
+      4,
+      true,
+    ),
+  );
+  says('明日の朝 7 時に起こして');
+  await settle(TICK_MS * 20);
+  const reply = useChat.getState().messages.find((m) => m.role === 'shino');
+  expect(useUndo.getState().entries[id]).toMatchObject({
+    phase: 'ready',
+    label: 'リマインドの登録を取り消す',
+  });
+  expect(Object.keys(useUndo.getState().entries)).toEqual([id]);
+  expect(useSurfaces.getState().undos).toEqual([
+    { id: `undo-${id}`, turnId: 't1', anchor: reply?.id, undoId: id },
+  ]);
+  // This phone says it can (the header of every turn it sends).
+  expect(posts()[0]).not.toHaveProperty('undo');
 });
 
 test('a new message drops the call the PC held', async () => {

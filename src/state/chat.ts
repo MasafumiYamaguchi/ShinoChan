@@ -27,12 +27,14 @@ import {
 } from './link.js';
 import {
   addCard,
+  addUndoCard,
   applyUi,
   dropSurfaces,
   resetSurfaces,
   useSurfaces,
 } from './surfaces.js';
 import { tellMe } from './ui.js';
+import { offerUndos } from './undo.js';
 
 // The conversation on this phone's screen. Her replies come from the PC, sentence by
 // sentence. When the app opens, what was said lately (here or at the PC) is asked for;
@@ -748,6 +750,16 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
     const id = event.id;
     useChat.setState({ approving: { id, turnId } });
     approveTimer = setTimeout(() => approvalOver(id), APPROVE_MS);
+  } else if (event.type === 'undo') {
+    // Something she just did can be taken back: its control, under her reply.
+    const { n: _n, type: _type, ...offer } = event;
+    offerUndos([offer]);
+    addUndoCard({
+      id: `undo-${event.id}`,
+      turnId,
+      anchor: streaming.id,
+      undoId: event.id,
+    });
   } else if (event.type === 'app') {
     // An app she was asked for: its card, under her reply.
     addCard({

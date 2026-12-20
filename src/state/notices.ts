@@ -4,6 +4,7 @@ import type { Notice } from '../door/client.js';
 import { notify } from '../native/notify.js';
 import type { Message } from './chat.js';
 import { currentDoor, forgetLink, isShown, useLink } from './link.js';
+import { offerUndos } from './undo.js';
 
 // What the PC kept for this phone while it was not looking (docs/connection.md, 「通知」):
 // the reply to a turn it did not see, a reminder, a word from her. Shown in the
@@ -41,6 +42,7 @@ export async function loadNotices() {
   // None for now: nothing changes.
   if (typeof page === 'string') return;
   const list = [...page.notices].sort((a, b) => a.at - b.at);
+  offerUndos(page.notices.flatMap((n) => n.undo));
   const { open } = useNotices.getState();
   // A tapped one that is no longer there (withdrawn, forgotten): nothing to go to.
   useNotices.setState({

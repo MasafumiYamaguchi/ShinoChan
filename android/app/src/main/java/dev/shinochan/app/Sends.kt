@@ -307,6 +307,16 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return noted(code, text, readApproved(code, text))
     }
 
+    // The press of 「取り消す」 / 「戻す」 on one of the PC's undo records (R3, docs/connection.md
+    // 「取り消し」): POST /v1/undos/{id} with {} and the confirm mark. The PC's status and body
+    // come back as they are, for the page to read (src/door/client.ts readUndoAnswer); code 499
+    // is no answer, its body the network error. The same press again is the same to the PC.
+    fun undo(id: String): Pair<Int, String> {
+        if (!TURN.matches(id)) return 400 to """{"error":"bad_request"}"""
+        val (code, text) = at("$UNDOS/$id", "POST", "{}") ?: return LOST to "unlinked"
+        return code to if (code == LOST) netError else text
+    }
+
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
@@ -336,6 +346,7 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
     companion object {
         const val PATH = "/v1/sends"
         const val APPROVALS = "/v1/approvals"
+        const val UNDOS = "/v1/undos"
         private val TURN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
         const val SURFACE = "X-Shino-Surface"
         const val CONFIRM = "confirm"

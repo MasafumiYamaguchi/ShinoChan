@@ -3,12 +3,16 @@ package dev.shinochan.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
 import com.lynx.jsbridge.LynxMethod
 import com.lynx.jsbridge.LynxModule
 import com.lynx.react.bridge.Callback
 import com.lynx.react.bridge.JavaOnlyMap
 import com.lynx.react.bridge.ReadableArray
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 // What JS calls (NativeModules.<name>, wrapped by src/native/*.ts). Lynx makes these itself,
 // from the class and the object given in MainActivity, and calls them on the JS thread: they
@@ -183,6 +187,28 @@ class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
 
     // The page went away (a reload): its ticket goes with it.
     override fun destroy() = host.pageGone(page)
+}
+
+// The press of 「取り消す」 / 「戻す」 (R3): the page says which record, and the host asks the PC
+// itself, with the confirm mark (SendDoor.undo, the only door that sets it). The PC's status and
+// body go back to the page as they came. A mini-app has no way here.
+class UndoHost(private val door: SendDoor) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    fun press(id: String, done: (code: Int, body: String) -> Unit) {
+        worker.execute {
+            val (code, body) = door.undo(id)
+            main.post { done(code, body) }
+        }
+    }
+}
+
+class UndoModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val host = param as UndoHost
+
+    @LynxMethod
+    fun press(id: String, done: Callback) = host.press(id) { code, body -> done.invoke(code.toDouble(), body) }
 }
 
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {

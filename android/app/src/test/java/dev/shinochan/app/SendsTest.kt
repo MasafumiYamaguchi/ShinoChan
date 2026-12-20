@@ -307,6 +307,28 @@ class SendDoorTest {
     }
 
     @Test
+    fun `the undo press is a POST of an empty object with the confirm mark, and gives the PC's answer as it is`() {
+        val undoId = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa"
+        val done = """{"status":"done","line":"取り消しました: 時刻の頼みの登録"}"""
+        server.enqueue(MockResponse().setBody(done))
+        server.enqueue(MockResponse().setResponseCode(502).setBody("""{"error":"failed","line":"今は取り消せませんでした（あとでもう一度）"}"""))
+        assertEquals(200 to done, door.undo(undoId))
+        assertEquals(502, door.undo(undoId).first)
+        repeat(2) {
+            val sent = server.takeRequest()
+            assertEquals("POST", sent.method)
+            assertEquals("/v1/undos/$undoId", sent.path)
+            assertEquals("Bearer t0k", sent.getHeader("Authorization"))
+            assertEquals("confirm", sent.getHeader("X-Shino-Surface"))
+            assertEquals("{}", sent.body.readUtf8())
+        }
+        // Not an id: nothing is asked. No link: nothing is asked, and it says it was not heard.
+        assertEquals(400, door.undo("../sends/x").first)
+        assertEquals(499, SendDoor(OkHttpClient()) { null }.undo(undoId).first)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `an id that is not one, or no link, asks nothing`() {
         assertEquals(SendDoor.Fetched.No("no_send"), door.get("../apps/a_k3f9x2m1"))
         assertEquals("no_send", door.send("a/b", "x", "y"))
