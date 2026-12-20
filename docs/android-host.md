@@ -70,6 +70,10 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 `CostModule.press(requestId, done)`。ページが押しごとの UUID を言うと、`CostHost`（作業用のスレッド 1 本）が `SendDoor.continueToday(requestId)` で `POST /v1/usage/continue-today`（本文 `{"requestId": …}`、`X-Shino-Surface: confirm`）を送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。UUID でなければ何も聞かない（400）。印を付ける場所は `SendDoor` の 1 か所のまま（`at` が POST に付ける。`SendsTest.kt` が調べる）。同じ `requestId` の再送は PC が 1 度しか数えないので、ページは押しが成らなかった間それを使い回す。
 
+### 承認待ちの答え（`ShinoHold`、R6）
+
+`HoldModule.answer(id, answer, hash, done)` と `HoldModule.batch(answer, items, done)`。ページが承認待ちの id（バッチは `[{id, hash}]` の JSON）と答え（`yes`／`no`）と、**見せている文から計算した hash** を言うと、`HoldHost`（作業用のスレッド 1 本）が `SendDoor.hold` で `POST /v1/holds/{id}`（本文 `{answer, hash}`）、`SendDoor.holdBatch` で `POST /v1/holds/batch`（本文 `{answer, items: [{id, hash}]}`、id と hash のほかは送らない）を、`X-Shino-Surface: confirm` を付けて送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。id が UUID でない・答えが `yes`／`no` でない・hash が 64 桁の 16 進でない・バッチが 1〜100 件でない、のときは何も聞かない（400）。印を付ける場所は、送る確認・取り消しと同じ `SendDoor` の 1 か所だけ（`SendsTest.kt` が調べる）。決まりは `SendsTest.kt`（`SendDoorTest`）。
+
 ### 戻る
 
 戻る操作は、まずページに聞く（`onBack`。後から足したものが先）。誰も受けなければ、アプリは後ろへ回る（終わらない）。ページが 0.5 秒答えないときも同じ。

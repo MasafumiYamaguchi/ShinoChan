@@ -56,6 +56,11 @@
 //             the undo event only for a phone that said undo=1). The tool box's trash:
 //             GET /v1/apps/trash, POST /v1/apps/trash/restore (scripts/fake-apps.mjs).
 //
+//   hold, holdone, holdfail, holdrefuse, holdchange, holdshort, holdnotice   what she cannot do
+//             without the owner's yes waits in 承認待ち (scripts/fake-hold.mjs; GET /v1/holds,
+//             POST /v1/holds/{id} and /batch with the confirm mark; the hold event only for a
+//             phone that said hold=1, any other is told to update the app).
+//
 //   coststop, costfail   the day's runaway stop: a notice with 「今日は続ける」 (costStop, only for
 //             a phone that said cost=1; scripts/fake-cost.mjs), and GET /v1/usage/detail says
 //             stopped until POST /v1/usage/continue-today (the confirm mark, {requestId}) raises
@@ -87,6 +92,7 @@ import {
   readCan,
 } from './fake-apps.mjs';
 import { createCost } from './fake-cost.mjs';
+import { createHolds } from './fake-hold.mjs';
 import { createSends } from './fake-sends.mjs';
 import { createUndos } from './fake-undo.mjs';
 
@@ -445,6 +451,13 @@ async function play(turn, text, before, picture, action, more = {}) {
       ]);
       if (!turn.cancelled) turn.push(more.appEvent);
     }
+  } else if (more.hold) {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say([more.hold.says]);
+    // After her words, before done.
+    for (const offer of more.hold.events)
+      if (!turn.cancelled) turn.push({ type: 'hold', ...offer });
   } else if (more.undo) {
     turn.push({ type: 'thinking' });
     await think(400);
@@ -625,8 +638,10 @@ export function createDoor({
   // A phone that has not said undo=1 gets the notice without its undo (older apps read a
   // notice's form strictly).
   // costStop likewise needs cost=1.
-  const shape = ({ n, undo, costStop, ...notice }, device) => ({
+  // holds likewise needs hold=1.
+  const shape = ({ n, undo, costStop, holds, ...notice }, device) => ({
     ...notice,
+    ...(holds && fakeApps.canHold(device) ? { holds } : {}),
     ...(costStop && fakeApps.canCost(device) ? { costStop } : {}),
     ...(undo && fakeApps.canUndo(device) ? { undo } : {}),
     at: new Date(notice.at).toISOString(),
@@ -658,6 +673,7 @@ export function createDoor({
     writeMs: appWriteMs,
   });
   const fakeUndos = createUndos({ HttpError, readJson, addNotice, log });
+  const fakeHolds = createHolds({ HttpError, readJson, addNotice, log });
   const fakeCost = createCost({
     HttpError,
     readJson,
@@ -688,6 +704,7 @@ export function createDoor({
     if (word === 'unpair') devices.clear();
     if (sends) fakeSends.make(text);
     fakeUndos.noticeFor(text);
+    fakeHolds.noticeFor(text);
     if (cost) fakeCost.afterwards(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
@@ -762,7 +779,11 @@ export function createDoor({
     if (!device) throw new HttpError(401, 'unauthorized');
 
     // What the phone can, again after a restart of the PC (which keeps it in memory only).
-    if (key === 'GET /v1/state' || key === 'GET /v1/notices')
+    if (
+      key === 'GET /v1/state' ||
+      key === 'GET /v1/notices' ||
+      key === 'GET /v1/holds'
+    )
       fakeApps.tell(device, parseCanHeader(req.headers['x-shino-can']));
     if (key === 'GET /v1/state')
       return [
@@ -850,10 +871,16 @@ export function createDoor({
         !app && !action && !picture
           ? fakeUndos.forTurn(text, fakeApps.canUndo(device))
           : null;
+      // What she cannot do without the owner's yes (put in 承認待ち only for hold=1).
+      const hold =
+        !app && !action && !picture
+          ? fakeHolds.forTurn(text, fakeApps.canHold(device))
+          : null;
       void play(turn, text, earlier, picture, action, {
         app: appSent,
         appEvent,
         undo,
+        hold,
       }).finally(() => {
         if (active === turn) active = null;
         const hers = turn
@@ -933,6 +960,10 @@ export function createDoor({
     }
     {
       const answer = await fakeUndos.route(req, url, key);
+      if (answer) return answer;
+    }
+    {
+      const answer = await fakeHolds.route(req, url, key, device);
       if (answer) return answer;
     }
     if (cost) {

@@ -36,6 +36,7 @@
 | `ui` | `messages` | 画面の部品（A2UI）。`text` の後、`done` の前に来る |
 | `app` | `op: 'new'｜'revise'｜'open'`, `name`, `id?`, `job?` | 頼まれた道具。`new`・`revise` は作る仕事（`job`）、`open` は開く道具（`id`）。足りないものは捨てる |
 | `undo` | `id`, `label`, `expires` | しのが自分でしたことを取り消せる（R3。`can.undo` を言ったスマホだけ）。`text` の後、`done` の前。`id` が UUID でない・`label` が空なら捨てる |
+| `hold` | `id`, `kind`, `title`, `lines`, `hash`, `expires` | 本人の「承認」がなければ実行できないことを、PC が承認待ちに置いた（R6。`can.hold` を言ったスマホだけ）。`text` の後、`done` の前。形が違うものは捨てる（`title`・`lines` は PC の固定の文で、hash の元なので手を入れずに持つ） |
 | `done` | `reason: 'stop'｜'cancelled'｜'failed'` | 終わり |
 
 ### 画面の部品（A2UI、2026-12-15 に足した）
@@ -165,6 +166,18 @@
 - **押す道はホストだけ。** `POST /v1/usage/continue-today` は `X-Shino-Surface: confirm` と `{requestId}` が要り、印を付けるのは `android/.../Sends.kt` の `SendDoor.continueToday`（送る確認・取り消しと同じ戸口）だけ。ページは `ShinoCost.press(requestId)` で押しごとの UUID を言い、状態コードと本文を読む（`readCostAnswer`）。`requestId` は押すたびに新しく作り、**押しが成らなかった間（通信失敗・500・503）は同じものを使い回す**（PC は同じ `requestId` で線を 1 度しか上げない）。
 - 結果の言葉は原因ごとに 1 つ: 200 は「今日の線を $10.00 にしました」／409 `not_stopped` は「もう止まっていません（HTTP 409 not_stopped）」（もう押せない）／500 `failed`・503 `starting`・404 `no_route`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）で、また押せる。
 
+### 承認待ち（R6、2026-12-20 に足した）
+
+戻せないこと（リマインドを完全に忘れる、道具のごみ箱を空にする、作業部屋を動かす、ほかの人が入っている予定を変える・消す）を、しのが頼んだとき、PC はその場で実行せず**承認待ち**に置く（24 時間、件数の上限なし）。本人が［承認］を押すと、PC が**モデルを使わずに**実行する。形と道の正は PC 側の `docs/system/20-phone.md` §11。今までの 2 分の確かめのカード（`approve=1`、`GET /v1/trust/approve/{id}`、信頼画面の `approve`）は、古い PC のために残す。
+
+- `can.hold: 1`（`X-Shino-Can` では `hold=1`）。言うのは、ホストが `ShinoHold` を持つとき（`holdHost.available`）だけ。言ったスマホには、返事の `hold` の事象（`{id, kind, title, lines, hash, expires}`）と、本人がいない間の回のお知らせの `holds`（20 件まで）が付く。言わないスマホは、PC が古いアプリとして断る。
+- 返事の下（お知らせなら本文の下）に、PC の `title` と `lines` をそのまま出し、［承認］［やめる］を付ける。同じ `kind` が 2 件以上あれば 1 枚にまとめ、［N 件をすべて承認］［すべてやめる］を足す。押すと「実行中…」、答えが来たらその場所に PC の `line` が出て、もう押せない。期限（`expires`）の過ぎたものには何も出さない。書き添えは付けない（出すのは PC の文だけ）。
+- 一覧は設定の「承認待ち」（待っている件数を右に出す）。`GET /v1/holds?limit&before` を新しい順に 50 件ずつ。これを開くと、PC はこの端末の `hold=1` を覚える（ヘッダーを付けて聞く）。
+- **hash はスマホが、見せている文から自分で計算する。** `sha256(JSON.stringify({kind, title, lines}))` の UTF-8 の 16 進（小文字）。PrimJS に crypto が無いので `src/door/sha256.ts` の自前の実装（`node:crypto` と突き合わせる試験）。答えにはこの hash を載せ、PC が持つものと違えば 412 になり何も実行しない。
+- **答える道はホストだけ。** `POST /v1/holds/{id}`（`{answer: 'yes'|'no', hash}`）と `POST /v1/holds/batch`（`{answer, items: [{id, hash}]}`、1〜100 件）は `X-Shino-Surface: confirm` が要り、印を付けるのは `android/.../Sends.kt` の `SendDoor.hold` / `holdBatch`（送る確認・取り消し・今日は続けると同じ戸口）だけ。ページは `ShinoHold.answer(id, answer, hash)` と `ShinoHold.batch(answer, items)` で頼み、状態コードと本文を読む（`readHoldAnswer`・`readHoldBatch`）。ページにも道具にも、印を付けて PC に送る道は無い（試験でソースを調べる）。
+- 結果の言葉は原因ごとに 1 つ: 200 `done`・`declined` は PC の `line`／410 `gone` は `line`＋HTTP 410（期限切れ・対象なし。もう押せない）／412 `hash` は `line`＋HTTP 412（実行していない。一覧を取り直し、PC が今持つ文に入れ替えてもう一度押せる）／409 `refused` は `line`＋HTTP 409（今は動かせない。また押せる）／502 `failed` は `line`＋HTTP 502（また押せる）／404 `no_route`・503 `starting`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。バッチは 1 件ずつの結果（`results`）を、それぞれの場所に出す。
+- 取り消しの種類（§9.1、メールの整理・予定の変更・見張りの取り消し、など）は、`undo` の事象・お知らせ・一覧に `label` と `expires` だけで載るので、アプリは種類を知らなくても取り消せる。承認して実行したものの記録もここに載る。
+
 ### 道具箱のごみ箱（R3）
 
 道具を消すと PC は 7 日間ごみ箱に入れる。道具箱の右上の［ごみ箱］から、`GET /v1/apps/trash` の一覧を見て、［戻す］（1 件。`{ids: [id]}`）か［すべて戻す］（`{all: true}`）を押す（`POST /v1/apps/trash/restore`。この道は `X-Shino-Surface` が要らない）。`missing`（ごみ箱に無かった id）は一覧から外す。
@@ -233,6 +246,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
 - `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustMachine.kt`・`TrustHost.kt`・`TrustRelay.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り・通知から開く。
 - `src/state/undo.ts`・`src/state/trash.ts`・`src/native/undo.ts`・`src/screens/Undos.tsx`・`src/screens/Trash.tsx`・`src/screens/talk/UndoCard.tsx`: 取り消しの申し出・一覧・押す頼み（ホストへ）・道具箱のごみ箱。`android/.../Sends.kt`（`SendDoor.undo`）・`Modules.kt`（`UndoModule`・`UndoHost`）: 押す戸口。
+- `src/state/hold.ts`・`src/native/hold.ts`・`src/door/sha256.ts`・`src/screens/Holds.tsx`・`src/screens/talk/HoldCard.tsx`: 承認待ちの申し出・一覧・hash・答える頼み（ホストへ）・カード・一覧画面。`android/.../Sends.kt`（`SendDoor.hold`・`holdBatch`）・`Modules.kt`（`HoldModule`・`HoldHost`）: 答える戸口。
 - `src/state/cost.ts`・`src/native/cost.ts`・`src/screens/Cost.tsx`・`src/screens/talk/CostCard.tsx`: 費用の数字・押す頼み（ホストへ）・費用画面・お知らせの下のカード。`android/.../Sends.kt`（`SendDoor.continueToday`）・`Modules.kt`（`CostModule`・`CostHost`）: 押す戸口。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。

@@ -438,6 +438,228 @@ async function checkUndo() {
   );
 }
 
+// 承認待ち (scripts/fake-hold.mjs), against src/__tests__/fixtures/hold-v1.json's shapes (the PC's
+// 20-phone.md §11).
+async function checkHold() {
+  const fixture = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../src/__tests__/fixtures/hold-v1.json'),
+      'utf8',
+    ),
+  );
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const CONFIRM = { 'x-shino-surface': 'confirm' };
+  const keys = (o) => Object.keys(o).sort();
+  const sha = ({ kind, title, lines }) =>
+    createHash('sha256')
+      .update(JSON.stringify({ kind, title, lines }), 'utf8')
+      .digest('hex');
+  const turn = async (n, text, can) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-hold-${n}`,
+      text,
+      ...(can ? { can } : {}),
+    });
+    assert.equal(r.status, 202);
+    return follow(r.body.turnId);
+  };
+  const answer = (id, yes, hash) =>
+    call(
+      'POST',
+      `/v1/holds/${id}`,
+      { answer: yes ? 'yes' : 'no', hash },
+      CONFIRM,
+    );
+
+  // A phone that did not say hold=1 is told to update the app, and nothing is held.
+  const old = await turn(0, 'hold', { ui: 'shino-1' });
+  assert.equal(
+    old.some((e) => e.type === 'hold'),
+    false,
+  );
+  assert.match(old.map((e) => e.text ?? '').join(''), /アプリの更新/);
+  assert.equal((await call('GET', '/v1/holds')).body.holds.length, 0);
+
+  // Said hold=1: her words, then the holds, then done; their hashes are the words' own.
+  const events = await turn(1, 'hold', { ui: 'shino-1', hold: 1 });
+  const kinds = events.map((e) => e.type);
+  assert.ok(kinds.indexOf('hold') > kinds.indexOf('text'));
+  assert.equal(kinds.at(-1), 'done');
+  assert.ok(kinds.lastIndexOf('hold') < kinds.indexOf('done'));
+  const holds = events.filter((e) => e.type === 'hold');
+  assert.equal(holds.length, 3);
+  for (const h of holds) {
+    assert.deepEqual(keys(h), keys(fixture.event));
+    assert.match(h.id, UUID);
+    assert.equal(h.hash, sha(h));
+    assert.ok(Date.parse(h.expires) - Date.now() > 23 * 3_600_000);
+  }
+  assert.deepEqual(
+    holds.map((h) => h.kind),
+    ['reminder_forget', 'reminder_forget', 'room_start'],
+  );
+
+  // The list: newest first, paged; the keys are the fixture's plus at.
+  const list = await call('GET', '/v1/holds?limit=2', undefined, {
+    'x-shino-can': 'ui=shino-1;hold=1',
+  });
+  assert.equal(list.status, 200);
+  assert.deepEqual(
+    keys(list.body.holds[0]),
+    keys(fixture.list.response.holds[0]),
+  );
+  assert.equal(list.body.holds[0].id, holds[2].id);
+  assert.match(list.body.before, /^\d+\.\d+$/);
+  const older = await call('GET', `/v1/holds?before=${list.body.before}`);
+  assert.equal(older.body.holds[0].id, holds[0].id);
+  assert.equal(older.body.before, null);
+  assert.equal((await call('GET', '/v1/holds?limit=0')).status, 400);
+  assert.equal((await call('GET', '/v1/holds?before=x')).status, 400);
+
+  // The answer: the confirm mark, {answer, hash} and nothing else.
+  const [one, two, three] = holds;
+  const url = `/v1/holds/${one.id}`;
+  assert.equal(
+    (await call('POST', url, { answer: 'yes', hash: one.hash })).status,
+    400,
+  );
+  assert.equal(
+    (await call('POST', url, { answer: 'yes', hash: one.hash, x: 1 }, CONFIRM))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await call('POST', url, { answer: 'maybe', hash: one.hash }, CONFIRM))
+      .status,
+    400,
+  );
+  // Not what is held (412): nothing runs, and the record stays.
+  const wrong = await answer(one.id, true, 'f'.repeat(64));
+  assert.deepEqual([wrong.status, wrong.body.error], [412, 'hash']);
+  const done = await answer(one.id, true, one.hash);
+  assert.deepEqual([done.status, done.body.status], [200, 'done']);
+  assert.equal(done.body.line.startsWith('承認して実行しました: '), true);
+  // The first answer stands (a no after a yes, a yes again).
+  assert.deepEqual(await answer(one.id, false, one.hash), done);
+  assert.deepEqual(await answer(one.id, true, one.hash), done);
+  assert.deepEqual(
+    await call(
+      'POST',
+      `/v1/holds/${randomUUID()}`,
+      { answer: 'yes', hash: one.hash },
+      CONFIRM,
+    ),
+    { status: 410, body: { error: 'gone', line: fixture.answer.gone[1].line } },
+  );
+  assert.equal(
+    (
+      await call(
+        'POST',
+        '/v1/holds/not-an-id',
+        { answer: 'yes', hash: one.hash },
+        CONFIRM,
+      )
+    ).status,
+    404,
+  );
+  const dropped = await answer(two.id, false, two.hash);
+  assert.deepEqual([dropped.status, dropped.body], fixture.answer.no);
+  // An answered one is not in the list any more.
+  const left = (await call('GET', '/v1/holds')).body.holds.map((h) => h.id);
+  assert.deepEqual(left, [three.id]);
+
+  // A batch: each its own result, 1 to 100 items, the mark and nothing else.
+  const four = (await turn(2, 'holdone', { ui: 'shino-1', hold: 1 })).find(
+    (e) => e.type === 'hold',
+  );
+  const batch = (answer, items, more = {}) =>
+    call('POST', '/v1/holds/batch', { answer, items, ...more }, CONFIRM);
+  assert.equal(
+    (await call('POST', '/v1/holds/batch', { answer: 'yes', items: [] }))
+      .status,
+    400,
+  );
+  assert.equal((await batch('yes', [])).status, 400);
+  assert.equal(
+    (await batch('yes', [{ id: 'x', hash: four.hash }])).status,
+    400,
+  );
+  assert.equal(
+    (await batch('yes', [{ id: four.id, hash: four.hash }], { x: 1 })).status,
+    400,
+  );
+  const results = await batch('yes', [
+    { id: three.id, hash: three.hash },
+    { id: four.id, hash: 'f'.repeat(64) },
+    { id: one.id, hash: one.hash },
+    { id: randomUUID(), hash: four.hash },
+  ]);
+  assert.equal(results.status, 200);
+  assert.deepEqual(
+    results.body.results.map((r) => r.status),
+    ['done', 'hash', 'done', 'gone'],
+  );
+  assert.deepEqual(
+    keys(results.body.results[0]),
+    keys(fixture.batch.response.results[0]),
+  );
+  assert.equal(results.body.results[2].line, done.body.line);
+
+  // 502 once and then it works; 409 every time; 412 once and the list has the new words.
+  const failed = (await turn(3, 'holdfail', { ui: 'shino-1', hold: 1 })).find(
+    (e) => e.type === 'hold',
+  );
+  assert.deepEqual(
+    (await answer(failed.id, true, failed.hash)).body.error,
+    'failed',
+  );
+  assert.equal((await answer(failed.id, true, failed.hash)).status, 200);
+  const refused = (
+    await turn(4, 'holdrefuse', { ui: 'shino-1', hold: 1 })
+  ).find((e) => e.type === 'hold');
+  for (let i = 0; i < 2; i++) {
+    const r = await answer(refused.id, true, refused.hash);
+    assert.deepEqual([r.status, r.body.error], [409, 'refused']);
+  }
+  const changed = (
+    await turn(5, 'holdchange', { ui: 'shino-1', hold: 1 })
+  ).find((e) => e.type === 'hold');
+  assert.equal((await answer(changed.id, true, changed.hash)).status, 412);
+  const fresh = (await call('GET', '/v1/holds')).body.holds.find(
+    (h) => h.id === changed.id,
+  );
+  assert.notEqual(fresh.title, changed.title);
+  assert.equal(fresh.hash, sha(fresh));
+  assert.equal((await answer(changed.id, true, fresh.hash)).status, 200);
+  // Over its time: 410.
+  const short = (await turn(6, 'holdshort', { ui: 'shino-1', hold: 1 })).find(
+    (e) => e.type === 'hold',
+  );
+  await new Promise((r) => setTimeout(r, 5200));
+  assert.equal((await answer(short.id, true, short.hash)).status, 410);
+
+  // A notice carries the holds, for a phone that said hold=1 only.
+  await turn(7, 'holdnotice', { ui: 'shino-1', hold: 1 });
+  await new Promise((r) => setTimeout(r, 1300));
+  const withHolds = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1;hold=1',
+  });
+  const noticed = withHolds.body.notices.find((x) => x.holds);
+  assert.ok(noticed);
+  assert.deepEqual(
+    keys(noticed.holds[0]),
+    keys(fixture.event).filter((k) => k !== 'n' && k !== 'type'),
+  );
+  assert.equal(noticed.text, '承認待ちが 1 件あります。');
+  const without = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1',
+  });
+  assert.equal(
+    without.body.notices.some((x) => 'holds' in x),
+    false,
+  );
+}
+
 // The cost screen and the runaway stop (scripts/fake-cost.mjs), against
 // src/__tests__/fixtures/cost-v1.json's shapes (the PC's 20-phone.md §10).
 async function checkCost() {
@@ -1078,6 +1300,7 @@ try {
   await checkSends();
   await checkUndo();
   await checkCost();
+  await checkHold();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();
