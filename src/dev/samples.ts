@@ -1,7 +1,9 @@
-import type { Line } from '../door/client.js';
+import type { CostDetail, Line } from '../door/client.js';
 import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
+import { useCost } from '../state/cost.js';
 import { useLink } from '../state/link.js';
+import { useNotices } from '../state/notices.js';
 import { addUndoCard } from '../state/surfaces.js';
 import { useTrash } from '../state/trash.js';
 import { offerUndos, useUndo } from '../state/undo.js';
@@ -175,6 +177,104 @@ const trashed = () =>
     load: 'ready',
   });
 
+// The cost screen (R4): the numbers of the PC's sample, and the day stopped.
+const bars = (f: (i: number) => number) =>
+  Array.from({ length: 30 }, (_, i) => ({
+    day: dayOf(AT - (29 - i) * 86_400_000),
+    amount: Math.round(f(i) * 1000) / 1000,
+  }));
+const amount = (a: number, count: number) => ({ amount: a, count });
+const costDetail = (stopped: boolean): CostDetail => ({
+  day: dayOf(AT),
+  month: dayOf(AT).slice(0, 7),
+  usd: {
+    today: 1.52,
+    month: 21.4,
+    limit: 95,
+    remaining: 73.6,
+    byKind: [
+      {
+        kind: 'owner',
+        label: '本人の回',
+        today: amount(0.9, 6),
+        month: amount(12.1, 88),
+        estimate: false,
+      },
+      {
+        kind: 'plan',
+        label: '時刻の頼み',
+        today: amount(0.3, 1),
+        month: amount(2.4, 9),
+        estimate: false,
+      },
+      {
+        kind: 'watch',
+        label: '見張り',
+        today: amount(0.32, 3),
+        month: amount(1.1, 7),
+        estimate: false,
+      },
+      {
+        kind: 'room',
+        label: '作業部屋',
+        today: amount(0, 0),
+        month: amount(5, 0),
+        estimate: true,
+      },
+    ],
+    byName: [
+      {
+        kind: 'watch',
+        name: '請求書',
+        today: amount(0.32, 3),
+        month: amount(1.1, 7),
+      },
+      {
+        kind: 'plan',
+        name: '朝のメール',
+        today: amount(0.3, 1),
+        month: amount(2.4, 9),
+      },
+    ],
+    bars: bars((i) =>
+      i === 29 ? 1.52 : [0.4, 0, 0.7, 0.9, 1.2, 0.3, 0][i % 7] + (i % 5) * 0.1,
+    ),
+    roomEstimate: true,
+    barsLeaveRoomOut: true,
+  },
+  yen: {
+    today: 12.5,
+    month: 310.25,
+    limit: 1000,
+    remaining: 689.75,
+    byKind: [
+      {
+        kind: 'front',
+        label: '前の席',
+        today: amount(12.5, 20),
+        month: amount(310.25, 410),
+        estimate: false,
+      },
+    ],
+    byName: [],
+    bars: bars((i) => (i === 29 ? 12.5 : 8 + (i % 6) * 3)),
+  },
+  runaway: {
+    unattended: stopped ? 5.12 : 0.62,
+    line: 5,
+    base: 5,
+    raised: 0,
+    step: 5,
+    stopped,
+  },
+});
+const cost = () =>
+  useCost.setState({ detail: costDetail(false), load: 'ready' });
+const costStopped = () =>
+  useCost.setState({ detail: costDetail(true), load: 'ready' });
+
+const COST_NOTICE = '5a0c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3';
+
 export const SAMPLES: Record<string, () => void> = {
   connect: () => useLink.setState({ status: 'none' }),
   welcome: () => useLink.setState({ welcome: true }),
@@ -258,6 +358,33 @@ export const SAMPLES: Record<string, () => void> = {
     });
     presence({ state: 'unreachable' });
   },
+  'chat+coststop': () => {
+    chat([me(0, 'ありがとう'), her(0, 'どういたしまして。')]);
+    useNotices.setState({
+      list: [
+        {
+          id: COST_NOTICE,
+          kind: 'reply',
+          at: AT,
+          text: '今日の本人のいない仕事（見張りと時刻の頼み）の費用が $5.12 になり、線の $5.00 を超えたので、今日はこの 2 つを止めています。見張りのメールは待たせてあります',
+          turnId: null,
+          reason: 'stop',
+          sub: null,
+          seen: false,
+          appId: null,
+          job: null,
+          sendId: null,
+          undo: [],
+          costStop: {
+            day: dayOf(AT),
+            unattended: 5.12,
+            line: 5,
+            label: '今日は続ける',
+          },
+        },
+      ],
+    });
+  },
   'chat+undo': () => {
     undos();
     chat([
@@ -274,7 +401,12 @@ export const SAMPLES: Record<string, () => void> = {
 };
 
 // The other screens' states (start scenes with their own route, src/dev/startScene.ts).
-const SCREENS: Record<string, () => void> = { undos, trash: trashed };
+const SCREENS: Record<string, () => void> = {
+  undos,
+  trash: trashed,
+  cost,
+  'cost+stopped': costStopped,
+};
 
 // A connected phone, then the sample on top of it.
 export function showSample(name: string) {

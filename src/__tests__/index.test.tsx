@@ -17,6 +17,7 @@ import {
   useChat,
 } from '../state/chat';
 import { resetLink, useLink } from '../state/link';
+import { resetNotices } from '../state/notices';
 import { useUi } from '../state/ui';
 import { THEME_MODES, useTheme } from '../theme/store';
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   resetChat();
   resetLink();
   resetBook();
+  resetNotices();
   useTheme.setState(useTheme.getInitialState(), true);
   useUi.setState(useUi.getInitialState(), true);
 });
@@ -130,12 +132,14 @@ test('each state of the conversation says what it is', () => {
     'chat+photo': ['オンライン'],
     'chat+busy': ['PC で会話中です', 'PC で会話中'],
     'chat+lost': ['再接続中', 'オフライン'],
+    'chat+coststop': ['オンライン'],
     'chat+undo': ['オンライン'],
   };
   expect(Object.keys(says)).toEqual(Object.keys(SAMPLES));
   for (const [scene, words] of Object.entries(says)) {
     resetChat();
     resetLink();
+    resetNotices();
     showSample(scene);
     const { getAllByText, unmount } = renderAt('/');
     for (const w of words) expect(getAllByText(w).length).toBeGreaterThan(0);

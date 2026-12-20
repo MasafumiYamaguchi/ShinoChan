@@ -1,7 +1,7 @@
 import { List, type ListRef } from '@lynx-js/lynx-ui';
 import { useEffect, useRef } from '@lynx-js/react';
 
-import type { Notice } from '../../door/client.js';
+import type { CostStop, Notice } from '../../door/client.js';
 import type { Pressed } from '../../overlays/ForgetSheet.js';
 import { type Message, useChat } from '../../state/chat.js';
 import {
@@ -15,6 +15,7 @@ import {
 import { surfaceTyping, useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
 import { AppCardView } from './AppCard.js';
+import { CostCardView } from './CostCard.js';
 import {
   DateChip,
   GoneChip,
@@ -33,6 +34,7 @@ type Item =
   | { id: string; role: 'surface'; surfaceId: string }
   | { id: string; role: 'app'; cardId: string }
   | { id: string; role: 'undo'; undoId: string }
+  | { id: string; role: 'cost'; noticeId: string; stop: CostStop }
   | { id: string; role: 'notice'; at: number; notice: Notice };
 
 // Where a surface (or an app's card) is shown: its id, her reply's id, and its turn's.
@@ -94,6 +96,14 @@ function itemsOf(
         );
     // What an unattended turn did, under its notice.
     if (m.role === 'notice') for (const o of m.notice.undo) undo(o.id);
+    // The day's runaway stop: its 「今日は続ける」, under its notice.
+    if (m.role === 'notice' && m.notice.costStop)
+      items.push({
+        id: `cost-${m.notice.id}`,
+        role: 'cost',
+        noticeId: m.notice.id,
+        stop: m.notice.costStop,
+      });
   }
   if (streamingId) items.push({ id: streamingId, role: 'streaming' });
   return items;
@@ -259,6 +269,8 @@ export function Thread({
               <AppCardView id={m.cardId} onApps={onApps} />
             ) : m.role === 'undo' ? (
               <UndoCardView undoId={m.undoId} />
+            ) : m.role === 'cost' ? (
+              <CostCardView noticeId={m.noticeId} stop={m.stop} />
             ) : m.role === 'notice' ? (
               <ShinoMessage
                 text={noticeText(m.notice)}

@@ -78,6 +78,8 @@ export function Settings() {
                   tone="blush"
                   label="会話と声"
                   value={cost(usageLoad, usage?.app, yen)}
+                  chevron
+                  onTap={() => nav('/cost')}
                 />
                 <Row
                   icon="sparkle"
@@ -86,6 +88,8 @@ export function Settings() {
                   sub="Claude の枠"
                   value={cost(usageLoad, usage?.credit, dollars)}
                   divider
+                  chevron
+                  onTap={() => nav('/cost')}
                 />
               </Group>
             </>
@@ -141,7 +145,7 @@ export function Settings() {
   );
 }
 
-function cost(
+export function cost(
   load: Load,
   c: Cost | null | undefined,
   money: (n: number) => string,

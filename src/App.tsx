@@ -12,6 +12,7 @@ import { Apps } from './screens/Apps.js';
 import { Companion } from './screens/Companion.js';
 import { Confirm } from './screens/Confirm.js';
 import { Connect, Welcome } from './screens/Connect.js';
+import { Cost } from './screens/Cost.js';
 import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
 import { Sends } from './screens/Sends.js';
@@ -38,6 +39,7 @@ export function App() {
         <Route path="/apps" element={<Apps />} />
         <Route path="/apps/trash" element={<Trash />} />
         <Route path="/undos" element={<Undos />} />
+        <Route path="/cost" element={<Cost />} />
         <Route path="/sends" element={<Sends />} />
         <Route path="/search" element={<Search />} />
         <Route path="/history/:day" element={<DayScreen />} />

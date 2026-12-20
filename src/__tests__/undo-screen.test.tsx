@@ -259,6 +259,7 @@ test('under her reply, once; and under a notice, where its words are', () => {
         appId: null,
         job: null,
         sendId: null,
+        costStop: null,
         // The same record also comes with the notice: it is shown once.
         undo: [
           { id: ID, label: fixture.event.label, expires: null },

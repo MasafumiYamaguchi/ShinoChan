@@ -54,6 +54,7 @@ const SCENES = [
   'chat+photo',
   'chat+busy',
   'chat+lost',
+  'chat+coststop',
   'chat+undo',
   'home+drawer',
   'history',
@@ -62,6 +63,8 @@ const SCENES = [
   'settings',
   'settings+picker-theme',
   'undos',
+  'cost',
+  'cost+stopped',
   'trash',
 ];
 // The design's screens are this size.
