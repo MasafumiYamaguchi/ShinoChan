@@ -111,3 +111,14 @@
   font-size: 14px;
   color: var(--on-primary);
 }
+
+.half {
+  flex: 1;
+  flex-direction: row;
+  margin-left: 8px;
+}
+
+.stack {
+  width: 100%;
+  flex-direction: column;
+}

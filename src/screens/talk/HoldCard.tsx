@@ -72,7 +72,7 @@ function Item({ entry, first }: { entry: HoldEntry; first: boolean }) {
             onTap={() => void answerHold(entry.id, 'yes')}
           />
           {working ? null : (
-            <view className={styles.next} style={{ flex: 1 }}>
+            <view className={styles.half}>
               <Button
                 label="やめる"
                 working={false}
@@ -117,7 +117,7 @@ const Group = memo(function Group({
               working={false}
               onTap={() => void answerHolds(ids2, 'yes')}
             />
-            <view className={styles.next} style={{ flex: 1 }}>
+            <view className={styles.half}>
               <Button
                 label="すべてやめる"
                 working={false}
@@ -145,10 +145,10 @@ export const HoldCardsView = memo(function HoldCardsView({
 }) {
   const entries = useHold((s) => s.entries);
   return (
-    <>
+    <view className={styles.stack}>
       {groupHolds(ids, entries).map((g) => (
         <Group key={`${g.kind}-${g.ids[0]}`} ids={g.ids} wide={wide} />
       ))}
-    </>
+    </view>
   );
 });
