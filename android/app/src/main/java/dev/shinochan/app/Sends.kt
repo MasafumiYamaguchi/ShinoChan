@@ -317,6 +317,18 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return code to if (code == LOST) netError else text
     }
 
+    // The press of 「今日は続ける」 (R4, docs/connection.md 「費用と暴走止め」):
+    // POST /v1/usage/continue-today with {"requestId"} and the confirm mark. The PC's status and
+    // body come back as they are, for the page to read (src/door/client.ts readCostAnswer); code
+    // 499 is no answer, its body the network error. The requestId is the page's, the same for
+    // every try of one press: the PC raises the line once for it.
+    fun continueToday(requestId: String): Pair<Int, String> {
+        if (!TURN.matches(requestId)) return 400 to """{"error":"bad_request"}"""
+        val body = JSONObject().put("requestId", requestId).toString()
+        val (code, text) = at(CONTINUE_TODAY, "POST", body) ?: return LOST to "unlinked"
+        return code to if (code == LOST) netError else text
+    }
+
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
@@ -347,6 +359,7 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         const val PATH = "/v1/sends"
         const val APPROVALS = "/v1/approvals"
         const val UNDOS = "/v1/undos"
+        const val CONTINUE_TODAY = "/v1/usage/continue-today"
         private val TURN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
         const val SURFACE = "X-Shino-Surface"
         const val CONFIRM = "confirm"

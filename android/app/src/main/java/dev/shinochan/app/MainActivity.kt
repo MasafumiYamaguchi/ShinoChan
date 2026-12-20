@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoSends", SendsModule::class.java, SendsModule.Calls(::openSend))
             registerModule("ShinoTrust", TrustModule::class.java, trust)
             registerModule("ShinoUndo", UndoModule::class.java, UndoHost(sendDoor))
+            registerModule("ShinoCost", CostModule::class.java, CostHost(sendDoor))
             if (devUrl != null) Dev.load(this)
         }.build(this)
         // With a real keyboard attached Android would grey the whole page as "focused".

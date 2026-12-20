@@ -12,6 +12,7 @@ import {
   pair,
 } from '../door/client.js';
 import { apps } from '../native/apps.js';
+import { costHost } from '../native/cost.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
 import { sends } from '../native/sends.js';
@@ -146,6 +147,8 @@ export const phoneCan = (): Can => ({
   ...(trust.available && trust.handles('approve') ? { approve: 1 } : {}),
   // What she did can be taken back from here: only where the host presses it itself.
   ...(undoHost.available ? { undo: 1 } : {}),
+  // The day's runaway stop can be pressed on: the same rule, its own module.
+  ...(costHost.available ? { cost: 1 } : {}),
 });
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {

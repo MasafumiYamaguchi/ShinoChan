@@ -211,6 +211,28 @@ class UndoModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun press(id: String, done: Callback) = host.press(id) { code, body -> done.invoke(code.toDouble(), body) }
 }
 
+// The press of 「今日は続ける」 (R4): the page says which press (its requestId), and the host asks
+// the PC itself, with the confirm mark (SendDoor.continueToday, the same door as the undo's).
+// The PC's status and body go back to the page as they came. A mini-app has no way here.
+class CostHost(private val door: SendDoor) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    fun press(requestId: String, done: (code: Int, body: String) -> Unit) {
+        worker.execute {
+            val (code, body) = door.continueToday(requestId)
+            main.post { done(code, body) }
+        }
+    }
+}
+
+class CostModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val host = param as CostHost
+
+    @LynxMethod
+    fun press(requestId: String, done: Callback) = host.press(requestId) { code, body -> done.invoke(code.toDouble(), body) }
+}
+
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     class Calls(val host: AppHost, val remind: RemindAsk)
 

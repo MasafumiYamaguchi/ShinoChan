@@ -1,0 +1,804 @@
+{
+  "_": "The PC's samples of R4 (its docs/system/20-phone.md §10). The fake door's check (scripts/check-fake-door.mjs) and the app's tests use the same.",
+  "can": "ui=shino-1;cost=1",
+  "detail": {
+    "request": "GET /v1/usage/detail",
+    "response": {
+      "v": 1,
+      "day": "2026-12-20",
+      "month": "2026-12",
+      "usd": {
+        "today": 1.52,
+        "month": 21.4,
+        "limit": 95,
+        "remaining": 73.6,
+        "byKind": [
+          {
+            "kind": "owner",
+            "label": "本人の回",
+            "today": {
+              "amount": 0.9,
+              "count": 6
+            },
+            "month": {
+              "amount": 12.1,
+              "count": 88
+            }
+          },
+          {
+            "kind": "plan",
+            "label": "時刻の頼み",
+            "today": {
+              "amount": 0.3,
+              "count": 1
+            },
+            "month": {
+              "amount": 2.4,
+              "count": 9
+            }
+          },
+          {
+            "kind": "watch",
+            "label": "見張り",
+            "today": {
+              "amount": 0.32,
+              "count": 3
+            },
+            "month": {
+              "amount": 1.1,
+              "count": 7
+            }
+          },
+          {
+            "kind": "room",
+            "label": "作業部屋",
+            "today": {
+              "amount": 0,
+              "count": 0
+            },
+            "month": {
+              "amount": 5,
+              "count": 0
+            },
+            "estimate": true
+          }
+        ],
+        "byName": [
+          {
+            "kind": "watch",
+            "name": "請求書",
+            "today": {
+              "amount": 0.32,
+              "count": 3
+            },
+            "month": {
+              "amount": 1.1,
+              "count": 7
+            }
+          },
+          {
+            "kind": "plan",
+            "name": "朝のメール",
+            "today": {
+              "amount": 0.3,
+              "count": 1
+            },
+            "month": {
+              "amount": 2.4,
+              "count": 9
+            }
+          }
+        ],
+        "bars": [
+          {
+            "day": "2026-11-21",
+            "amount": 0.4
+          },
+          {
+            "day": "2026-11-22",
+            "amount": 0.1
+          },
+          {
+            "day": "2026-11-23",
+            "amount": 0.9
+          },
+          {
+            "day": "2026-11-24",
+            "amount": 1.2
+          },
+          {
+            "day": "2026-11-25",
+            "amount": 1.6
+          },
+          {
+            "day": "2026-11-26",
+            "amount": 0.3
+          },
+          {
+            "day": "2026-11-27",
+            "amount": 0.1
+          },
+          {
+            "day": "2026-11-28",
+            "amount": 0.6
+          },
+          {
+            "day": "2026-11-29",
+            "amount": 0.3
+          },
+          {
+            "day": "2026-11-30",
+            "amount": 1.1
+          },
+          {
+            "day": "2026-12-01",
+            "amount": 0.9
+          },
+          {
+            "day": "2026-12-02",
+            "amount": 1.3
+          },
+          {
+            "day": "2026-12-03",
+            "amount": 0.5
+          },
+          {
+            "day": "2026-12-04",
+            "amount": 0.3
+          },
+          {
+            "day": "2026-12-05",
+            "amount": 0.8
+          },
+          {
+            "day": "2026-12-06",
+            "amount": 0
+          },
+          {
+            "day": "2026-12-07",
+            "amount": 0.8
+          },
+          {
+            "day": "2026-12-08",
+            "amount": 1.1
+          },
+          {
+            "day": "2026-12-09",
+            "amount": 1.5
+          },
+          {
+            "day": "2026-12-10",
+            "amount": 0.7
+          },
+          {
+            "day": "2026-12-11",
+            "amount": 0
+          },
+          {
+            "day": "2026-12-12",
+            "amount": 0.5
+          },
+          {
+            "day": "2026-12-13",
+            "amount": 0.2
+          },
+          {
+            "day": "2026-12-14",
+            "amount": 1
+          },
+          {
+            "day": "2026-12-15",
+            "amount": 1.3
+          },
+          {
+            "day": "2026-12-16",
+            "amount": 1.2
+          },
+          {
+            "day": "2026-12-17",
+            "amount": 0.4
+          },
+          {
+            "day": "2026-12-18",
+            "amount": 0.2
+          },
+          {
+            "day": "2026-12-19",
+            "amount": 0.7
+          },
+          {
+            "day": "2026-12-20",
+            "amount": 1.52
+          }
+        ],
+        "roomEstimate": true,
+        "barsLeaveRoomOut": true
+      },
+      "yen": {
+        "today": 12.5,
+        "month": 310.25,
+        "limit": 1000,
+        "remaining": 689.75,
+        "byKind": [
+          {
+            "kind": "front",
+            "label": "前の席",
+            "today": {
+              "amount": 12.5,
+              "count": 20
+            },
+            "month": {
+              "amount": 310.25,
+              "count": 410
+            }
+          }
+        ],
+        "byName": [],
+        "bars": [
+          {
+            "day": "2026-11-21",
+            "amount": 8
+          },
+          {
+            "day": "2026-11-22",
+            "amount": 11
+          },
+          {
+            "day": "2026-11-23",
+            "amount": 14
+          },
+          {
+            "day": "2026-11-24",
+            "amount": 17
+          },
+          {
+            "day": "2026-11-25",
+            "amount": 20
+          },
+          {
+            "day": "2026-11-26",
+            "amount": 23
+          },
+          {
+            "day": "2026-11-27",
+            "amount": 8
+          },
+          {
+            "day": "2026-11-28",
+            "amount": 11
+          },
+          {
+            "day": "2026-11-29",
+            "amount": 14
+          },
+          {
+            "day": "2026-11-30",
+            "amount": 17
+          },
+          {
+            "day": "2026-12-01",
+            "amount": 20
+          },
+          {
+            "day": "2026-12-02",
+            "amount": 23
+          },
+          {
+            "day": "2026-12-03",
+            "amount": 8
+          },
+          {
+            "day": "2026-12-04",
+            "amount": 11
+          },
+          {
+            "day": "2026-12-05",
+            "amount": 14
+          },
+          {
+            "day": "2026-12-06",
+            "amount": 17
+          },
+          {
+            "day": "2026-12-07",
+            "amount": 20
+          },
+          {
+            "day": "2026-12-08",
+            "amount": 23
+          },
+          {
+            "day": "2026-12-09",
+            "amount": 8
+          },
+          {
+            "day": "2026-12-10",
+            "amount": 11
+          },
+          {
+            "day": "2026-12-11",
+            "amount": 14
+          },
+          {
+            "day": "2026-12-12",
+            "amount": 17
+          },
+          {
+            "day": "2026-12-13",
+            "amount": 20
+          },
+          {
+            "day": "2026-12-14",
+            "amount": 23
+          },
+          {
+            "day": "2026-12-15",
+            "amount": 8
+          },
+          {
+            "day": "2026-12-16",
+            "amount": 11
+          },
+          {
+            "day": "2026-12-17",
+            "amount": 14
+          },
+          {
+            "day": "2026-12-18",
+            "amount": 17
+          },
+          {
+            "day": "2026-12-19",
+            "amount": 20
+          },
+          {
+            "day": "2026-12-20",
+            "amount": 12.5
+          }
+        ]
+      },
+      "runaway": {
+        "unattended": 0.62,
+        "line": 5,
+        "base": 5,
+        "raised": 0,
+        "step": 5,
+        "stopped": false
+      }
+    }
+  },
+  "stopped": {
+    "v": 1,
+    "day": "2026-12-20",
+    "month": "2026-12",
+    "usd": {
+      "today": 1.52,
+      "month": 21.4,
+      "limit": 95,
+      "remaining": 73.6,
+      "byKind": [
+        {
+          "kind": "owner",
+          "label": "本人の回",
+          "today": {
+            "amount": 0.9,
+            "count": 6
+          },
+          "month": {
+            "amount": 12.1,
+            "count": 88
+          }
+        },
+        {
+          "kind": "plan",
+          "label": "時刻の頼み",
+          "today": {
+            "amount": 0.3,
+            "count": 1
+          },
+          "month": {
+            "amount": 2.4,
+            "count": 9
+          }
+        },
+        {
+          "kind": "watch",
+          "label": "見張り",
+          "today": {
+            "amount": 0.32,
+            "count": 3
+          },
+          "month": {
+            "amount": 1.1,
+            "count": 7
+          }
+        },
+        {
+          "kind": "room",
+          "label": "作業部屋",
+          "today": {
+            "amount": 0,
+            "count": 0
+          },
+          "month": {
+            "amount": 5,
+            "count": 0
+          },
+          "estimate": true
+        }
+      ],
+      "byName": [
+        {
+          "kind": "watch",
+          "name": "請求書",
+          "today": {
+            "amount": 0.32,
+            "count": 3
+          },
+          "month": {
+            "amount": 1.1,
+            "count": 7
+          }
+        },
+        {
+          "kind": "plan",
+          "name": "朝のメール",
+          "today": {
+            "amount": 0.3,
+            "count": 1
+          },
+          "month": {
+            "amount": 2.4,
+            "count": 9
+          }
+        }
+      ],
+      "bars": [
+        {
+          "day": "2026-11-21",
+          "amount": 0.4
+        },
+        {
+          "day": "2026-11-22",
+          "amount": 0.1
+        },
+        {
+          "day": "2026-11-23",
+          "amount": 0.9
+        },
+        {
+          "day": "2026-11-24",
+          "amount": 1.2
+        },
+        {
+          "day": "2026-11-25",
+          "amount": 1.6
+        },
+        {
+          "day": "2026-11-26",
+          "amount": 0.3
+        },
+        {
+          "day": "2026-11-27",
+          "amount": 0.1
+        },
+        {
+          "day": "2026-11-28",
+          "amount": 0.6
+        },
+        {
+          "day": "2026-11-29",
+          "amount": 0.3
+        },
+        {
+          "day": "2026-11-30",
+          "amount": 1.1
+        },
+        {
+          "day": "2026-12-01",
+          "amount": 0.9
+        },
+        {
+          "day": "2026-12-02",
+          "amount": 1.3
+        },
+        {
+          "day": "2026-12-03",
+          "amount": 0.5
+        },
+        {
+          "day": "2026-12-04",
+          "amount": 0.3
+        },
+        {
+          "day": "2026-12-05",
+          "amount": 0.8
+        },
+        {
+          "day": "2026-12-06",
+          "amount": 0
+        },
+        {
+          "day": "2026-12-07",
+          "amount": 0.8
+        },
+        {
+          "day": "2026-12-08",
+          "amount": 1.1
+        },
+        {
+          "day": "2026-12-09",
+          "amount": 1.5
+        },
+        {
+          "day": "2026-12-10",
+          "amount": 0.7
+        },
+        {
+          "day": "2026-12-11",
+          "amount": 0
+        },
+        {
+          "day": "2026-12-12",
+          "amount": 0.5
+        },
+        {
+          "day": "2026-12-13",
+          "amount": 0.2
+        },
+        {
+          "day": "2026-12-14",
+          "amount": 1
+        },
+        {
+          "day": "2026-12-15",
+          "amount": 1.3
+        },
+        {
+          "day": "2026-12-16",
+          "amount": 1.2
+        },
+        {
+          "day": "2026-12-17",
+          "amount": 0.4
+        },
+        {
+          "day": "2026-12-18",
+          "amount": 0.2
+        },
+        {
+          "day": "2026-12-19",
+          "amount": 0.7
+        },
+        {
+          "day": "2026-12-20",
+          "amount": 1.52
+        }
+      ],
+      "roomEstimate": true,
+      "barsLeaveRoomOut": true
+    },
+    "yen": {
+      "today": 12.5,
+      "month": 310.25,
+      "limit": 1000,
+      "remaining": 689.75,
+      "byKind": [
+        {
+          "kind": "front",
+          "label": "前の席",
+          "today": {
+            "amount": 12.5,
+            "count": 20
+          },
+          "month": {
+            "amount": 310.25,
+            "count": 410
+          }
+        }
+      ],
+      "byName": [],
+      "bars": [
+        {
+          "day": "2026-11-21",
+          "amount": 8
+        },
+        {
+          "day": "2026-11-22",
+          "amount": 11
+        },
+        {
+          "day": "2026-11-23",
+          "amount": 14
+        },
+        {
+          "day": "2026-11-24",
+          "amount": 17
+        },
+        {
+          "day": "2026-11-25",
+          "amount": 20
+        },
+        {
+          "day": "2026-11-26",
+          "amount": 23
+        },
+        {
+          "day": "2026-11-27",
+          "amount": 8
+        },
+        {
+          "day": "2026-11-28",
+          "amount": 11
+        },
+        {
+          "day": "2026-11-29",
+          "amount": 14
+        },
+        {
+          "day": "2026-11-30",
+          "amount": 17
+        },
+        {
+          "day": "2026-12-01",
+          "amount": 20
+        },
+        {
+          "day": "2026-12-02",
+          "amount": 23
+        },
+        {
+          "day": "2026-12-03",
+          "amount": 8
+        },
+        {
+          "day": "2026-12-04",
+          "amount": 11
+        },
+        {
+          "day": "2026-12-05",
+          "amount": 14
+        },
+        {
+          "day": "2026-12-06",
+          "amount": 17
+        },
+        {
+          "day": "2026-12-07",
+          "amount": 20
+        },
+        {
+          "day": "2026-12-08",
+          "amount": 23
+        },
+        {
+          "day": "2026-12-09",
+          "amount": 8
+        },
+        {
+          "day": "2026-12-10",
+          "amount": 11
+        },
+        {
+          "day": "2026-12-11",
+          "amount": 14
+        },
+        {
+          "day": "2026-12-12",
+          "amount": 17
+        },
+        {
+          "day": "2026-12-13",
+          "amount": 20
+        },
+        {
+          "day": "2026-12-14",
+          "amount": 23
+        },
+        {
+          "day": "2026-12-15",
+          "amount": 8
+        },
+        {
+          "day": "2026-12-16",
+          "amount": 11
+        },
+        {
+          "day": "2026-12-17",
+          "amount": 14
+        },
+        {
+          "day": "2026-12-18",
+          "amount": 17
+        },
+        {
+          "day": "2026-12-19",
+          "amount": 20
+        },
+        {
+          "day": "2026-12-20",
+          "amount": 12.5
+        }
+      ]
+    },
+    "runaway": {
+      "unattended": 5.12,
+      "line": 5,
+      "base": 5,
+      "raised": 0,
+      "step": 5,
+      "stopped": true
+    }
+  },
+  "press": {
+    "request": "POST /v1/usage/continue-today with X-Shino-Surface: confirm and {requestId}",
+    "raised": [
+      200,
+      {
+        "status": "raised",
+        "runaway": {
+          "unattended": 5.12,
+          "line": 10,
+          "base": 5,
+          "raised": 5,
+          "step": 5,
+          "stopped": false
+        }
+      }
+    ],
+    "not_stopped": [
+      409,
+      {
+        "error": "not_stopped",
+        "runaway": {
+          "unattended": 0.62,
+          "line": 5,
+          "base": 5,
+          "raised": 0,
+          "step": 5,
+          "stopped": false
+        }
+      }
+    ],
+    "bad_request": [
+      400,
+      {
+        "error": "bad_request"
+      }
+    ],
+    "none": [
+      404,
+      {
+        "error": "no_route"
+      }
+    ],
+    "failed": [
+      500,
+      {
+        "error": "failed"
+      }
+    ],
+    "starting": [
+      503,
+      {
+        "error": "starting"
+      }
+    ]
+  },
+  "notice": {
+    "id": "5a0c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3",
+    "kind": "reply",
+    "at": "2026-12-20T05:00:00.000Z",
+    "text": "今日の本人のいない仕事（見張りと時刻の頼み）の費用が $5.12 になり、線の $5.00 を超えたので、今日はこの 2 つを止めています。見張りのメールは待たせてあります",
+    "seen": false,
+    "costStop": {
+      "day": "2026-12-20",
+      "unattended": 5.12,
+      "line": 5,
+      "action": {
+        "id": "continue_today",
+        "label": "今日は続ける"
+      }
+    }
+  }
+}

@@ -133,3 +133,33 @@ export function dateLabel(at: number, now = Date.now()): string {
   const today = new Date(now).toDateString() === d.toDateString();
   return `${today ? '今日' : `${d.getMonth() + 1}月${d.getDate()}日`} ${clock}`;
 }
+
+// The kinds of the PC's ledger, in the app's own words (docs/connection.md, 「費用と暴走止め」).
+// A kind this app does not know has the PC's own label.
+const COST_KINDS: Record<string, string> = {
+  owner: '本人',
+  plan: '時刻の頼み',
+  watch: '見張り',
+  room: '作業部屋',
+  app: 'ミニアプリ',
+  picture: '写真',
+  reminder: 'リマインド',
+  voice_think: '声（考える）',
+  voice_clerk: '声（係）',
+  night: '夜の整理',
+  front: '前の席',
+  other: 'その他',
+};
+export const costKindWords = (kind: string, label: string) =>
+  COST_KINDS[kind] ?? (label || kind);
+
+// "$0.90・6回", and "¥12・20回".
+export const costAmount = (
+  n: number,
+  count: number,
+  money: (n: number) => string,
+) => `${money(n)}・${count}回`;
+
+// "12/20" of "2026-12-20".
+export const dayShort = (day: string) =>
+  `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;

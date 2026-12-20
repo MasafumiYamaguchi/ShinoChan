@@ -329,6 +329,28 @@ class SendDoorTest {
     }
 
     @Test
+    fun `the cost press is a POST of the requestId alone with the confirm mark, and gives the PC's answer as it is`() {
+        val requestId = "7c1d0f52-3b6e-4a8e-9c52-0a4d9e1b2f33"
+        val raised = """{"status":"raised","runaway":{"unattended":5.12,"line":10,"base":5,"raised":5,"step":5,"stopped":false}}"""
+        server.enqueue(MockResponse().setBody(raised))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"not_stopped"}"""))
+        assertEquals(200 to raised, door.continueToday(requestId))
+        assertEquals(409, door.continueToday(requestId).first)
+        repeat(2) {
+            val sent = server.takeRequest()
+            assertEquals("POST", sent.method)
+            assertEquals("/v1/usage/continue-today", sent.path)
+            assertEquals("Bearer t0k", sent.getHeader("Authorization"))
+            assertEquals("confirm", sent.getHeader("X-Shino-Surface"))
+            assertEquals("""{"requestId":"$requestId"}""", sent.body.readUtf8())
+        }
+        // Not a UUID: nothing is asked. No link: nothing is asked, and it says it was not heard.
+        assertEquals(400, door.continueToday("../x").first)
+        assertEquals(499, SendDoor(OkHttpClient()) { null }.continueToday(requestId).first)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `an id that is not one, or no link, asks nothing`() {
         assertEquals(SendDoor.Fetched.No("no_send"), door.get("../apps/a_k3f9x2m1"))
         assertEquals("no_send", door.send("a/b", "x", "y"))

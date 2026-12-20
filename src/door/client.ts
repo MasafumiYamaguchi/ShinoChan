@@ -26,6 +26,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // (S1-PHONE-AGENT §4.4); a phone that does not say it is never asked (the PC refuses the call).
 // undo: the host presses 「取り消す」 itself (ShinoUndo, which sets the confirm mark), so the PC
 // offers what can be taken back (undo events, notices' undo; R3).
+// cost: the host presses 「今日は続ける」 itself (ShinoCost, the confirm mark), so the PC puts
+// costStop in its notice (R4).
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
@@ -33,6 +35,7 @@ export type Can = {
   trust?: 1;
   approve?: 1;
   undo?: 1;
+  cost?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -42,6 +45,7 @@ export const canHeader = (can: Can): string =>
     can.trust ? 'trust=1' : '',
     can.approve ? 'approve=1' : '',
     can.undo ? 'undo=1' : '',
+    can.cost ? 'cost=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -182,6 +186,15 @@ export type Notice = {
   sendId: string | null;
   // What an unattended turn did that can be taken back (only for a phone that said undo=1).
   undo: UndoOffer[];
+  // The day's runaway stop (only for a phone that said cost=1): its button's words.
+  costStop: CostStop | null;
+};
+// The notice of the runaway stop (docs/connection.md, 「費用と暴走止め」).
+export type CostStop = {
+  day: string;
+  unattended: number;
+  line: number;
+  label: string;
 };
 // Something the PC did without asking that can be taken back (docs/connection.md, 「取り消し」).
 // The label is the PC's own fixed words, ending in 取り消す / 戻す / 止める. expires: null is
@@ -310,6 +323,62 @@ export type Memory = {
   at: number | null;
 };
 export type Cost = { used: number; limit: number };
+// The cost screen's numbers (GET /v1/usage/detail, docs/connection.md, 「費用と暴走止め」).
+// USD and yen are two budgets and are never added.
+export type CostAmount = { amount: number; count: number };
+export type CostKind = {
+  kind: string;
+  // The PC's own words, for a kind this app does not know.
+  label: string;
+  today: CostAmount;
+  month: CostAmount;
+  // The room's: a guess, not a bill.
+  estimate: boolean;
+};
+export type CostName = {
+  kind: 'watch' | 'plan';
+  // null: a name the PC could not open.
+  name: string | null;
+  today: CostAmount;
+  month: CostAmount;
+};
+export type CostBar = { day: string; amount: number };
+export type CostSide = {
+  today: number;
+  month: number;
+  limit: number;
+  remaining: number;
+  byKind: CostKind[];
+  byName: CostName[];
+  bars: CostBar[];
+};
+export type Runaway = {
+  unattended: number;
+  line: number;
+  base: number;
+  raised: number;
+  step: number;
+  stopped: boolean;
+};
+export type CostDetail = {
+  day: string;
+  month: string;
+  usd: CostSide & { roomEstimate: boolean; barsLeaveRoomOut: boolean };
+  yen: CostSide;
+  runaway: Runaway;
+};
+// What the press of 「今日は続ける」 came to. code is its HTTP status.
+export type CostAnswer =
+  | { kind: 'raised'; code: number; runaway: Runaway }
+  // 409: it is not stopped now (raised already, or the day changed).
+  | { kind: 'not_stopped'; code: number; runaway: Runaway | null }
+  // 500: nothing was raised; the same press can be made again.
+  | { kind: 'failed'; code: number }
+  | { kind: 'none'; code: number }
+  | { kind: 'starting'; code: number }
+  // 400, and a status the route does not answer with.
+  | { kind: 'refused'; code: number; error: string }
+  | { kind: 'removed' | 'lost' };
 export type Usage = { month: string; app: Cost | null; credit: Cost | null };
 // 'none': her memory is off, or the PC's app is older than these routes.
 export type NoBook = 'none' | 'starting' | Broken;
@@ -592,6 +661,174 @@ export function readUndoAnswer(code: number, text: string): UndoAnswer {
   return { kind: 'lost' };
 }
 
+// --- Cost (docs/connection.md, 「費用と暴走止め」) ---------------------------------------------
+const num = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+const readAmount = (v: unknown): CostAmount | null => {
+  const o = record(v);
+  const amount = num(o.amount);
+  const n = num(o.count);
+  return amount === null || n === null
+    ? null
+    : { amount, count: Math.floor(n) };
+};
+const readCostKind = (o: Record<string, unknown>): CostKind | null => {
+  const today = readAmount(o.today);
+  const month = readAmount(o.month);
+  if (typeof o.kind !== 'string' || !o.kind || !today || !month) return null;
+  return {
+    kind: o.kind.slice(0, 32),
+    label: oneLine(typeof o.label === 'string' ? o.label : '', 24),
+    today,
+    month,
+    estimate: o.estimate === true,
+  };
+};
+const readCostName = (o: Record<string, unknown>): CostName | null => {
+  const today = readAmount(o.today);
+  const month = readAmount(o.month);
+  if ((o.kind !== 'watch' && o.kind !== 'plan') || !today || !month)
+    return null;
+  return {
+    kind: o.kind,
+    name: typeof o.name === 'string' ? oneLine(o.name, 40) : null,
+    today,
+    month,
+  };
+};
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+const readCostBar = (o: Record<string, unknown>): CostBar | null => {
+  const amount = num(o.amount);
+  return typeof o.day === 'string' && DAY_TEXT.test(o.day) && amount !== null
+    ? { day: o.day, amount }
+    : null;
+};
+export function readRunaway(v: unknown): Runaway | null {
+  const o = record(v);
+  const [unattended, line, base, raised, step] = [
+    o.unattended,
+    o.line,
+    o.base,
+    o.raised,
+    o.step,
+  ].map(num);
+  if (
+    unattended === null ||
+    line === null ||
+    base === null ||
+    raised === null ||
+    step === null ||
+    typeof o.stopped !== 'boolean'
+  )
+    return null;
+  return { unattended, line, base, raised, step, stopped: o.stopped };
+}
+function readCostSide(v: unknown): CostSide | null {
+  const o = record(v);
+  const [today, month, limit, remaining] = [
+    o.today,
+    o.month,
+    o.limit,
+    o.remaining,
+  ].map(num);
+  if (
+    today === null ||
+    month === null ||
+    limit === null ||
+    remaining === null ||
+    !Array.isArray(o.byKind) ||
+    !Array.isArray(o.bars)
+  )
+    return null;
+  return {
+    today,
+    month,
+    limit,
+    remaining,
+    byKind: listOf(o.byKind, readCostKind),
+    byName: listOf(o.byName, readCostName),
+    bars: listOf(o.bars, readCostBar),
+  };
+}
+export function readCostDetail(o: Record<string, unknown>): CostDetail | null {
+  const usd = readCostSide(o.usd);
+  const yen = readCostSide(o.yen);
+  const runaway = readRunaway(o.runaway);
+  if (
+    !usd ||
+    !yen ||
+    !runaway ||
+    typeof o.day !== 'string' ||
+    typeof o.month !== 'string'
+  )
+    return null;
+  const u = record(o.usd);
+  return {
+    day: o.day,
+    month: o.month,
+    usd: {
+      ...usd,
+      roomEstimate: u.roomEstimate === true,
+      barsLeaveRoomOut: u.barsLeaveRoomOut === true,
+    },
+    yen,
+    runaway,
+  };
+}
+export const COST_LABEL_MAX = 24;
+function readCostStop(v: unknown): CostStop | null {
+  const o = record(v);
+  const action = record(o.action);
+  const unattended = num(o.unattended);
+  const line = num(o.line);
+  if (
+    typeof o.day !== 'string' ||
+    !DAY_TEXT.test(o.day) ||
+    unattended === null ||
+    line === null ||
+    action.id !== 'continue_today'
+  )
+    return null;
+  const label =
+    typeof action.label === 'string'
+      ? oneLine(action.label, COST_LABEL_MAX)
+      : '';
+  return { day: o.day, unattended, line, label: label || '今日は続ける' };
+}
+// A requestId: a UUID of the phone's own making, one for each press.
+export const COST_REQUEST_ID = NOTICE_ID;
+
+// The press of 「今日は続ける」, from the host's status and body (android/.../Sends.kt
+// SendDoor.continueToday: 499 is no answer, its body the network error).
+export function readCostAnswer(code: number, text: string): CostAnswer {
+  let parsed: unknown = {};
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    // A page from something in between.
+  }
+  const body = record(parsed);
+  const r: Raw = code === NO_ANSWER ? netFailure(text) : { status: code, body };
+  if (code === NO_ANSWER) {
+    lost(r);
+    return { kind: 'lost' };
+  }
+  if (removed(r)) return { kind: 'removed' };
+  const runaway = readRunaway(body.runaway);
+  if (code === 200 && body.status === 'raised' && runaway)
+    return { kind: 'raised', code, runaway };
+  if (code === 409 && body.error === 'not_stopped')
+    return { kind: 'not_stopped', code, runaway };
+  if (code === 500 && body.error === 'failed') return { kind: 'failed', code };
+  if (code === 404 && body.error === 'no_route') return { kind: 'none', code };
+  if (code === 503 && body.error === 'starting')
+    return { kind: 'starting', code };
+  if (code === 400 && typeof body.error === 'string')
+    return { kind: 'refused', code, error: body.error };
+  lost(r);
+  return { kind: 'lost' };
+}
+
 const readTrashed = (o: Record<string, unknown>): TrashedApp | null => {
   const trashed = time(o.trashed);
   const expires = time(o.expires);
@@ -636,6 +873,7 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
         ? o.sendId
         : null,
     undo: listOf(o.undo, readUndoOffer).slice(0, 20),
+    costStop: readCostStop(o.costStop),
   };
 };
 
@@ -1205,6 +1443,15 @@ export function openDoor(
           (id): id is string => typeof id === 'string',
         ),
       };
+    },
+
+    // The cost screen's numbers. 'none': a PC older than this route (the simple usage is
+    // there). The press of 「今日は続ける」 is the host's (src/native/cost.ts).
+    async costDetail(): Promise<CostDetail | NoBook> {
+      const r = await get('/v1/usage/detail');
+      if (r.status === 404) return 'none';
+      if (r.status !== 200) return noBook(r);
+      return readCostDetail(r.body) ?? lost(r);
     },
 
     async usage(): Promise<Usage | NoBook> {

@@ -26,6 +26,7 @@ const base: Notice = {
   job: null,
   sendId: null,
   undo: [],
+  costStop: null,
 };
 let status: string;
 let enabled: [boolean, string, string][];
