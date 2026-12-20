@@ -16,6 +16,8 @@ import { SAMPLE_DAY, SAMPLES, showSample } from './samples.js';
 const ROUTES = new Map<string, string>([
   ['companion', '/companion'],
   ['settings', '/settings'],
+  ['undos', '/undos'],
+  ['trash', '/apps/trash'],
   ['search', '/search'],
   ['history', `/history/${SAMPLE_DAY}`],
 ]);

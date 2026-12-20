@@ -14,7 +14,7 @@ import styles from './AskSheet.module.css';
 import { FIT, useFloatingSurface } from './floating.js';
 
 // What to do with an app of the tool box: open it, go back to its version before, or take
-// it away (asked again here, as that cannot be undone).
+// it away (asked again here; it waits 7 days in the trash, where it is put back).
 export function AppSheet({
   open,
   app,
@@ -72,7 +72,7 @@ export function AppSheet({
           ) : null}
           <text className={styles.sub}>
             {asking
-              ? '版も、道具に保存したものも、全部 PC から消えます。元には戻せません。'
+              ? 'ごみ箱に移ります。7 日以内なら、ごみ箱から戻せます。'
               : app
                 ? `版 ${app.version}${app.previous ? `（前の版 ${app.previous} もあります）` : ''}`
                 : ''}

@@ -54,12 +54,15 @@ const SCENES = [
   'chat+photo',
   'chat+busy',
   'chat+lost',
+  'chat+undo',
   'home+drawer',
   'history',
   'search',
   'companion',
   'settings',
   'settings+picker-theme',
+  'undos',
+  'trash',
 ];
 // The design's screens are this size.
 const VIEW = { width: 360, height: 760 };

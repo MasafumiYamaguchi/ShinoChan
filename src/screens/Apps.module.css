@@ -31,3 +31,15 @@
 .gap {
   width: 8px;
 }
+
+.more {
+  flex-direction: row;
+  justify-content: center;
+  padding-top: 14px;
+}
+
+.all {
+  flex-direction: row;
+  justify-content: flex-end;
+  padding: 4px 4px 14px;
+}

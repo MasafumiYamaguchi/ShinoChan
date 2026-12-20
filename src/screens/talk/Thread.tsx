@@ -24,6 +24,7 @@ import {
 } from './Messages.js';
 import { SurfaceView } from './Surface.js';
 import styles from './Thread.module.css';
+import { UndoCardView } from './UndoCard.js';
 
 type Item =
   | Message
@@ -31,10 +32,17 @@ type Item =
   | { id: string; role: 'date'; at: number }
   | { id: string; role: 'surface'; surfaceId: string }
   | { id: string; role: 'app'; cardId: string }
+  | { id: string; role: 'undo'; undoId: string }
   | { id: string; role: 'notice'; at: number; notice: Notice };
 
 // Where a surface (or an app's card) is shown: its id, her reply's id, and its turn's.
-type Placed = { id: string; anchor: string; turnId: string; card?: boolean };
+type Placed = {
+  id: string;
+  anchor: string;
+  turnId: string;
+  // 'card': an app's. 'undo': id is the record's.
+  kind?: 'card' | 'undo';
+};
 
 // A new time is shown after a pause this long.
 const NEW_TIME_MS = 60 * 60_000;
@@ -59,6 +67,7 @@ function itemsOf(
     if (at) under.set(at, [...(under.get(at) ?? []), s]);
   }
   const items: Item[] = [];
+  const shown = new Set<string>();
   let last = Number.NEGATIVE_INFINITY;
   for (const one of withNotices(messages, noticesAmong(messages, notices))) {
     const m: Message | Item =
@@ -69,12 +78,22 @@ function itemsOf(
       items.push({ id: `at-${m.id}`, role: 'date', at: m.at });
     last = m.at;
     items.push(m);
+    // A record is shown once, wherever it came with.
+    const undo = (id: string) => {
+      if (shown.has(id)) return;
+      shown.add(id);
+      items.push({ id: `undo-${id}`, role: 'undo', undoId: id });
+    };
     for (const s of under.get(m.id) ?? [])
-      items.push(
-        s.card
-          ? { id: s.id, role: 'app', cardId: s.id }
-          : { id: `ui-${s.id}`, role: 'surface', surfaceId: s.id },
-      );
+      if (s.kind === 'undo') undo(s.id);
+      else
+        items.push(
+          s.kind === 'card'
+            ? { id: s.id, role: 'app', cardId: s.id }
+            : { id: `ui-${s.id}`, role: 'surface', surfaceId: s.id },
+        );
+    // What an unattended turn did, under its notice.
+    if (m.role === 'notice') for (const o of m.notice.undo) undo(o.id);
   }
   if (streamingId) items.push({ id: streamingId, role: 'streaming' });
   return items;
@@ -106,8 +125,13 @@ function openAt(items: Item[], notices: Notice[], open: string): number {
 const placed = (key: string): Placed[] =>
   key
     ? key.split('\n').map((line) => {
-        const [id = '', anchor = '', turnId = '', card = ''] = line.split('\t');
-        return { id, anchor, turnId, ...(card ? { card: true } : {}) };
+        const [id = '', anchor = '', turnId = '', kind = ''] = line.split('\t');
+        return {
+          id,
+          anchor,
+          turnId,
+          ...(kind === 'card' || kind === 'undo' ? { kind } : {}),
+        };
       })
     : [];
 
@@ -137,6 +161,7 @@ export function Thread({
     [
       ...s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`),
       ...s.cards.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}\tcard`),
+      ...s.undos.map((x) => `${x.undoId}\t${x.anchor}\t${x.turnId}\tundo`),
     ].join('\n'),
   );
 
@@ -232,6 +257,8 @@ export function Thread({
               <SurfaceView id={m.surfaceId} />
             ) : m.role === 'app' ? (
               <AppCardView id={m.cardId} onApps={onApps} />
+            ) : m.role === 'undo' ? (
+              <UndoCardView undoId={m.undoId} />
             ) : m.role === 'notice' ? (
               <ShinoMessage
                 text={noticeText(m.notice)}

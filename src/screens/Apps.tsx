@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from '@lynx-js/react';
+import { useNavigate } from 'react-router';
 
 import type { AppInfo } from '../door/client.js';
 import { AppSheet } from '../overlays/AppSheet.js';
@@ -27,6 +28,7 @@ import styles from './Apps.module.css';
 // opens one; its button asks what else to do with it (docs/connection.md, 「道具」).
 export function Apps() {
   const back = useBack('/');
+  const nav = useNavigate();
   const list = useApps((s) => s.list);
   const load = useApps((s) => s.load);
   const off = useApps((s) => s.off);
@@ -61,6 +63,13 @@ export function Apps() {
         <TopBar
           left={<IconButton icon="chevron-left" label="戻る" onTap={back} />}
           title="道具箱"
+          right={
+            <IconButton
+              icon="trash"
+              label="ごみ箱"
+              onTap={() => nav('/apps/trash')}
+            />
+          }
         />
         <scroll-view scroll-orientation="vertical" className={styles.scroll}>
           {shownJob ? (

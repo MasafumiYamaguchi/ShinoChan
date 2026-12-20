@@ -2,6 +2,9 @@ import type { Line } from '../door/client.js';
 import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
+import { addUndoCard } from '../state/surfaces.js';
+import { useTrash } from '../state/trash.js';
+import { offerUndos, useUndo } from '../state/undo.js';
 import { dayOf } from '../state/words.js';
 import cup from './cup.json';
 
@@ -112,6 +115,66 @@ const book = () =>
     usageLoad: 'ready',
   });
 
+// What can be taken back (R3): one under her reply, and the list with a done one.
+const UNDO_NOW = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa';
+const UNDO_WEEK = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0bb';
+const UNDO_DONE = '0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0cc';
+const undos = () => {
+  const list = [
+    {
+      id: UNDO_NOW,
+      label: 'リマインドの登録を取り消す',
+      expires: null,
+      at: AT,
+    },
+    {
+      id: UNDO_WEEK,
+      label: 'リマインド2件を戻す',
+      expires: AT + 7 * 86_400_000,
+      at: AT - 3_600_000,
+    },
+    {
+      id: UNDO_DONE,
+      label: 'ファイルの上書きを戻す',
+      expires: AT + 30 * 86_400_000,
+      at: AT - 86_400_000,
+    },
+  ];
+  offerUndos(list);
+  useUndo.setState((s) => ({
+    list,
+    load: 'ready',
+    entries: {
+      ...s.entries,
+      [UNDO_DONE]: {
+        ...(s.entries[UNDO_DONE] as NonNullable<(typeof s.entries)[string]>),
+        phase: 'done',
+        says: '戻しました: メモ.txt',
+      },
+    },
+  }));
+};
+const trashed = () =>
+  useTrash.setState({
+    list: [
+      {
+        id: 'a_0abc1234',
+        name: '家計簿',
+        version: 2,
+        trashed: AT - 3_600_000,
+        expires: AT + 7 * 86_400_000,
+      },
+      {
+        id: 'a_0q8w7e6r',
+        name: '漢字クイズ',
+        version: 1,
+        trashed: AT - 2 * 86_400_000,
+        expires: AT + 5 * 86_400_000,
+      },
+    ],
+    load: 'ready',
+  });
+
 export const SAMPLES: Record<string, () => void> = {
   connect: () => useLink.setState({ status: 'none' }),
   welcome: () => useLink.setState({ welcome: true }),
@@ -195,11 +258,28 @@ export const SAMPLES: Record<string, () => void> = {
     });
     presence({ state: 'unreachable' });
   },
+  'chat+undo': () => {
+    undos();
+    chat([
+      me(0, '明日の朝 7 時に起こして'),
+      her(0, '承知しました。明日の朝 7 時にお声がけしますね。'),
+    ]);
+    addUndoCard({
+      id: `undo-${UNDO_NOW}`,
+      turnId: 't0',
+      anchor: 'her0',
+      undoId: UNDO_NOW,
+    });
+  },
 };
+
+// The other screens' states (start scenes with their own route, src/dev/startScene.ts).
+const SCREENS: Record<string, () => void> = { undos, trash: trashed };
 
 // A connected phone, then the sample on top of it.
 export function showSample(name: string) {
   useLink.setState({ status: 'linked', place: 'my-pc.example.ts.net' });
   book();
   SAMPLES[name]?.();
+  SCREENS[name]?.();
 }

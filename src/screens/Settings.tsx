@@ -104,6 +104,20 @@ export function Settings() {
             />
           </Group>
 
+          {status === 'linked' ? (
+            <>
+              <GroupLabel label="しのの操作" />
+              <Group>
+                <Row
+                  icon="refresh"
+                  label="取り消せること"
+                  chevron
+                  onTap={() => nav('/undos')}
+                />
+              </Group>
+            </>
+          ) : null}
+
           <GroupLabel label="このアプリ" />
           <Group>
             <Row
