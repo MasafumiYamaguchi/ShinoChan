@@ -37,6 +37,8 @@
 | `app` | `op: 'new'｜'revise'｜'open'`, `name`, `id?`, `job?` | 頼まれた道具。`new`・`revise` は作る仕事（`job`）、`open` は開く道具（`id`）。足りないものは捨てる |
 | `undo` | `id`, `label`, `expires` | しのが自分でしたことを取り消せる（R3。`can.undo` を言ったスマホだけ）。`text` の後、`done` の前。`id` が UUID でない・`label` が空なら捨てる |
 | `hold` | `id`, `kind`, `title`, `lines`, `hash`, `expires` | 本人の「承認」がなければ実行できないことを、PC が承認待ちに置いた（R6。`can.hold` を言ったスマホだけ）。`text` の後、`done` の前。形が違うものは捨てる（`title`・`lines` は PC の固定の文で、hash の元なので手を入れずに持つ） |
+| `queued` | `position` | PC が塞がっていて、この回は順番待ちに入った（J1。`can.jobs` を言ったスマホだけ。1 が次）。回の最初に来る。`position` が 1 以上の整数でないものは捨てる |
+| `started` | — | 順番が来て、回が始まった（`queued` の後） |
 | `done` | `reason: 'stop'｜'cancelled'｜'failed'` | 終わり |
 
 ### 画面の部品（A2UI、2026-12-15 に足した）
@@ -179,6 +181,18 @@
 - 結果の言葉は原因ごとに 1 つ: 200 `done`・`declined` は PC の `line`／410 `gone` は `line`＋HTTP 410（期限切れ・対象なし。もう押せない）／412 `hash` は `line`＋HTTP 412（実行していない。一覧を取り直し、PC が今持つ文に入れ替えてもう一度押せる）／409 `refused` は `line`＋HTTP 409（今は動かせない。また押せる）／502 `failed` は `line`＋HTTP 502（また押せる）／404 `no_route`・503 `starting`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。バッチは 1 件ずつの結果（`results`）を、それぞれの場所に出す。
 - 取り消しの種類（§9.1、メールの整理・予定の変更・見張りの取り消し、など）は、`undo` の事象・お知らせ・一覧に `label` と `expires` だけで載るので、アプリは種類を知らなくても取り消せる。承認して実行したものの記録もここに載る。
 
+### 仕事（J1、2026-12-20 に足した）
+
+しのの回は PC の側で「仕事」になる。1 段ごとに保存され、止まっても同じ仕事を次の段から続けられる。塞がっているときは、受け付けて順番に回す。形と道の正は PC 側の `docs/system/20-phone.md` §12。
+
+- `can.jobs: 1`（`X-Shino-Can` では `jobs=1`）。言うのは、ホストが `ShinoJob` を持つとき（`jobHost.available`）だけ。言ったスマホは、PC が塞がっているときの回が 202 で受け付けられ、出来事が `queued{position}` で始まり、順番が来ると `started` が続く。言わないスマホ（ホストがモジュールを持たない・Lynx Explorer）は、今までどおり 409 `busy`。
+- 会話: 順番待ちの回は、返事の場所に「順番待ち（N 番目）」を出し、`started`（または最初の文）で消す。PC が `busy` のときも、`jobs=1` ならメッセージを送れる（出番を待つ）。止めるボタンは待っている回にも効く（`POST /v1/turns/{id}/cancel`。始まる前に `done`（`cancelled`））。
+- 一覧は設定の「仕事」（動いている・順番待ち・続けられるものの件数を右に出す）。`GET /v1/jobs` を新しい順に 50 件（`can` のヘッダーを付けて聞く）。各仕事は PC の `title`・状態・原因・使った額と予算（`$使った / $予算・N 段`）を出す。状態は 順番待ち（`queued`）・実行中（`running`）・一時停止（`paused`）・中断（`interrupted`）・完了（`done`）・失敗（`failed`）。原因（`why`）は短い技術語（金額の上限・エラー・手動で停止・再起動・2 時間経過・写真の回・段数の上限・時間で区切り・会話に譲った）で、`detail`（`HTTP 529`、`タイムアウト`）があれば括弧で添える。動いている・順番待ちの仕事がある間は、画面を開いている間 5 秒ごとに取り直す。
+- ボタンは PC が言う `canStop`（［止める］）と `canContinue`（［続ける］）に従う。お金で止まった仕事（`addUsd`）の［続ける］には、「続けると $2.00 加わります」の 1 行だけ付ける（使う額が増えるため）。ほかの書き添えは付けない。
+- お知らせ（回の結果・中断）は返事のお知らせのまま。お知らせには仕事の番号が載らないので、お知らせを取り直すたびに仕事の一覧も取り直し、最新の返事のお知らせの下に、［続ける］を出せる仕事（`canContinue`）のカードを出す。
+- **押す道はホストだけ。** `POST /v1/jobs/{id}/stop`・`/continue`（本文 `{}`）は `X-Shino-Surface: confirm` が要り、印を付けるのは `android/.../Sends.kt` の `SendDoor.job`（送る確認・取り消しと同じ戸口）だけ。ページは `ShinoJob.press(id, 'stop'|'continue')` で頼み、状態コードと本文を読む（`readJobAnswer`）。同じ押下を繰り返しても、PC は同じ答えを返す。
+- 結果の言葉は原因ごとに 1 つ: 200 は状態を直す（続けるは順番待ち、止めるは一時停止）／409 `not_stoppable`「止められません（HTTP 409 not_stoppable、完了）」・409 `not_continuable`「続けられません（…）」・409 `not_resumable`「続きの段がありません（…）」・404 `no_job`「仕事が見つかりません（HTTP 404 no_job）」は、そのあと一覧を取り直す／404 `no_route`（一覧は「PC 側で仕事の機能が無効です（HTTP 404 no_route）」）・503 `starting`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。
+
 ### 道具箱のごみ箱（R3）
 
 道具を消すと PC は 7 日間ごみ箱に入れる。道具箱の右上の［ごみ箱］から、`GET /v1/apps/trash` の一覧を見て、［戻す］（1 件。`{ids: [id]}`）か［すべて戻す］（`{all: true}`）を押す（`POST /v1/apps/trash/restore`。この道は `X-Shino-Surface` が要らない）。`missing`（ごみ箱に無かった id）は一覧から外す。
@@ -248,6 +262,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustMachine.kt`・`TrustHost.kt`・`TrustRelay.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り・通知から開く。
 - `src/state/undo.ts`・`src/state/trash.ts`・`src/native/undo.ts`・`src/screens/Undos.tsx`・`src/screens/Trash.tsx`・`src/screens/talk/UndoCard.tsx`: 取り消しの申し出・一覧・押す頼み（ホストへ）・道具箱のごみ箱。`android/.../Sends.kt`（`SendDoor.undo`）・`Modules.kt`（`UndoModule`・`UndoHost`）: 押す戸口。
 - `src/state/hold.ts`・`src/native/hold.ts`・`src/door/sha256.ts`・`src/screens/Holds.tsx`・`src/screens/talk/HoldCard.tsx`: 承認待ちの申し出・一覧・hash・答える頼み（ホストへ）・カード・一覧画面。`android/.../Sends.kt`（`SendDoor.hold`・`holdBatch`）・`Modules.kt`（`HoldModule`・`HoldHost`）: 答える戸口。
+- `src/state/jobs.ts`・`src/native/job.ts`・`src/screens/Jobs.tsx`・`src/screens/talk/JobCard.tsx`: 仕事の一覧・押す頼み（ホストへ）・一覧画面・カード。順番待ちは `src/state/chat.ts`（`queued`）。`android/.../Sends.kt`（`SendDoor.job`）・`Modules.kt`（`JobModule`・`JobHost`）: 押す戸口。
 - `src/state/cost.ts`・`src/native/cost.ts`・`src/screens/Cost.tsx`・`src/screens/talk/CostCard.tsx`: 費用の数字・押す頼み（ホストへ）・費用画面・お知らせの下のカード。`android/.../Sends.kt`（`SendDoor.continueToday`）・`Modules.kt`（`CostModule`・`CostHost`）: 押す戸口。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。

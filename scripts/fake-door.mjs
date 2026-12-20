@@ -61,6 +61,11 @@
 //             POST /v1/holds/{id} and /batch with the confirm mark; the hold event only for a
 //             phone that said hold=1, any other is told to update the app).
 //
+//   jobs, jobmoney, joberror, jobpause, jobnotice   the jobs (scripts/fake-jobs.mjs; GET /v1/jobs,
+//             POST /v1/jobs/{id}/stop and /continue with the confirm mark; only for a phone that
+//             said jobs=1, which is also taken in while she is busy: 202, queued, then started;
+//             any other is told 409 busy as before).
+//
 //   coststop, costfail   the day's runaway stop: a notice with 「今日は続ける」 (costStop, only for
 //             a phone that said cost=1; scripts/fake-cost.mjs), and GET /v1/usage/detail says
 //             stopped until POST /v1/usage/continue-today (the confirm mark, {requestId}) raises
@@ -93,6 +98,7 @@ import {
 } from './fake-apps.mjs';
 import { createCost } from './fake-cost.mjs';
 import { createHolds } from './fake-hold.mjs';
+import { createJobs } from './fake-jobs.mjs';
 import { createSends } from './fake-sends.mjs';
 import { createUndos } from './fake-undo.mjs';
 
@@ -674,6 +680,13 @@ export function createDoor({
   });
   const fakeUndos = createUndos({ HttpError, readJson, addNotice, log });
   const fakeHolds = createHolds({ HttpError, readJson, addNotice, log });
+  const fakeJobs = createJobs({
+    HttpError,
+    readJson,
+    addNotice,
+    log,
+    canJobs: (device) => fakeApps.canJobs(device),
+  });
   const fakeCost = createCost({
     HttpError,
     readJson,
@@ -705,6 +718,8 @@ export function createDoor({
     if (sends) fakeSends.make(text);
     fakeUndos.noticeFor(text);
     fakeHolds.noticeFor(text);
+    fakeJobs.noticeFor(text);
+    fakeJobs.forWord(text);
     if (cost) fakeCost.afterwards(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
@@ -782,7 +797,8 @@ export function createDoor({
     if (
       key === 'GET /v1/state' ||
       key === 'GET /v1/notices' ||
-      key === 'GET /v1/holds'
+      key === 'GET /v1/holds' ||
+      key === 'GET /v1/jobs'
     )
       fakeApps.tell(device, parseCanHeader(req.headers['x-shino-can']));
     if (key === 'GET /v1/state')
@@ -851,12 +867,17 @@ export function createDoor({
       if ((picture?.length ?? 0) > MAX_PICTURE)
         throw new HttpError(413, 'too_large');
       if ([...text].length > MAX_TEXT) throw new HttpError(413, 'too_large');
-      if (active) throw new HttpError(409, 'busy');
-      if (moodNow()) throw new HttpError(REFUSED[mood.state], mood.state);
+      // Busy: a phone that said jobs=1 is taken in and waits its place; any other is refused.
+      const waits =
+        fakeApps.canJobs(device) &&
+        (moodNow()?.state ?? 'busy') === 'busy' &&
+        (!!active || moodNow()?.state === 'busy');
+      if (active && !waits) throw new HttpError(409, 'busy');
+      if (moodNow() && !waits)
+        throw new HttpError(REFUSED[mood.state], mood.state);
       const turn = new Turn(randomUUID());
       turns.set(turn.id, turn);
       seen.set(clientTurnId, turn.id);
-      active = turn;
       const earlier = last;
       const appSent = app && {
         ...app,
@@ -876,29 +897,47 @@ export function createDoor({
         !app && !action && !picture
           ? fakeHolds.forTurn(text, fakeApps.canHold(device))
           : null;
-      void play(turn, text, earlier, picture, action, {
-        app: appSent,
-        appEvent,
-        undo,
-        hold,
-      }).finally(() => {
-        if (active === turn) active = null;
-        const hers = turn
-          .after(0)
-          .map((e) => e.text ?? '')
-          .join('');
-        if (/^forget/.test(text)) book.forgetTurn(earlier?.kept);
-        else
-          turn.kept = book.add(
-            picture
-              ? [SHOWN, text].filter(Boolean).join('\n')
-              : appSent
-                ? `${appSent.name}から: ${text}`
-                : text,
-            hers,
-          );
-        afterwards(text);
-        setTimeout(() => keepIfUnseen(turn), unseenReplyMs).unref?.();
+      // Its place in the line, until the PC is free (1 is the next).
+      const place = async () => {
+        if (!waits) return true;
+        turn.push({ type: 'queued', position: 1 });
+        while (!turn.cancelled && (active || moodNow()?.state === 'busy'))
+          await sleep(200);
+        if (turn.cancelled) {
+          turn.push({ type: 'done', reason: 'cancelled' });
+          return false;
+        }
+        turn.push({ type: 'started' });
+        return true;
+      };
+      if (!waits) active = turn;
+      void place().then((go) => {
+        if (!go) return;
+        active = turn;
+        return play(turn, text, earlier, picture, action, {
+          app: appSent,
+          appEvent,
+          undo,
+          hold,
+        }).finally(() => {
+          if (active === turn) active = null;
+          const hers = turn
+            .after(0)
+            .map((e) => e.text ?? '')
+            .join('');
+          if (/^forget/.test(text)) book.forgetTurn(earlier?.kept);
+          else
+            turn.kept = book.add(
+              picture
+                ? [SHOWN, text].filter(Boolean).join('\n')
+                : appSent
+                  ? `${appSent.name}から: ${text}`
+                  : text,
+              hers,
+            );
+          afterwards(text);
+          setTimeout(() => keepIfUnseen(turn), unseenReplyMs).unref?.();
+        });
       });
       last = turn;
       return [202, { turnId: turn.id }];
@@ -964,6 +1003,10 @@ export function createDoor({
     }
     {
       const answer = await fakeHolds.route(req, url, key, device);
+      if (answer) return answer;
+    }
+    {
+      const answer = await fakeJobs.route(req, url, key, device);
       if (answer) return answer;
     }
     if (cost) {

@@ -787,6 +787,185 @@ async function checkCost() {
   }
 }
 
+// The jobs and the queue (scripts/fake-jobs.mjs), against the PC's 20-phone.md §12.
+async function checkJobs() {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const CONFIRM = { 'x-shino-surface': 'confirm' };
+  const can = { 'x-shino-can': 'ui=shino-1;jobs=1' };
+  const keys = (o) => Object.keys(o).sort();
+  const turn = async (n, text, canBody) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-jobs-${n}`,
+      text,
+      ...(canBody ? { can: canBody } : {}),
+    });
+    return r;
+  };
+  // A phone that did not say jobs=1 has no list, and no press.
+  assert.deepEqual((await call('GET', '/v1/jobs')).body, { error: 'no_route' });
+  assert.equal((await call('GET', '/v1/jobs')).status, 404);
+  assert.deepEqual((await call('GET', '/v1/jobs', undefined, can)).body, {
+    jobs: [],
+  });
+
+  // Busy: the PC is with another turn for 3 seconds. jobs=1 waits its place; any other is
+  // told 409 busy as before.
+  const first = await turn(1, 'pc 3');
+  assert.equal(first.status, 202);
+  await follow(first.body.turnId);
+  assert.equal((await turn(2, 'ねえ', { ui: 'shino-1' })).status, 409);
+  const queued = await turn(3, 'ねえ', { jobs: 1 });
+  assert.equal(queued.status, 202);
+  const events = await follow(queued.body.turnId);
+  assert.deepEqual(
+    events.slice(0, 2).map((e) => [e.type, e.position]),
+    [
+      ['queued', 1],
+      ['started', undefined],
+    ],
+  );
+  assert.equal(events.at(-1).type, 'done');
+  assert.ok(events.some((e) => e.type === 'text'));
+  // A turn queued and stopped before it starts ends cancelled.
+  const again = await turn(4, 'pc 3', { jobs: 1 });
+  await follow(again.body.turnId);
+  const stopped = await turn(5, 'ねえ', { jobs: 1 });
+  assert.equal(stopped.status, 202);
+  assert.equal(
+    (await call('POST', `/v1/turns/${stopped.body.turnId}/cancel`)).status,
+    202,
+  );
+  const ended = await follow(stopped.body.turnId);
+  assert.deepEqual(
+    ended.map((e) => e.type),
+    ['queued', 'done'],
+  );
+  assert.equal(ended.at(-1).reason, 'cancelled');
+
+  // The set of jobs: every state, the newest first.
+  const seed = await turn(6, 'jobs', { jobs: 1 });
+  await follow(seed.body.turnId);
+  const list = (await call('GET', '/v1/jobs', undefined, can)).body.jobs;
+  assert.equal(list.length, 8);
+  for (const j of list) {
+    assert.ok(UUID.test(j.id));
+    assert.ok(
+      ['queued', 'running', 'paused', 'interrupted', 'done', 'failed'].includes(
+        j.state,
+      ),
+    );
+    assert.equal(typeof j.canStop, 'boolean');
+    assert.equal(typeof j.canContinue, 'boolean');
+    assert.ok(
+      keys(j).every((k) =>
+        [
+          'id',
+          'title',
+          'kind',
+          'state',
+          'why',
+          'detail',
+          'steps',
+          'usedUsd',
+          'budgetUsd',
+          'at',
+          'canStop',
+          'canContinue',
+          'addUsd',
+        ].includes(k),
+      ),
+    );
+  }
+  const by = (title) => list.find((j) => j.title === title);
+  const money = by('請求書を見て');
+  assert.deepEqual(
+    [money.state, money.why, money.canContinue, money.addUsd, money.usedUsd],
+    ['interrupted', 'money', true, 2, 1.95],
+  );
+  const error = by('朝のメールを整理して');
+  assert.deepEqual(
+    [error.why, error.detail, error.addUsd],
+    ['error', 'HTTP 529', undefined],
+  );
+  const press = (id, what, body = {}, more = CONFIRM) =>
+    call('POST', `/v1/jobs/${id}/${what}`, body, more);
+
+  // The press needs the confirm mark and an empty body.
+  assert.equal((await press(money.id, 'continue', {}, {})).status, 400);
+  assert.equal((await press(money.id, 'continue', { x: 1 })).status, 400);
+  assert.deepEqual((await press(randomUUID(), 'stop')).body, {
+    error: 'no_job',
+  });
+  assert.equal((await press(randomUUID(), 'stop')).status, 404);
+  // Without jobs=1 nobody presses.
+  // (This phone has said it: the can header above.)
+
+  // stop: a waiting one is paused by the owner; the same press again is the same answer.
+  const waiting = by('請求書をまとめて');
+  assert.deepEqual(waiting.canStop, true);
+  const stoppedAns = await press(waiting.id, 'stop');
+  assert.deepEqual(
+    [stoppedAns.status, stoppedAns.body],
+    [200, { state: 'paused', budgetUsd: 2 }],
+  );
+  assert.deepEqual((await press(waiting.id, 'stop')).body, stoppedAns.body);
+  // A stopped or finished one cannot be stopped.
+  const notStoppable = await press(money.id, 'stop');
+  assert.deepEqual(
+    [notStoppable.status, notStoppable.body],
+    [409, { error: 'not_stoppable', state: 'interrupted' }],
+  );
+  assert.deepEqual((await press(by('献立を考えて').id, 'stop')).body, {
+    error: 'not_stoppable',
+    state: 'done',
+  });
+
+  // continue: a money stop gets $2 more and is queued; again, the same answer and no more $2.
+  const goes = await press(money.id, 'continue');
+  assert.deepEqual(
+    [goes.status, goes.body],
+    [200, { state: 'queued', budgetUsd: 4 }],
+  );
+  assert.deepEqual((await press(money.id, 'continue')).body, goes.body);
+  // An error stop adds nothing.
+  assert.deepEqual((await press(error.id, 'continue')).body, {
+    state: 'queued',
+    budgetUsd: 2,
+  });
+  // The owner's own stop can be gone on with; a picture's cannot; a finished one is not one.
+  assert.deepEqual((await press(waiting.id, 'continue')).body, {
+    state: 'queued',
+    budgetUsd: 2,
+  });
+  const picture = by('写真の説明');
+  assert.equal(picture.canContinue, false);
+  assert.deepEqual((await press(picture.id, 'continue')).body, {
+    error: 'not_resumable',
+    state: 'interrupted',
+  });
+  assert.deepEqual((await press(by('ファイルの整理').id, 'continue')).body, {
+    error: 'not_continuable',
+    state: 'failed',
+  });
+  // It runs on by itself and is done.
+  await new Promise((r) => setTimeout(r, 8_000));
+  const after = (await call('GET', '/v1/jobs', undefined, can)).body.jobs;
+  assert.equal(after.find((j) => j.id === money.id).state, 'done');
+  assert.equal(after.find((j) => j.id === money.id).budgetUsd, 4);
+
+  // A turn nobody watched: its notice, and the job it is about.
+  const note = await turn(7, 'jobnotice', { jobs: 1 });
+  await follow(note.body.turnId);
+  await new Promise((r) => setTimeout(r, 1_500));
+  const notices = (await call('GET', '/v1/notices', undefined, can)).body
+    .notices;
+  assert.ok(
+    notices.some(
+      (n) => n.text === '途中で止まりました（HTTP 529）' && n.reason === 'stop',
+    ),
+  );
+}
+
 // The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.
 async function checkApps() {
   const CAN = { 'x-shino-can': 'ui=shino-1;apps=1' };
@@ -1323,6 +1502,7 @@ try {
   await checkUndo();
   await checkCost();
   await checkHold();
+  await checkJobs();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

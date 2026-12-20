@@ -74,6 +74,10 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 `HoldModule.answer(id, answer, hash, done)` と `HoldModule.batch(answer, items, done)`。ページが承認待ちの id（バッチは `[{id, hash}]` の JSON）と答え（`yes`／`no`）と、**見せている文から計算した hash** を言うと、`HoldHost`（作業用のスレッド 1 本）が `SendDoor.hold` で `POST /v1/holds/{id}`（本文 `{answer, hash}`）、`SendDoor.holdBatch` で `POST /v1/holds/batch`（本文 `{answer, items: [{id, hash}]}`、id と hash のほかは送らない）を、`X-Shino-Surface: confirm` を付けて送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。id が UUID でない・答えが `yes`／`no` でない・hash が 64 桁の 16 進でない・バッチが 1〜100 件でない、のときは何も聞かない（400）。印を付ける場所は、送る確認・取り消しと同じ `SendDoor` の 1 か所だけ（`SendsTest.kt` が調べる）。決まりは `SendsTest.kt`（`SendDoorTest`）。
 
+### 仕事の押下（`ShinoJob`、J1）
+
+`JobModule.press(id, what, done)`。ページが仕事の id と押下（`stop`／`continue`）を言うと、`JobHost`（作業用のスレッド 1 本）が `SendDoor.job` で `POST /v1/jobs/{id}/stop` または `/continue`（本文 `{}`）を、`X-Shino-Surface: confirm` を付けて送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。id が UUID でない・押下が `stop`／`continue` でない、のときは何も聞かない（400）。このモジュールがあるときだけ、アプリは `can` に `jobs=1` を入れる。印を付ける場所は、送る確認・取り消し・承認待ちと同じ `SendDoor` の 1 か所だけ（`SendsTest.kt` が調べる）。
+
 ### 戻る
 
 戻る操作は、まずページに聞く（`onBack`。後から足したものが先）。誰も受けなければ、アプリは後ろへ回る（終わらない）。ページが 0.5 秒答えないときも同じ。
