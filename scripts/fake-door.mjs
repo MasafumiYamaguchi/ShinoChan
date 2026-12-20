@@ -2,7 +2,7 @@
 // For building the client and for trying the network path from a phone (spikes/door).
 //
 //   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps] [--no-sends]
-//                              [--no-trust]
+//                              [--no-trust] [--no-cost]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -56,6 +56,11 @@
 //             the undo event only for a phone that said undo=1). The tool box's trash:
 //             GET /v1/apps/trash, POST /v1/apps/trash/restore (scripts/fake-apps.mjs).
 //
+//   coststop, costfail   the day's runaway stop: a notice with 「今日は続ける」 (costStop, only for
+//             a phone that said cost=1; scripts/fake-cost.mjs), and GET /v1/usage/detail says
+//             stopped until POST /v1/usage/continue-today (the confirm mark, {requestId}) raises
+//             the line. costfail: the first press gives 500. --no-cost: an older PC (404).
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -81,6 +86,7 @@ import {
   readAppSend,
   readCan,
 } from './fake-apps.mjs';
+import { createCost } from './fake-cost.mjs';
 import { createSends } from './fake-sends.mjs';
 import { createUndos } from './fake-undo.mjs';
 
@@ -584,6 +590,8 @@ export function createDoor({
   apps = true,
   // false: an older PC, with no mails to confirm.
   sends = true,
+  // false: an older PC, with no cost screen (404 on /v1/usage/detail).
+  cost = true,
   // false: a PC with mails to confirm but no trust route (0.5.0's SendActivity only).
   trust = true,
   // How long the fake writer takes to make an app.
@@ -616,8 +624,10 @@ export function createDoor({
     notices.filter((x) => !x.seen && visible(device)(x)).length;
   // A phone that has not said undo=1 gets the notice without its undo (older apps read a
   // notice's form strictly).
-  const shape = ({ n, undo, ...notice }, device) => ({
+  // costStop likewise needs cost=1.
+  const shape = ({ n, undo, costStop, ...notice }, device) => ({
     ...notice,
+    ...(costStop && fakeApps.canCost(device) ? { costStop } : {}),
     ...(undo && fakeApps.canUndo(device) ? { undo } : {}),
     at: new Date(notice.at).toISOString(),
   });
@@ -648,6 +658,13 @@ export function createDoor({
     writeMs: appWriteMs,
   });
   const fakeUndos = createUndos({ HttpError, readJson, addNotice, log });
+  const fakeCost = createCost({
+    HttpError,
+    readJson,
+    addNotice,
+    log,
+    tokyoDay,
+  });
   const fakeSends = createSends({
     HttpError,
     readJson,
@@ -671,6 +688,7 @@ export function createDoor({
     if (word === 'unpair') devices.clear();
     if (sends) fakeSends.make(text);
     fakeUndos.noticeFor(text);
+    if (cost) fakeCost.afterwards(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
         () =>
@@ -917,6 +935,10 @@ export function createDoor({
       const answer = await fakeUndos.route(req, url, key);
       if (answer) return answer;
     }
+    if (cost) {
+      const answer = await fakeCost.route(req, url, key);
+      if (answer) return answer;
+    }
     if (sends) {
       const answer = await fakeSends.route(req, url, key);
       if (answer) return answer;
@@ -1114,7 +1136,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const apps = !process.argv.includes('--no-apps');
   const sends = !process.argv.includes('--no-sends');
   const trust = !process.argv.includes('--no-trust');
-  const { server, code } = createDoor({ trial, notify, apps, sends, trust });
+  const cost = !process.argv.includes('--no-cost');
+  const { server, code } = createDoor({
+    trial,
+    notify,
+    apps,
+    sends,
+    trust,
+    cost,
+  });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);
     console.log(`pairing code (${trial ? 'trial' : '5 min, once'}): ${code}`);

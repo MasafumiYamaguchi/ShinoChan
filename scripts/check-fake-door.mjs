@@ -438,6 +438,111 @@ async function checkUndo() {
   );
 }
 
+// The cost screen and the runaway stop (scripts/fake-cost.mjs), against
+// src/__tests__/fixtures/cost-v1.json's shapes (the PC's 20-phone.md §10).
+async function checkCost() {
+  const fixture = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../src/__tests__/fixtures/cost-v1.json'),
+      'utf8',
+    ),
+  );
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const CONFIRM = { 'x-shino-surface': 'confirm' };
+  const keys = (o) => Object.keys(o).sort();
+  const detail = (await call('GET', '/v1/usage/detail')).body;
+  assert.deepEqual(keys(detail), keys(fixture.detail.response));
+  assert.deepEqual(keys(detail.usd), keys(fixture.detail.response.usd));
+  assert.deepEqual(keys(detail.yen), keys(fixture.detail.response.yen));
+  assert.deepEqual(keys(detail.runaway), keys(fixture.detail.response.runaway));
+  assert.equal(detail.usd.bars.length, 30);
+  assert.equal(detail.usd.byKind.find((k) => k.kind === 'room').estimate, true);
+  assert.equal(detail.runaway.stopped, false);
+
+  // Not stopped: nothing to continue (409), and the mark and the body are asked for.
+  const id = randomUUID();
+  const early = await call(
+    'POST',
+    '/v1/usage/continue-today',
+    { requestId: id },
+    CONFIRM,
+  );
+  assert.deepEqual([early.status, early.body.error], [409, 'not_stopped']);
+  assert.equal(
+    (await call('POST', '/v1/usage/continue-today', { requestId: id })).status,
+    400,
+  );
+  for (const body of [{}, { requestId: 'x' }, { requestId: id, more: 1 }])
+    assert.equal(
+      (await call('POST', '/v1/usage/continue-today', body, CONFIRM)).status,
+      400,
+    );
+
+  // A stop: its notice carries costStop for a phone that said cost=1 only.
+  const r = await call('POST', '/v1/turns', {
+    clientTurnId: 'check-cost-1',
+    text: 'costfail',
+    can: { ui: 'shino-1', cost: 1 },
+  });
+  assert.equal(r.status, 202);
+  await follow(r.body.turnId);
+  await new Promise((resolve) => setTimeout(resolve, 1300));
+  const withCost = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1;cost=1',
+  });
+  const stop = withCost.body.notices.find((x) => x.costStop);
+  assert.ok(stop);
+  assert.deepEqual(keys(stop.costStop), keys(fixture.notice.costStop));
+  assert.deepEqual(stop.costStop.action, fixture.notice.costStop.action);
+  const without = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1',
+  });
+  assert.equal(
+    without.body.notices.some((x) => 'costStop' in x),
+    false,
+  );
+  assert.equal(
+    (await call('GET', '/v1/usage/detail')).body.runaway.stopped,
+    true,
+  );
+
+  // 500 once (nothing raised), then it works, and the same requestId again is the same.
+  const press = (requestId) =>
+    call('POST', '/v1/usage/continue-today', { requestId }, CONFIRM);
+  const failed = await press(id);
+  assert.deepEqual([failed.status, failed.body.error], [500, 'failed']);
+  const raised = await press(id);
+  assert.equal(raised.status, 200);
+  assert.deepEqual(keys(raised.body), keys(fixture.press.raised[1]));
+  assert.equal(raised.body.runaway.line, 10);
+  assert.equal(raised.body.runaway.stopped, false);
+  assert.deepEqual((await press(id)).body, raised.body);
+  // Another press, when it is not stopped: 409, and the line is not raised.
+  const late = await press(randomUUID());
+  assert.deepEqual([late.status, late.body.error], [409, 'not_stopped']);
+  assert.equal(late.body.runaway.line, 10);
+  assert.match(id, UUID);
+
+  // An older PC: no route.
+  const older = createDoor({ cost: false, log: () => {} });
+  await new Promise((resolve) => older.server.listen(0, '127.0.0.1', resolve));
+  try {
+    const olderBase = `http://127.0.0.1:${older.server.address().port}`;
+    const paired = await fetch(`${olderBase}/v1/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: older.code, deviceName: 'check' }),
+    }).then((r) => r.json());
+    const r = await fetch(`${olderBase}/v1/usage/detail`, {
+      headers: { authorization: `Bearer ${paired.token}` },
+    });
+    assert.deepEqual([r.status, await r.json()], [404, { error: 'no_route' }]);
+  } finally {
+    older.server.closeAllConnections();
+    older.server.close();
+  }
+}
+
 // The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.
 async function checkApps() {
   const CAN = { 'x-shino-can': 'ui=shino-1;apps=1' };
@@ -972,6 +1077,7 @@ try {
   await checkApps();
   await checkSends();
   await checkUndo();
+  await checkCost();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

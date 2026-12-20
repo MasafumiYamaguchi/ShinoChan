@@ -155,6 +155,16 @@
 - **押す道はホストだけ。** `POST /v1/undos/{id}` は `X-Shino-Surface: confirm` と `{}` が要り、その印を付けるのは `android/.../Sends.kt` の `SendDoor`（送る確認と同じ戸口）だけ。ページ（Lynx）は `ShinoUndo.press(id)` で記録の id を言い、PC の状態コードと本文を受け取って読む（`readUndoAnswer`）。ページにも道具にも、印を付けて PC に送る道は無い（試験でソースを調べる）。
 - 押した結果の言葉は原因ごとに 1 つ: 200 は PC の `line`／409 `gone` は `line`＋HTTP 409（もう押せない）／502 `failed` は `line`＋HTTP 502（また押せる）／404 `unknown`（もう押せない）／400・404 `no_route`・503 `starting`・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。
 
+### 費用と暴走止め（R4、2026-12-20 に足した）
+
+費用の数字と、暴走止めの「今日は続ける」。形と道の正は PC 側の `docs/system/20-phone.md` §10。ドル（Claude の credit、月 95）と円（アプリの枠、月 1,000）は**別の枠で、足さない**。
+
+- `can.cost: 1`（`X-Shino-Can` では `cost=1`）。言うのは、ホストが `ShinoCost` を持つとき（`costHost.available`）だけ。言ったスマホには、暴走止めのお知らせに `costStop`（`{day, unattended, line, action: {id: 'continue_today', label}}`）が付く。言わないスマホは同じお知らせの `text` だけを見る（ボタンは出ない）。費用画面の道はこのフラグが無くても使える。
+- 費用画面（設定の「今月の利用額」の 2 行から開く）: `GET /v1/usage/detail`。ドルと円を別のブロックに、今日・今月（と上限）・残り、種類別（額と回数。種類の記号を `owner`＝本人、`plan`＝時刻の頼み、`watch`＝見張り、`room`＝作業部屋、`app`＝ミニアプリ、`picture`＝写真、`reminder`＝リマインド、`voice_think`＝声（考える）、`voice_clerk`＝声（係）、`night`＝夜の整理、`front`＝前の席、`other`＝その他と読み、知らない記号は PC の `label`）、見張りと時刻の頼みの名前別（ドルの側だけ。名前は画面にだけ出して保存しない。開けなかった名前は「名前を開けませんでした」）、30 日の棒（今日は濃い色）、暴走止め（今日の本人のいない仕事の合計と線、止めているか）。作業部屋（`estimate: true`）は「（見込み）」を付ける。404（古い PC）は `GET /v1/usage` の今月 2 行に戻る。
+- お知らせの `costStop` は、そのお知らせの本文の下に「`$5.12 / $5.00`」と［今日は続ける］のカードを出す。費用画面も、止めているとき同じボタンを出す。
+- **押す道はホストだけ。** `POST /v1/usage/continue-today` は `X-Shino-Surface: confirm` と `{requestId}` が要り、印を付けるのは `android/.../Sends.kt` の `SendDoor.continueToday`（送る確認・取り消しと同じ戸口）だけ。ページは `ShinoCost.press(requestId)` で押しごとの UUID を言い、状態コードと本文を読む（`readCostAnswer`）。`requestId` は押すたびに新しく作り、**押しが成らなかった間（通信失敗・500・503）は同じものを使い回す**（PC は同じ `requestId` で線を 1 度しか上げない）。
+- 結果の言葉は原因ごとに 1 つ: 200 は「今日の線を $10.00 にしました」／409 `not_stopped` は「もう止まっていません（HTTP 409 not_stopped）」（もう押せない）／500 `failed`・503 `starting`・404 `no_route`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）で、また押せる。
+
 ### 道具箱のごみ箱（R3）
 
 道具を消すと PC は 7 日間ごみ箱に入れる。道具箱の右上の［ごみ箱］から、`GET /v1/apps/trash` の一覧を見て、［戻す］（1 件。`{ids: [id]}`）か［すべて戻す］（`{all: true}`）を押す（`POST /v1/apps/trash/restore`。この道は `X-Shino-Surface` が要らない）。`missing`（ごみ箱に無かった id）は一覧から外す。
@@ -223,6 +233,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
 - `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustMachine.kt`・`TrustHost.kt`・`TrustRelay.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り・通知から開く。
 - `src/state/undo.ts`・`src/state/trash.ts`・`src/native/undo.ts`・`src/screens/Undos.tsx`・`src/screens/Trash.tsx`・`src/screens/talk/UndoCard.tsx`: 取り消しの申し出・一覧・押す頼み（ホストへ）・道具箱のごみ箱。`android/.../Sends.kt`（`SendDoor.undo`）・`Modules.kt`（`UndoModule`・`UndoHost`）: 押す戸口。
+- `src/state/cost.ts`・`src/native/cost.ts`・`src/screens/Cost.tsx`・`src/screens/talk/CostCard.tsx`: 費用の数字・押す頼み（ホストへ）・費用画面・お知らせの下のカード。`android/.../Sends.kt`（`SendDoor.continueToday`）・`Modules.kt`（`CostModule`・`CostHost`）: 押す戸口。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。

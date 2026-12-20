@@ -66,6 +66,10 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 `UndoModule.press(id, done)`。ページが記録の id を言うと、`UndoHost`（作業用のスレッド 1 本）が `SendDoor.undo(id)` で `POST /v1/undos/{id}`（本文 `{}`、`X-Shino-Surface: confirm`）を送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。id が UUID でなければ何も聞かない（400）。印を付ける場所は、送る確認と同じ `SendDoor` の 1 か所だけ（`SendsTest.kt` が調べる）。決まりは `SendsTest.kt`（`SendDoorTest`）。
 
+### 「今日は続ける」の押下（`ShinoCost`、R4）
+
+`CostModule.press(requestId, done)`。ページが押しごとの UUID を言うと、`CostHost`（作業用のスレッド 1 本）が `SendDoor.continueToday(requestId)` で `POST /v1/usage/continue-today`（本文 `{"requestId": …}`、`X-Shino-Surface: confirm`）を送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。UUID でなければ何も聞かない（400）。印を付ける場所は `SendDoor` の 1 か所のまま（`at` が POST に付ける。`SendsTest.kt` が調べる）。同じ `requestId` の再送は PC が 1 度しか数えないので、ページは押しが成らなかった間それを使い回す。
+
 ### 戻る
 
 戻る操作は、まずページに聞く（`onBack`。後から足したものが先）。誰も受けなければ、アプリは後ろへ回る（終わらない）。ページが 0.5 秒答えないときも同じ。
