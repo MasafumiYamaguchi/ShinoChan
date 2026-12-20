@@ -2,11 +2,18 @@ import { useEffect } from '@lynx-js/react';
 
 import type { CostBar, CostKind, CostSide } from '../door/client.js';
 import { loadUsage, useBook } from '../state/book.js';
-import { loadCost, pressCost, SCREEN, useCost } from '../state/cost.js';
+import {
+  loadCost,
+  loadSearches,
+  pressCost,
+  SCREEN,
+  useCost,
+} from '../state/cost.js';
 import { useLink } from '../state/link.js';
 import {
   costAmount,
   costKindWords,
+  dateLabel,
   dayShort,
   dollars,
   yen,
@@ -31,7 +38,10 @@ export function Cost() {
   const detail = useCost((s) => s.detail);
 
   useEffect(() => {
-    if (status === 'linked') void loadCost();
+    if (status === 'linked') {
+      void loadCost();
+      void loadSearches();
+    }
   }, [status]);
   useEffect(() => {
     if (load === 'none') void loadUsage();
@@ -104,6 +114,8 @@ function Detail() {
         )}
       </Group>
 
+      <Searches />
+
       <GroupLabel label="暴走止め" />
       <Group>
         <Row
@@ -117,6 +129,33 @@ function Detail() {
           dividerInset={16}
         />
         <Continue stopped={runaway.stopped} />
+      </Group>
+    </>
+  );
+}
+
+// The last 7 days' search queries (the PC's, newest first). Nothing from a PC without them.
+function Searches() {
+  const searches = useCost((s) => s.searches);
+  const load = useCost((s) => s.searchLoad);
+  if (load !== 'ready' || !searches) return null;
+  return (
+    <>
+      <GroupLabel label="検索" />
+      <Group>
+        {searches.length === 0 ? (
+          <Row label="ありません" />
+        ) : (
+          searches.map((q, i) => (
+            <Row
+              key={`${q.at}-${i}`}
+              label={q.query}
+              sub={`${dateLabel(q.at)}・${q.label || costKindWords(q.kind, '')}`}
+              divider={i > 0}
+              dividerInset={16}
+            />
+          ))
+        )}
       </Group>
     </>
   );

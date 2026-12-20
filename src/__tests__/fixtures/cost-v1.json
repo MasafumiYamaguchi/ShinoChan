@@ -800,5 +800,31 @@
         "label": "今日は続ける"
       }
     }
+  },
+  "searches": {
+    "request": "GET /v1/usage/searches",
+    "response": {
+      "v": 1,
+      "searches": [
+        {
+          "at": "2026-12-20T01:00:00.000Z",
+          "kind": "owner",
+          "label": "本人の回",
+          "query": "東京 天気 明日"
+        },
+        {
+          "at": "2026-12-19T22:30:00.000Z",
+          "kind": "watch",
+          "label": "見張り",
+          "query": "宅配便 荷物追跡 不在票"
+        },
+        {
+          "at": "2026-12-18T03:12:00.000Z",
+          "kind": "picture",
+          "label": "写真",
+          "query": "この花の名前"
+        }
+      ]
+    }
   }
 }

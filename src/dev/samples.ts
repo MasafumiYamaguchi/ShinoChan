@@ -307,10 +307,31 @@ const costDetail = (stopped: boolean): CostDetail => ({
     stopped,
   },
 });
+const searches = [
+  [0.04, 'owner', '本人の回', '東京 天気 明日'],
+  [0.1, 'watch', '見張り', '宅配便 荷物追跡 不在票'],
+  [1.3, 'picture', '写真', 'この花の名前'],
+  [2.2, 'plan', '時刻の頼み', '近所 燃えるごみ 収集日'],
+].map(([ago, kind, label, query]) => ({
+  at: AT - (ago as number) * 86_400_000,
+  kind: kind as string,
+  label: label as string,
+  query: query as string,
+}));
 const cost = () =>
-  useCost.setState({ detail: costDetail(false), load: 'ready' });
+  useCost.setState({
+    detail: costDetail(false),
+    load: 'ready',
+    searches,
+    searchLoad: 'ready',
+  });
 const costStopped = () =>
-  useCost.setState({ detail: costDetail(true), load: 'ready' });
+  useCost.setState({
+    detail: costDetail(true),
+    load: 'ready',
+    searches,
+    searchLoad: 'ready',
+  });
 
 const COST_NOTICE = '5a0c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3';
 

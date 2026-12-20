@@ -31,6 +31,7 @@ import {
 import { phoneCan, resetLink, useLink } from '../state/link';
 import { resetNotices, useNotices } from '../state/notices';
 import { useUi } from '../state/ui';
+import { dateLabel } from '../state/words';
 import fixture from './fixtures/cost-v1.json';
 
 // R4 on the phone: the wire's samples (the PC's 20-phone.md §10), the press that only the host

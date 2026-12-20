@@ -1,5 +1,5 @@
 // The fake door's cost screen and runaway stop (docs/connection.md, 「費用と暴走止め」; the PC's
-// 20-phone.md §10): GET /v1/usage/detail, POST /v1/usage/continue-today, and the notice with
+// 20-phone.md §10): GET /v1/usage/detail, GET /v1/usage/searches, POST /v1/usage/continue-today, and the notice with
 // costStop. The numbers are fixed samples (src/__tests__/fixtures/cost-v1.json's), kept in
 // memory only. Nothing is really stopped.
 //
@@ -141,8 +141,44 @@ export function createCost({ HttpError, readJson, addNotice, log, tokyoDay }) {
     ).unref?.();
   }
 
+  // Sample queries, newest first, dated back from now (the PC's: 7 days, up to 200).
+  function searches() {
+    const now = Date.now();
+    const at = (ago) => new Date(now - ago).toISOString();
+    return {
+      v: 1,
+      searches: [
+        {
+          at: at(3_600_000),
+          kind: 'owner',
+          label: '本人の回',
+          query: '東京 天気 明日',
+        },
+        {
+          at: at(9_000_000),
+          kind: 'watch',
+          label: '見張り',
+          query: '宅配便 荷物追跡 不在票',
+        },
+        {
+          at: at(30 * 3_600_000),
+          kind: 'picture',
+          label: '写真',
+          query: 'この花の名前',
+        },
+        {
+          at: at(52 * 3_600_000),
+          kind: 'plan',
+          label: '時刻の頼み',
+          query: '近所 燃えるごみ 収集日',
+        },
+      ],
+    };
+  }
+
   async function route(req, _url, key) {
     if (key === 'GET /v1/usage/detail') return [200, detail()];
+    if (key === 'GET /v1/usage/searches') return [200, searches()];
     if (key !== 'POST /v1/usage/continue-today') return null;
     const body = await readJson(req);
     if (

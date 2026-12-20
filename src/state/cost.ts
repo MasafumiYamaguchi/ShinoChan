@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { CostAnswer, CostDetail } from '../door/client.js';
+import type { CostAnswer, CostDetail, SearchQuery } from '../door/client.js';
 import { costHost } from '../native/cost.js';
 import type { Load } from './book.js';
 import { currentDoor, forgetLink, useLink } from './link.js';
@@ -12,6 +12,9 @@ import { dollars, lostWords } from './words.js';
 type CostState = {
   detail: CostDetail | null;
   load: Load;
+  // The search queries of the last 7 days; the section shows only when ready.
+  searches: SearchQuery[] | null;
+  searchLoad: Load;
   entries: Record<string, CostEntry>;
 };
 
@@ -25,7 +28,13 @@ export type CostEntry = {
   says: string | null;
 };
 
-const START: CostState = { detail: null, load: 'idle', entries: {} };
+const START: CostState = {
+  detail: null,
+  load: 'idle',
+  searches: null,
+  searchLoad: 'idle',
+  entries: {},
+};
 export const useCost = create<CostState>(() => START);
 const set = useCost.setState;
 
@@ -47,6 +56,27 @@ export async function loadCost() {
     return;
   }
   set({ detail: answer, load: 'ready' });
+}
+
+let readingSearches = 0;
+
+// The queries ride along the cost screen, never in the detail. A PC without the route
+// ('none') or one that fails gives no section: the numbers stand alone.
+export async function loadSearches() {
+  const door = currentDoor();
+  if (!door) return;
+  const me = ++readingSearches;
+  set((s) => ({ searchLoad: s.searchLoad === 'ready' ? 'ready' : 'loading' }));
+  const answer = await door.searches();
+  if (me !== readingSearches || door !== currentDoor()) return;
+  if (answer === 'removed') return forgetLink(door);
+  if (typeof answer === 'string') {
+    set((s) => ({
+      searchLoad: answer === 'none' ? 'none' : s.searches ? 'ready' : 'failed',
+    }));
+    return;
+  }
+  set({ searches: answer, searchLoad: 'ready' });
 }
 
 // A v4 UUID (PrimJS has no crypto; the PC only needs it to be new for each press).
@@ -167,5 +197,6 @@ useLink.subscribe((now, before) => {
 
 export function resetCost() {
   reading++;
+  readingSearches++;
   set(START, true);
 }

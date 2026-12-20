@@ -681,6 +681,24 @@ async function checkCost() {
   assert.equal(detail.usd.byKind.find((k) => k.kind === 'room').estimate, true);
   assert.equal(detail.runaway.stopped, false);
 
+  // The search queries: their own route, never in the detail; newest first.
+  const found = (await call('GET', '/v1/usage/searches')).body;
+  assert.deepEqual(keys(found), keys(fixture.searches.response));
+  assert.equal(found.v, 1);
+  assert.ok(found.searches.length > 0 && found.searches.length <= 200);
+  for (const s of found.searches) {
+    assert.deepEqual(keys(s), keys(fixture.searches.response.searches[0]));
+    assert.equal(typeof s.query, 'string');
+    assert.ok(s.query.length > 0 && s.query.length <= 200);
+    assert.ok(!Number.isNaN(Date.parse(s.at)));
+  }
+  const times = found.searches.map((s) => Date.parse(s.at));
+  assert.deepEqual(
+    times,
+    [...times].sort((a, b) => b - a),
+  );
+  assert.equal('searches' in detail, false);
+
   // Not stopped: nothing to continue (409), and the mark and the body are asked for.
   const id = randomUUID();
   const early = await call(
@@ -759,6 +777,10 @@ async function checkCost() {
       headers: { authorization: `Bearer ${paired.token}` },
     });
     assert.deepEqual([r.status, await r.json()], [404, { error: 'no_route' }]);
+    const s = await fetch(`${olderBase}/v1/usage/searches`, {
+      headers: { authorization: `Bearer ${paired.token}` },
+    });
+    assert.deepEqual([s.status, await s.json()], [404, { error: 'no_route' }]);
   } finally {
     older.server.closeAllConnections();
     older.server.close();

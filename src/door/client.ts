@@ -407,6 +407,16 @@ export type CostDetail = {
   runaway: Runaway;
 };
 // What the press of 「今日は続ける」 came to. code is its HTTP status.
+// One search query of the last 7 days (GET /v1/usage/searches): when, the turn's kind (the PC's
+// fixed Japanese label), and the words searched for.
+export type SearchQuery = {
+  at: number;
+  kind: string;
+  label: string;
+  query: string;
+};
+export const SEARCH_QUERY_MAX = 200;
+export const SEARCH_LABEL_MAX = 24;
 export type CostAnswer =
   | { kind: 'raised'; code: number; runaway: Runaway }
   // 409: it is not stopped now (raised already, or the day changed).
@@ -705,6 +715,20 @@ export function readUndoAnswer(code: number, text: string): UndoAnswer {
 }
 
 // --- Cost (docs/connection.md, 「費用と暴走止め」) ---------------------------------------------
+export function readSearches(o: Record<string, unknown>): SearchQuery[] | null {
+  if (o.v !== 1 || !Array.isArray(o.searches)) return null;
+  return listOf(o.searches, (s) => {
+    const at = time(s.at);
+    const query =
+      typeof s.query === 'string' ? oneLine(s.query, SEARCH_QUERY_MAX) : '';
+    if (at === null || query === '') return null;
+    const kind = typeof s.kind === 'string' ? s.kind : 'other';
+    const label =
+      typeof s.label === 'string' ? oneLine(s.label, SEARCH_LABEL_MAX) : '';
+    return { at, kind, label, query };
+  }).slice(0, 200);
+}
+
 const num = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
 const readAmount = (v: unknown): CostAmount | null => {
@@ -1646,6 +1670,14 @@ export function openDoor(
       if (r.status === 404) return 'none';
       if (r.status !== 200) return noBook(r);
       return readCostDetail(r.body) ?? lost(r);
+    },
+
+    // The last 7 days' search queries, newest first. 'none': a PC without it (show nothing).
+    async searches(): Promise<SearchQuery[] | NoBook> {
+      const r = await get('/v1/usage/searches');
+      if (r.status === 404) return 'none';
+      if (r.status !== 200) return noBook(r);
+      return readSearches(r.body) ?? lost(r);
     },
 
     async usage(): Promise<Usage | NoBook> {
