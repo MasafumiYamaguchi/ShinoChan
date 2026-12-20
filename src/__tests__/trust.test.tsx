@@ -738,6 +738,20 @@ test('a notification’s trust screen: taken at start, or opened when the host s
   expect(calls.open[calls.open.length - 1]).toEqual(['send', 'another-id']);
 });
 
+// What the phone does: the host's null String comes over the Lynx bridge as ''.
+test('no notification’s trust screen at start: the page stays on its own screen', async () => {
+  withHost();
+  pending = '';
+  const { container } = render(
+    <MemoryRouter initialEntries={['/']}>
+      <App />
+    </MemoryRouter>,
+  );
+  await settle();
+  expect(calls.open).toEqual([]);
+  expect(container.textContent).toContain('しのに接続');
+});
+
 test('nothing is drawn over a trust screen: no drawer', async () => {
   withHost();
   const list = render(

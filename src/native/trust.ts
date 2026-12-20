@@ -65,9 +65,11 @@ export const trust = {
   },
   pending(): { kind: string; id: string } | null {
     const p = trustModule()?.pending();
+    // The host's null comes over the bridge as '': nothing is waiting. Opening it anyway left
+    // the page on /confirm/ with no screen, blank until the back gesture.
     if (typeof p !== 'string') return null;
     const [kind = '', id = ''] = p.split('/');
-    return { kind, id };
+    return kind && id ? { kind, id } : null;
   },
   // The host's messages for the screen (one JSON string each).
   onMessage(listener: (message: unknown) => void): () => void {
