@@ -329,6 +329,42 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return code to if (code == LOST) netError else text
     }
 
+    // The answer to one held approval (R6, docs/connection.md 「承認待ち」): POST /v1/holds/{id}
+    // with {answer, hash} and the confirm mark. The hash is the page's, computed from what it
+    // shows; the PC refuses (412) one that does not match. The PC's status and body come back
+    // as they are (src/door/client.ts readHoldAnswer); code 499 is no answer, its body the
+    // network error. The same answer again is the same to the PC.
+    fun hold(id: String, answer: String, hash: String): Pair<Int, String> {
+        if (!TURN.matches(id) || answer !in ANSWERS || !HASH.matches(hash))
+            return 400 to """{"error":"bad_request"}"""
+        val body = JSONObject().put("answer", answer).put("hash", hash).toString()
+        val (code, text) = at("$HOLDS/$id", "POST", body) ?: return LOST to "unlinked"
+        return code to if (code == LOST) netError else text
+    }
+
+    // 「N件をすべて承認」 / 「すべてやめる」: POST /v1/holds/batch with {answer, items:[{id, hash}]}
+    // (1 to 100) and the confirm mark. items is the page's JSON array of {id, hash}.
+    fun holdBatch(answer: String, items: String): Pair<Int, String> {
+        val list = try {
+            JSONArray(items)
+        } catch (e: JSONException) {
+            return 400 to """{"error":"bad_request"}"""
+        }
+        val sent = JSONArray()
+        for (i in 0 until list.length()) {
+            val one = list.optJSONObject(i) ?: return 400 to """{"error":"bad_request"}"""
+            val id = one.optString("id")
+            val hash = one.optString("hash")
+            if (!TURN.matches(id) || !HASH.matches(hash)) return 400 to """{"error":"bad_request"}"""
+            sent.put(JSONObject().put("id", id).put("hash", hash))
+        }
+        if (answer !in ANSWERS || sent.length() < 1 || sent.length() > MAX_BATCH)
+            return 400 to """{"error":"bad_request"}"""
+        val body = JSONObject().put("answer", answer).put("items", sent).toString()
+        val (code, text) = at("$HOLDS/batch", "POST", body) ?: return LOST to "unlinked"
+        return code to if (code == LOST) netError else text
+    }
+
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
@@ -359,6 +395,10 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         const val PATH = "/v1/sends"
         const val APPROVALS = "/v1/approvals"
         const val UNDOS = "/v1/undos"
+        const val HOLDS = "/v1/holds"
+        private const val MAX_BATCH = 100
+        private val ANSWERS = setOf("yes", "no")
+        private val HASH = Regex("^[0-9a-f]{64}$")
         const val CONTINUE_TODAY = "/v1/usage/continue-today"
         private val TURN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
         const val SURFACE = "X-Shino-Surface"

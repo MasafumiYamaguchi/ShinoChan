@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { Notice } from '../door/client.js';
 import { notify } from '../native/notify.js';
 import type { Message } from './chat.js';
+import { offerHolds } from './hold.js';
 import { currentDoor, forgetLink, isShown, useLink } from './link.js';
 import { offerUndos } from './undo.js';
 
@@ -43,6 +44,7 @@ export async function loadNotices() {
   if (typeof page === 'string') return;
   const list = [...page.notices].sort((a, b) => a.at - b.at);
   offerUndos(page.notices.flatMap((n) => n.undo));
+  offerHolds(page.notices.flatMap((n) => n.holds));
   const { open } = useNotices.getState();
   // A tapped one that is no longer there (withdrawn, forgotten): nothing to go to.
   useNotices.setState({

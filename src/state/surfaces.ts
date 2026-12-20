@@ -31,16 +31,26 @@ export type UndoCard = {
   undoId: string;
 };
 
+// A turn's 'hold' event: where its 承認待ち stands (what it is is in src/state/hold.ts).
+export type HoldCard = {
+  id: string;
+  turnId: string;
+  anchor: string;
+  holdId: string;
+};
+
 type SurfacesState = {
   surfaces: Surface[];
   cards: AppCard[];
   undos: UndoCard[];
+  holds: HoldCard[];
 };
 
 export const useSurfaces = create<SurfacesState>(() => ({
   surfaces: [],
   cards: [],
   undos: [],
+  holds: [],
 }));
 
 // So many cards at most, the oldest go first.
@@ -55,6 +65,12 @@ export function addCard(card: AppCard) {
 export function addUndoCard(card: UndoCard) {
   useSurfaces.setState((s) => ({
     undos: [...s.undos.filter((c) => c.id !== card.id), card].slice(-MAX_CARDS),
+  }));
+}
+
+export function addHoldCard(card: HoldCard) {
+  useSurfaces.setState((s) => ({
+    holds: [...s.holds.filter((c) => c.id !== card.id), card].slice(-MAX_CARDS),
   }));
 }
 
@@ -97,17 +113,19 @@ export function dropSurfaces(gone: { ids?: Set<string>; turns?: Set<string> }) {
     const left = s.surfaces.filter(stays);
     const cards = s.cards.filter(stays);
     const undos = s.undos.filter(stays);
+    const holds = s.holds.filter(stays);
     return left.length === s.surfaces.length &&
       cards.length === s.cards.length &&
-      undos.length === s.undos.length
+      undos.length === s.undos.length &&
+      holds.length === s.holds.length
       ? s
-      : { surfaces: left, cards, undos };
+      : { surfaces: left, cards, undos, holds };
   });
 }
 
 export const resetSurfaces = () => {
   typing = false;
-  useSurfaces.setState({ surfaces: [], cards: [], undos: [] }, true);
+  useSurfaces.setState({ surfaces: [], cards: [], undos: [], holds: [] }, true);
 };
 
 // An input of a surface has the keyboard: the thread stays where it is.

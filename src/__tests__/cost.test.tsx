@@ -389,6 +389,7 @@ test("the notice's 今日は続ける presses with the notice's own request, and
         job: null,
         sendId: null,
         undo: [],
+        holds: [],
         costStop: {
           day: '2026-12-20',
           unattended: 5.12,

@@ -233,6 +233,41 @@ class CostModule(context: Context, param: Any?) : LynxModule(context, param) {
     fun press(requestId: String, done: Callback) = host.press(requestId) { code, body -> done.invoke(code.toDouble(), body) }
 }
 
+// The answers of 承認待ち (R6): the page says which one and with which hash (or which items for
+// a batch), and the host asks the PC itself, with the confirm mark (SendDoor.hold, holdBatch:
+// the same door as the undo's). The PC's status and body go back to the page as they came.
+// A mini-app has no way here.
+class HoldHost(private val door: SendDoor) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    fun answer(id: String, answer: String, hash: String, done: (code: Int, body: String) -> Unit) {
+        worker.execute {
+            val (code, body) = door.hold(id, answer, hash)
+            main.post { done(code, body) }
+        }
+    }
+
+    fun batch(answer: String, items: String, done: (code: Int, body: String) -> Unit) {
+        worker.execute {
+            val (code, body) = door.holdBatch(answer, items)
+            main.post { done(code, body) }
+        }
+    }
+}
+
+class HoldModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val host = param as HoldHost
+
+    @LynxMethod
+    fun answer(id: String, answer: String, hash: String, done: Callback) =
+        host.answer(id, answer, hash) { code, body -> done.invoke(code.toDouble(), body) }
+
+    @LynxMethod
+    fun batch(answer: String, items: String, done: Callback) =
+        host.batch(answer, items) { code, body -> done.invoke(code.toDouble(), body) }
+}
+
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     class Calls(val host: AppHost, val remind: RemindAsk)
 

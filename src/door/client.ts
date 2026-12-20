@@ -28,6 +28,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // offers what can be taken back (undo events, notices' undo; R3).
 // cost: the host presses 「今日は続ける」 itself (ShinoCost, the confirm mark), so the PC puts
 // costStop in its notice (R4).
+// hold: the host answers 承認待ち itself (ShinoHold, the confirm mark), so the PC puts what needs
+// her yes in the phone's 承認待ち (hold events, notices' holds) and not in a 2-minute card (R6).
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
@@ -36,6 +38,7 @@ export type Can = {
   approve?: 1;
   undo?: 1;
   cost?: 1;
+  hold?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -46,6 +49,7 @@ export const canHeader = (can: Can): string =>
     can.approve ? 'approve=1' : '',
     can.undo ? 'undo=1' : '',
     can.cost ? 'cost=1' : '',
+    can.hold ? 'hold=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -188,7 +192,40 @@ export type Notice = {
   undo: UndoOffer[];
   // The day's runaway stop (only for a phone that said cost=1): its button's words.
   costStop: CostStop | null;
+  // What an unattended turn put in 承認待ち (only for a phone that said hold=1).
+  holds: HoldOffer[];
 };
+// A held approval the PC offers (docs/connection.md, 「承認待ち」). title and lines are the
+// PC's own fixed words, kept exactly as they came: hash is sha256 of them, and the phone
+// computes it again from what it shows. expires is the end of its 24 hours.
+export type HoldOffer = {
+  id: string;
+  kind: string;
+  title: string;
+  lines: string[];
+  hash: string;
+  expires: number;
+};
+// A live one of the list: at is when the PC put it there.
+export type HoldRecord = HoldOffer & { at: number };
+export type HoldPage = { holds: HoldRecord[]; before: string | null };
+// What the answer to one came to. line is the PC's own words.
+export type HoldAnswer =
+  | { kind: 'done' | 'declined'; code: number; line: string }
+  // 410 gone, 412 hash (changed), 409 refused (not now), 502 failed (try again).
+  | { kind: 'gone' | 'hash' | 'refused' | 'failed'; code: number; line: string }
+  | { kind: 'none' | 'starting'; code: number }
+  // 400 and a status the route does not answer with.
+  | { kind: 'bad'; code: number; error: string }
+  | { kind: 'removed' | 'lost' };
+export type HoldBatchAnswer =
+  | { kind: 'results'; results: { id: string; answer: HoldAnswer }[] }
+  | Exclude<
+      HoldAnswer,
+      {
+        kind: 'done' | 'declined' | 'gone' | 'hash' | 'refused' | 'failed';
+      }
+    >;
 // The notice of the runaway stop (docs/connection.md, 「費用と暴走止め」).
 export type CostStop = {
   day: string;
@@ -261,6 +298,8 @@ export type TurnEvent =
   | { n: number; type: 'approve'; id: string }
   // Something she just did can be taken back: after her words, before done.
   | ({ n: number; type: 'undo' } & UndoOffer)
+  // Something she cannot do without her yes now waits in 承認待ち (R6): after her words.
+  | ({ n: number; type: 'hold' } & HoldOffer)
   // cause 'unwell': something inside the PC is down (the Claude API, its credit, ...); detail
   // is the PC's one line of the cause.
   | {
@@ -551,6 +590,10 @@ function readEvent(e: unknown): TurnEvent | null {
     const offer = readUndoOffer(v);
     return offer && { n, type: 'undo', ...offer };
   }
+  if (v.type === 'hold') {
+    const offer = readHoldOffer(v);
+    return offer && { n, type: 'hold', ...offer };
+  }
   if (v.type === 'done') {
     const reason =
       v.reason === 'stop' || v.reason === 'cancelled' ? v.reason : 'failed';
@@ -829,6 +872,138 @@ export function readCostAnswer(code: number, text: string): CostAnswer {
   return { kind: 'lost' };
 }
 
+export const HOLD_ID = NOTICE_ID;
+export const HOLD_HASH = /^[0-9a-f]{64}$/;
+const HOLD_KIND = /^[a-z][a-z0-9_]{0,39}$/;
+// Loose caps (the PC's are 80 chars, 8 lines of 200): what is longer is not the PC's.
+const HOLD_TITLE_MAX = 160;
+const HOLD_LINES_MAX = 16;
+const HOLD_LINE_MAX = 400;
+const HOLD_SAY_MAX = 200;
+// What the PC offers: kept exactly as it came (no trimming: the hash is over these words).
+function readHoldOffer(o: Record<string, unknown>): HoldOffer | null {
+  const expires = time(o.expires);
+  const lines = o.lines;
+  if (
+    typeof o.id !== 'string' ||
+    !HOLD_ID.test(o.id) ||
+    typeof o.kind !== 'string' ||
+    !HOLD_KIND.test(o.kind) ||
+    typeof o.title !== 'string' ||
+    !o.title ||
+    o.title.length > HOLD_TITLE_MAX ||
+    !Array.isArray(lines) ||
+    lines.length > HOLD_LINES_MAX ||
+    !lines.every((l) => typeof l === 'string' && l.length <= HOLD_LINE_MAX) ||
+    typeof o.hash !== 'string' ||
+    !HOLD_HASH.test(o.hash) ||
+    expires === null
+  )
+    return null;
+  return {
+    id: o.id,
+    kind: o.kind,
+    title: o.title,
+    lines: lines as string[],
+    hash: o.hash,
+    expires,
+  };
+}
+const readHold = (o: Record<string, unknown>): HoldRecord | null => {
+  const offer = readHoldOffer(o);
+  const at = time(o.at);
+  return offer && at !== null ? { ...offer, at } : null;
+};
+
+const HOLD_BY_STATUS: Record<string, [number, HoldAnswer['kind']]> = {
+  done: [200, 'done'],
+  declined: [200, 'declined'],
+  gone: [410, 'gone'],
+  hash: [412, 'hash'],
+  refused: [409, 'refused'],
+  failed: [502, 'failed'],
+};
+const holdLine = (v: unknown) =>
+  typeof v === 'string' ? oneLine(v, HOLD_SAY_MAX) : '';
+
+// The answer to one, from the host's status and body (android/.../Sends.kt SendDoor.hold:
+// 499 is no answer, its body the network error).
+export function readHoldAnswer(code: number, text: string): HoldAnswer {
+  let parsed: unknown = {};
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    // A page from something in between.
+  }
+  const body = record(parsed);
+  const r: Raw = code === NO_ANSWER ? netFailure(text) : { status: code, body };
+  if (code === NO_ANSWER) {
+    lost(r);
+    return { kind: 'lost' };
+  }
+  if (removed(r)) return { kind: 'removed' };
+  const line = holdLine(body.line);
+  if (code === 200 && (body.status === 'done' || body.status === 'declined'))
+    return { kind: body.status, code, line };
+  if (code === 410 && body.error === 'gone')
+    return { kind: 'gone', code, line };
+  if (code === 412 && body.error === 'hash')
+    return { kind: 'hash', code, line };
+  if (code === 409 && body.error === 'refused')
+    return { kind: 'refused', code, line };
+  if (code === 502 && body.error === 'failed')
+    return { kind: 'failed', code, line };
+  if (code === 404 && body.error === 'no_route') return { kind: 'none', code };
+  if (code === 503 && body.error === 'starting')
+    return { kind: 'starting', code };
+  if (code === 400 && typeof body.error === 'string')
+    return { kind: 'bad', code, error: body.error };
+  lost(r);
+  return { kind: 'lost' };
+}
+
+// The answer to a batch: 200 gives each one's own result; anything else is one for all.
+export function readHoldBatch(code: number, text: string): HoldBatchAnswer {
+  if (code === 200) {
+    let results: unknown;
+    try {
+      results = (JSON.parse(text) as { results?: unknown }).results;
+    } catch {
+      // A page from something in between.
+    }
+    if (Array.isArray(results)) {
+      const got = listOf(results, (o) => {
+        const by = HOLD_BY_STATUS[String(o.status)];
+        if (typeof o.id !== 'string' || !HOLD_ID.test(o.id) || !by) return null;
+        const [status, kind] = by;
+        return {
+          id: o.id,
+          answer: {
+            kind,
+            code: status,
+            line: holdLine(o.line),
+          } as HoldAnswer,
+        };
+      });
+      return { kind: 'results', results: got };
+    }
+  }
+  const one = readHoldAnswer(code, text);
+  switch (one.kind) {
+    case 'done':
+    case 'declined':
+    case 'gone':
+    case 'hash':
+    case 'refused':
+    case 'failed':
+      // An answer for one, where the PC should have given each its own.
+      lost({ status: code, body: {} });
+      return { kind: 'lost' };
+    default:
+      return one;
+  }
+}
+
 const readTrashed = (o: Record<string, unknown>): TrashedApp | null => {
   const trashed = time(o.trashed);
   const expires = time(o.expires);
@@ -874,6 +1049,7 @@ const readNotice = (o: Record<string, unknown>): Notice | null => {
         : null,
     undo: listOf(o.undo, readUndoOffer).slice(0, 20),
     costStop: readCostStop(o.costStop),
+    holds: listOf(o.holds, readHoldOffer).slice(0, 20),
   };
 };
 
@@ -1416,6 +1592,24 @@ export function openDoor(
       if (r.status !== 200 || !Array.isArray(r.body.undos)) return noBook(r);
       return {
         undos: listOf(r.body.undos, readUndo),
+        before: typeof r.body.before === 'string' ? r.body.before : null,
+      };
+    },
+
+    // What waits for her yes, newest first (docs/connection.md, 「承認待ち」). The can header
+    // here tells the PC this phone takes holds. The answers are the host's
+    // (src/native/hold.ts): only it sets the confirm mark.
+    async holds(
+      ask: { limit?: number; before?: string } = {},
+    ): Promise<HoldPage | NoBook> {
+      const query = Object.entries(ask)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+        .join('&');
+      const r = await get(`/v1/holds${query ? `?${query}` : ''}`, canHeaders);
+      if (r.status !== 200 || !Array.isArray(r.body.holds)) return noBook(r);
+      return {
+        holds: listOf(r.body.holds, readHold),
         before: typeof r.body.before === 'string' ? r.body.before : null,
       };
     },

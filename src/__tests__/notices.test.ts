@@ -36,6 +36,7 @@ const notice = (over: Partial<Notice>): Notice => ({
   job: null,
   sendId: null,
   undo: [],
+  holds: [],
   costStop: null,
   ...over,
 });

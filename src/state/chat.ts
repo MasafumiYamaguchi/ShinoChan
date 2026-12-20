@@ -13,6 +13,7 @@ import {
 import type { AppSendAsk, SendResult } from '../native/apps.js';
 import type { PickedImage } from '../native/pick.js';
 import { watchJob } from './apps.js';
+import { offerHolds } from './hold.js';
 import {
   AWAY_MS,
   currentDoor,
@@ -27,6 +28,7 @@ import {
 } from './link.js';
 import {
   addCard,
+  addHoldCard,
   addUndoCard,
   applyUi,
   dropSurfaces,
@@ -759,6 +761,16 @@ function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
       turnId,
       anchor: streaming.id,
       undoId: event.id,
+    });
+  } else if (event.type === 'hold') {
+    // Something that needs her yes waits in 承認待ち: its card, under her reply.
+    const { n: _n, type: _type, ...offer } = event;
+    offerHolds([offer]);
+    addHoldCard({
+      id: `hold-${event.id}`,
+      turnId,
+      anchor: streaming.id,
+      holdId: event.id,
     });
   } else if (event.type === 'app') {
     // An app she was asked for: its card, under her reply.

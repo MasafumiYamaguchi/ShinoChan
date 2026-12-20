@@ -351,6 +351,61 @@ class SendDoorTest {
     }
 
     @Test
+    fun `a hold answer is a POST of the answer and the hash with the confirm mark, and gives the PC's answer as it is`() {
+        val holdId = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa"
+        val hash = "a".repeat(64)
+        val done = """{"status":"done","line":"承認して実行しました: リマインド2件"}"""
+        server.enqueue(MockResponse().setBody(done))
+        server.enqueue(MockResponse().setResponseCode(412).setBody("""{"error":"hash","line":"確かめた内容と違います。"}"""))
+        assertEquals(200 to done, door.hold(holdId, "yes", hash))
+        assertEquals(412, door.hold(holdId, "no", hash).first)
+        val first = server.takeRequest()
+        assertEquals("POST", first.method)
+        assertEquals("/v1/holds/$holdId", first.path)
+        assertEquals("Bearer t0k", first.getHeader("Authorization"))
+        assertEquals("confirm", first.getHeader("X-Shino-Surface"))
+        assertEquals("""{"answer":"yes","hash":"$hash"}""", first.body.readUtf8())
+        assertEquals("""{"answer":"no","hash":"$hash"}""", server.takeRequest().body.readUtf8())
+        // Not an id, not an answer, not a hash: nothing is asked. No link: nothing is asked.
+        assertEquals(400, door.hold("../x", "yes", hash).first)
+        assertEquals(400, door.hold(holdId, "maybe", hash).first)
+        assertEquals(400, door.hold(holdId, "yes", "xyz").first)
+        assertEquals(499, SendDoor(OkHttpClient()) { null }.hold(holdId, "yes", hash).first)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `a hold batch is a POST of the answer and its items with the confirm mark`() {
+        val one = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa"
+        val two = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0bb"
+        val h1 = "1".repeat(64)
+        val h2 = "2".repeat(64)
+        val results = """{"results":[{"id":"$one","status":"done","line":"x"},{"id":"$two","status":"gone","line":"y"}]}"""
+        server.enqueue(MockResponse().setBody(results))
+        val items = """[{"id":"$one","hash":"$h1","title":"not sent"},{"id":"$two","hash":"$h2"}]"""
+        assertEquals(200 to results, door.holdBatch("yes", items))
+        val sent = server.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("/v1/holds/batch", sent.path)
+        assertEquals("confirm", sent.getHeader("X-Shino-Surface"))
+        // Only the id and the hash of each item go.
+        assertEquals(
+            """{"answer":"yes","items":[{"id":"$one","hash":"$h1"},{"id":"$two","hash":"$h2"}]}""",
+            sent.body.readUtf8(),
+        )
+        // Nothing is asked for: not JSON, none, one that is not one, a bad answer, over 100.
+        assertEquals(400, door.holdBatch("yes", "not json").first)
+        assertEquals(400, door.holdBatch("yes", "[]").first)
+        assertEquals(400, door.holdBatch("yes", """[{"id":"../x","hash":"$h1"}]""").first)
+        assertEquals(400, door.holdBatch("yes", """[{"id":"$one","hash":"short"}]""").first)
+        assertEquals(400, door.holdBatch("all", """[{"id":"$one","hash":"$h1"}]""").first)
+        val many = (1..101).joinToString(",", "[", "]") { """{"id":"$one","hash":"$h1"}""" }
+        assertEquals(400, door.holdBatch("yes", many).first)
+        assertEquals(499, SendDoor(OkHttpClient()) { null }.holdBatch("no", items).first)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `an id that is not one, or no link, asks nothing`() {
         assertEquals(SendDoor.Fetched.No("no_send"), door.get("../apps/a_k3f9x2m1"))
         assertEquals("no_send", door.send("a/b", "x", "y"))

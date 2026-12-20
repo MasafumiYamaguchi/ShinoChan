@@ -1,0 +1,144 @@
+{
+  "_": "The PC samples of R6 (its docs/system/20-phone.md §11). hash is sha256(JSON.stringify({kind,title,lines})) in UTF-8 (made with node:crypto; expires is far away so the samples do not run out). The fake door check (scripts/check-fake-door.mjs) and the app tests use the same.",
+  "can": "ui=shino-1;hold=1",
+  "event": {
+    "n": 2,
+    "type": "hold",
+    "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c001",
+    "kind": "reminder_forget",
+    "title": "リマインドを消します",
+    "lines": ["2件のリマインドをすべて消します（戻せません）"],
+    "hash": "ffa469594d054b2ac53d9409212aeb1caf14040457940396267ba73c7ee5cac1",
+    "expires": "2099-01-01T00:00:00.000Z"
+  },
+  "list": {
+    "request": "GET /v1/holds?limit=50",
+    "response": {
+      "holds": [
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c003",
+          "kind": "calendar_event",
+          "title": "予定を変えます",
+          "lines": [
+            "「打ち合わせ」を 12/22 10:00 から 11:00 に",
+            "参加者: 2 人 🗓"
+          ],
+          "hash": "24d09f9356882aaab0fada5a9dcbc5f1f2993eebac55fe5a132eaf7a34596e64",
+          "expires": "2099-01-01T00:00:00.000Z",
+          "at": "2026-12-20T00:02:00.000Z"
+        },
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c002",
+          "kind": "reminder_forget",
+          "title": "リマインドを消します",
+          "lines": ["「歯医者」を消します（戻せません）"],
+          "hash": "732e964fc029b74ff7ba15364ac42d9e733e4eaeeffdb8c1555715e200356f4a",
+          "expires": "2099-01-01T00:00:00.000Z",
+          "at": "2026-12-20T00:01:00.000Z"
+        },
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c001",
+          "kind": "reminder_forget",
+          "title": "リマインドを消します",
+          "lines": ["2件のリマインドをすべて消します（戻せません）"],
+          "hash": "ffa469594d054b2ac53d9409212aeb1caf14040457940396267ba73c7ee5cac1",
+          "expires": "2099-01-01T00:00:00.000Z",
+          "at": "2026-12-20T00:00:00.000Z"
+        }
+      ],
+      "before": null
+    }
+  },
+  "notice": {
+    "id": "0b0c0d0e-0000-4000-8000-0000000000d1",
+    "kind": "reminder",
+    "at": "2026-12-20T00:10:00.000Z",
+    "text": "承認待ちが 1 件あります。",
+    "turnId": null,
+    "reason": null,
+    "sub": null,
+    "seen": false,
+    "holds": [
+      {
+        "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c003",
+        "kind": "calendar_event",
+        "title": "予定を変えます",
+        "lines": [
+          "「打ち合わせ」を 12/22 10:00 から 11:00 に",
+          "参加者: 2 人 🗓"
+        ],
+        "hash": "24d09f9356882aaab0fada5a9dcbc5f1f2993eebac55fe5a132eaf7a34596e64",
+        "expires": "2099-01-01T00:00:00.000Z"
+      }
+    ]
+  },
+  "answer": {
+    "yes": {
+      "request": "POST /v1/holds/{id} {\"answer\":\"yes\",\"hash\":\"…\"} + X-Shino-Surface: confirm",
+      "done": [
+        200,
+        {
+          "status": "done",
+          "line": "承認して実行しました: リマインド2件を消しました"
+        }
+      ]
+    },
+    "no": [
+      200,
+      {
+        "status": "declined",
+        "line": "やめました。何も実行していません。"
+      }
+    ],
+    "gone": [
+      410,
+      {
+        "error": "gone",
+        "line": "承認待ちはもうありません（期限切れ、または対象がありません）"
+      }
+    ],
+    "hash": [
+      412,
+      {
+        "error": "hash",
+        "line": "確かめた内容と違います。"
+      }
+    ],
+    "refused": [
+      409,
+      {
+        "error": "refused",
+        "line": "今は動かせません（作業部屋の今月の上限です）"
+      }
+    ],
+    "failed": [
+      502,
+      {
+        "error": "failed",
+        "line": "今は実行できませんでした（あとでもう一度）"
+      }
+    ]
+  },
+  "batch": {
+    "request": "POST /v1/holds/batch {\"answer\":\"yes\",\"items\":[{\"id\":\"…\",\"hash\":\"…\"}]} + X-Shino-Surface: confirm",
+    "response": {
+      "results": [
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c001",
+          "status": "done",
+          "line": "承認して実行しました: リマインド2件を消しました"
+        },
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c002",
+          "status": "gone",
+          "line": "承認待ちはもうありません（期限切れ、または対象がありません）"
+        },
+        {
+          "id": "0b9f6a43-5d61-4c39-9a0e-0d55d4a1c003",
+          "status": "hash",
+          "line": "確かめた内容と違います。"
+        }
+      ]
+    }
+  }
+}

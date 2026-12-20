@@ -26,6 +26,7 @@ const base: Notice = {
   job: null,
   sendId: null,
   undo: [],
+  holds: [],
   costStop: null,
 };
 let status: string;
