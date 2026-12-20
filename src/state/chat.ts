@@ -11,6 +11,7 @@ import {
   type TurnEvent,
 } from '../door/client.js';
 import type { AppSendAsk, SendResult } from '../native/apps.js';
+import { jobHost } from '../native/job.js';
 import type { PickedImage } from '../native/pick.js';
 import { watchJob } from './apps.js';
 import { offerHolds } from './hold.js';
@@ -90,6 +91,8 @@ export type Streaming = {
   full: string;
   text: string;
   thinking: boolean;
+  // The PC is busy and the turn waits its place (J1): 1 is the next. null: it has begun.
+  queued: number | null;
 };
 
 // Lynx's engine has no Array.at.
@@ -431,7 +434,10 @@ export const canTalk = (
 ) =>
   chat.phase === 'idle' &&
   link.status === 'linked' &&
-  link.presence.state === 'ready';
+  (link.presence.state === 'ready' ||
+    // The PC takes a turn while it is busy and lets it wait (J1): only where this phone has
+    // said so (can.jobs).
+    (link.presence.state === 'busy' && jobHost.available));
 export const canSend = (
   chat: Talk & Pick<ChatState, 'draft' | 'photo'>,
   link: Pick<LinkNow, 'status' | 'presence' | 'pictures'>,
@@ -642,7 +648,14 @@ async function listenTo(
   useChat.setState({
     phase: 'answering',
     stopping: false,
-    streaming: { id: nextId(), turnId, full: '', text: '', thinking: false },
+    streaming: {
+      id: nextId(),
+      turnId,
+      full: '',
+      text: '',
+      thinking: false,
+      queued: null,
+    },
   });
 
   let after = 0;
@@ -735,7 +748,9 @@ const patchStreaming = (patch: Partial<Streaming>) =>
 function take(event: Exclude<TurnEvent, { type: 'done' }>, turnId: string) {
   const { streaming, messages } = useChat.getState();
   if (!streaming) return;
-  if (event.type === 'thinking') patchStreaming({ thinking: true });
+  if (event.type === 'queued') patchStreaming({ queued: event.position });
+  else if (event.type === 'started') patchStreaming({ queued: null });
+  else if (event.type === 'thinking') patchStreaming({ thinking: true });
   else if (event.type === 'text') {
     patchStreaming({ full: streaming.full + event.text, thinking: false });
     typeOut();
@@ -863,7 +878,7 @@ function end(event: TurnEvent & { type: 'done' }) {
   ending = event;
   // She is free again, though her last words may still be being typed out.
   setOwnTurn(false);
-  patchStreaming({ thinking: false });
+  patchStreaming({ thinking: false, queued: null });
   const s = useChat.getState().streaming;
   if (!s || event.reason === 'cancelled' || s.full === s.text) finish();
   else typeOut();

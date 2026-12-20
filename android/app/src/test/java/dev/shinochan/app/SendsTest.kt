@@ -375,6 +375,28 @@ class SendDoorTest {
     }
 
     @Test
+    fun `a job press is a POST of an empty object to stop or continue with the confirm mark, and gives the PC's answer as it is`() {
+        val jobId = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa"
+        val queued = """{"state":"queued","budgetUsd":4}"""
+        server.enqueue(MockResponse().setBody(queued))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"not_stoppable","state":"done"}"""))
+        assertEquals(200 to queued, door.job(jobId, "continue"))
+        assertEquals(409, door.job(jobId, "stop").first)
+        val first = server.takeRequest()
+        assertEquals("POST", first.method)
+        assertEquals("/v1/jobs/$jobId/continue", first.path)
+        assertEquals("Bearer t0k", first.getHeader("Authorization"))
+        assertEquals("confirm", first.getHeader("X-Shino-Surface"))
+        assertEquals("{}", first.body.readUtf8())
+        assertEquals("/v1/jobs/$jobId/stop", server.takeRequest().path)
+        // Not an id, not a press: nothing is asked. No link: nothing is asked.
+        assertEquals(400, door.job("../x", "stop").first)
+        assertEquals(400, door.job(jobId, "delete").first)
+        assertEquals(499, SendDoor(OkHttpClient()) { null }.job(jobId, "stop").first)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `a hold batch is a POST of the answer and its items with the confirm mark`() {
         val one = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0aa"
         val two = "0b9f6a43-5d61-4c39-9a0e-0d55d4a1b0bb"

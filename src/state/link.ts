@@ -14,6 +14,7 @@ import {
 import { apps } from '../native/apps.js';
 import { costHost } from '../native/cost.js';
 import { holdHost } from '../native/hold.js';
+import { jobHost } from '../native/job.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
 import { sends } from '../native/sends.js';
@@ -152,6 +153,9 @@ export const phoneCan = (): Can => ({
   ...(holdHost.available ? { hold: 1 } : {}),
   // The day's runaway stop can be pressed on: the same rule, its own module.
   ...(costHost.available ? { cost: 1 } : {}),
+  // A turn can wait its place while the PC is busy, and the jobs can be stopped and gone on
+  // with from here: only where the host presses them itself.
+  ...(jobHost.available ? { jobs: 1 } : {}),
 });
 
 function open(base: string, { place, token }: Kept, welcome: boolean) {

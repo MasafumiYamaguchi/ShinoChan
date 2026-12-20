@@ -30,6 +30,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // costStop in its notice (R4).
 // hold: the host answers 承認待ち itself (ShinoHold, the confirm mark), so the PC puts what needs
 // her yes in the phone's 承認待ち (hold events, notices' holds) and not in a 2-minute card (R6).
+// jobs: the host presses 「止める」 / 「続ける」 itself (ShinoJob, the confirm mark), so the PC takes
+// a turn while it is busy (202, queued) instead of answering 409 busy, and lists the jobs (J1).
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
@@ -39,6 +41,7 @@ export type Can = {
   undo?: 1;
   cost?: 1;
   hold?: 1;
+  jobs?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -50,6 +53,7 @@ export const canHeader = (can: Can): string =>
     can.undo ? 'undo=1' : '',
     can.cost ? 'cost=1' : '',
     can.hold ? 'hold=1' : '',
+    can.jobs ? 'jobs=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -300,6 +304,10 @@ export type TurnEvent =
   | ({ n: number; type: 'undo' } & UndoOffer)
   // Something she cannot do without her yes now waits in 承認待ち (R6): after her words.
   | ({ n: number; type: 'hold' } & HoldOffer)
+  // The PC is busy and the turn waits its place (J1, can jobs=1): 1 is the next. `started`
+  // follows when it begins.
+  | { n: number; type: 'queued'; position: number }
+  | { n: number; type: 'started' }
   // cause 'unwell': something inside the PC is down (the Claude API, its credit, ...); detail
   // is the PC's one line of the cause.
   | {
@@ -600,6 +608,11 @@ function readEvent(e: unknown): TurnEvent | null {
     const offer = readUndoOffer(v);
     return offer && { n, type: 'undo', ...offer };
   }
+  if (v.type === 'queued') {
+    const at = typeof v.position === 'number' ? Math.floor(v.position) : 0;
+    return at >= 1 && at <= 9_999 ? { n, type: 'queued', position: at } : null;
+  }
+  if (v.type === 'started') return { n, type: 'started' };
   if (v.type === 'hold') {
     const offer = readHoldOffer(v);
     return offer && { n, type: 'hold', ...offer };
@@ -892,6 +905,167 @@ export function readCostAnswer(code: number, text: string): CostAnswer {
     return { kind: 'starting', code };
   if (code === 400 && typeof body.error === 'string')
     return { kind: 'refused', code, error: body.error };
+  lost(r);
+  return { kind: 'lost' };
+}
+
+// --- Jobs (J1, docs/connection.md, 「仕事」) --------------------------------------------------
+export const JOB_UUID = NOTICE_ID;
+export type JobState =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'interrupted'
+  | 'done'
+  | 'failed';
+export type JobKind = 'owner' | 'plan' | 'watch';
+export type JobWhy =
+  | 'time'
+  | 'money'
+  | 'error'
+  | 'owner'
+  | 'restart'
+  | 'expired'
+  | 'picture'
+  | 'steps'
+  | 'busy';
+// One job: title is the PC's short words; detail is the cause's technical word (HTTP 529,
+// タイムアウト); the money in dollars; at is the last change. addUsd: pressing 「続ける」 adds
+// this much to the job's budget (a money stop only).
+export type Job = {
+  id: string;
+  title: string;
+  kind: JobKind;
+  state: JobState;
+  why: JobWhy | null;
+  detail: string;
+  steps: number;
+  usedUsd: number;
+  budgetUsd: number;
+  at: number;
+  canStop: boolean;
+  canContinue: boolean;
+  addUsd: number | null;
+};
+const JOB_STATES = new Set([
+  'queued',
+  'running',
+  'paused',
+  'interrupted',
+  'done',
+  'failed',
+]);
+const JOB_WHYS = new Set([
+  'time',
+  'money',
+  'error',
+  'owner',
+  'restart',
+  'expired',
+  'picture',
+  'steps',
+  'busy',
+]);
+const JOB_TITLE_MAX = 80;
+const JOB_DETAIL_MAX = 120;
+const money = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1_000_000
+    ? v
+    : null;
+function readPhoneJob(o: Record<string, unknown>): Job | null {
+  const at = time(o.at);
+  const usedUsd = money(o.usedUsd);
+  const budgetUsd = money(o.budgetUsd);
+  if (
+    typeof o.id !== 'string' ||
+    !JOB_UUID.test(o.id) ||
+    typeof o.state !== 'string' ||
+    !JOB_STATES.has(o.state) ||
+    (o.kind !== 'owner' && o.kind !== 'plan' && o.kind !== 'watch') ||
+    at === null ||
+    usedUsd === null ||
+    budgetUsd === null
+  )
+    return null;
+  const addUsd = money(o.addUsd);
+  return {
+    id: o.id,
+    title: oneLine(typeof o.title === 'string' ? o.title : '', JOB_TITLE_MAX),
+    kind: o.kind,
+    state: o.state as JobState,
+    why:
+      typeof o.why === 'string' && JOB_WHYS.has(o.why)
+        ? (o.why as JobWhy)
+        : null,
+    detail: oneLine(
+      typeof o.detail === 'string' ? o.detail : '',
+      JOB_DETAIL_MAX,
+    ),
+    steps: count(o.steps),
+    usedUsd,
+    budgetUsd,
+    at,
+    canStop: o.canStop === true,
+    canContinue: o.canContinue === true,
+    addUsd:
+      o.canContinue === true && addUsd !== null && addUsd > 0 ? addUsd : null,
+  };
+}
+// What a press came to. code is the HTTP status.
+export type JobAnswer =
+  // 200: the state after the press (stop: paused; continue: queued) and the budget.
+  | { kind: 'pressed'; code: number; state: JobState; budgetUsd: number }
+  // 409: not now. state: where the job is.
+  | {
+      kind: 'not_stoppable' | 'not_continuable' | 'not_resumable';
+      code: number;
+      state: JobState | null;
+    }
+  // 404: no such job (gone: the finished ones go after 24 hours).
+  | { kind: 'no_job'; code: number }
+  | { kind: 'none' | 'starting'; code: number }
+  // 400 and a status the route does not answer with.
+  | { kind: 'bad'; code: number; error: string }
+  | { kind: 'removed' | 'lost' };
+
+// The press of one, from the host's status and body (android/.../Sends.kt SendDoor.job: 499
+// is no answer, its body the network error).
+export function readJobAnswer(code: number, text: string): JobAnswer {
+  let parsed: unknown = {};
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    // A page from something in between.
+  }
+  const body = record(parsed);
+  const r: Raw = code === NO_ANSWER ? netFailure(text) : { status: code, body };
+  if (code === NO_ANSWER) {
+    lost(r);
+    return { kind: 'lost' };
+  }
+  if (removed(r)) return { kind: 'removed' };
+  const state =
+    typeof body.state === 'string' && JOB_STATES.has(body.state)
+      ? (body.state as JobState)
+      : null;
+  if (code === 200) {
+    const budgetUsd = money(body.budgetUsd);
+    if (state && budgetUsd !== null)
+      return { kind: 'pressed', code, state, budgetUsd };
+  }
+  if (
+    code === 409 &&
+    (body.error === 'not_stoppable' ||
+      body.error === 'not_continuable' ||
+      body.error === 'not_resumable')
+  )
+    return { kind: body.error, code, state };
+  if (code === 404 && body.error === 'no_job') return { kind: 'no_job', code };
+  if (code === 404 && body.error === 'no_route') return { kind: 'none', code };
+  if (code === 503 && body.error === 'starting')
+    return { kind: 'starting', code };
+  if (code === 400 && typeof body.error === 'string')
+    return { kind: 'bad', code, error: body.error };
   lost(r);
   return { kind: 'lost' };
 }
@@ -1636,6 +1810,14 @@ export function openDoor(
         holds: listOf(r.body.holds, readHold),
         before: typeof r.body.before === 'string' ? r.body.before : null,
       };
+    },
+
+    // The jobs, newest first (docs/connection.md, 「仕事」). 'none': a PC without jobs. The
+    // presses are the host's (src/native/job.ts): only it sets the confirm mark.
+    async jobs(): Promise<Job[] | NoBook> {
+      const r = await get('/v1/jobs', canHeaders);
+      if (r.status !== 200 || !Array.isArray(r.body.jobs)) return noBook(r);
+      return listOf(r.body.jobs, readPhoneJob);
     },
 
     // The tool box's trash, newest first.

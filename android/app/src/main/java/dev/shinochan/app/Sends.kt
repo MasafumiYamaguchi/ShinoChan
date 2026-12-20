@@ -365,6 +365,17 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         return code to if (code == LOST) netError else text
     }
 
+    // The press of 「止める」 / 「続ける」 on a job (J1, docs/connection.md 「仕事」):
+    // POST /v1/jobs/{id}/stop or /continue with {} and the confirm mark. what is "stop" or
+    // "continue". The PC's status and body come back as they are (src/door/client.ts
+    // readJobAnswer); code 499 is no answer, its body the network error. The same press again
+    // is the same to the PC.
+    fun job(id: String, what: String): Pair<Int, String> {
+        if (!TURN.matches(id) || what !in JOB_PRESSES) return 400 to """{"error":"bad_request"}"""
+        val (code, text) = at("$JOBS/$id/$what", "POST", "{}") ?: return LOST to "unlinked"
+        return code to if (code == LOST) netError else text
+    }
+
     // null: not asked (no link, or an id that is not one). A lost request is code 499.
     private fun call(id: String, method: String, json: String?): Pair<Int, String>? {
         if (!SendRules.ID.matches(id)) return null
@@ -396,6 +407,8 @@ class SendDoor(client: OkHttpClient, private val link: () -> Link?) {
         const val APPROVALS = "/v1/approvals"
         const val UNDOS = "/v1/undos"
         const val HOLDS = "/v1/holds"
+        const val JOBS = "/v1/jobs"
+        private val JOB_PRESSES = setOf("stop", "continue")
         private const val MAX_BATCH = 100
         private val ANSWERS = setOf("yes", "no")
         private val HASH = Regex("^[0-9a-f]{64}$")

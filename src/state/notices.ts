@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 
 import type { Notice } from '../door/client.js';
+import { jobHost } from '../native/job.js';
 import { notify } from '../native/notify.js';
 import type { Message } from './chat.js';
 import { offerHolds } from './hold.js';
+import { loadJobs } from './jobs.js';
 import { currentDoor, forgetLink, isShown, useLink } from './link.js';
 import { offerUndos } from './undo.js';
 
@@ -45,6 +47,8 @@ export async function loadNotices() {
   const list = [...page.notices].sort((a, b) => a.at - b.at);
   offerUndos(page.notices.flatMap((n) => n.undo));
   offerHolds(page.notices.flatMap((n) => n.holds));
+  // The jobs a result or an interruption is about: 「続ける」 where the PC offers it.
+  if (jobHost.available) void loadJobs();
   const { open } = useNotices.getState();
   // A tapped one that is no longer there (withdrawn, forgotten): nothing to go to.
   useNotices.setState({

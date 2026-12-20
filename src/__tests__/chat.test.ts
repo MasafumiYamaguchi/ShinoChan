@@ -7,6 +7,7 @@ import {
   APPROVE_MS,
   act,
   canResend,
+  canTalk,
   follow,
   fromLine,
   type Mine,
@@ -18,7 +19,13 @@ import {
   UNWELL_TITLE,
   useChat,
 } from '../state/chat';
-import { checkNow, resetLink, setShown, useLink } from '../state/link';
+import {
+  checkNow,
+  phoneCan,
+  resetLink,
+  setShown,
+  useLink,
+} from '../state/link';
 import { applyUi, useSurfaces, writeData } from '../state/surfaces';
 import { useUi } from '../state/ui';
 import { resetUndo, useUndo } from '../state/undo';
@@ -1135,4 +1142,49 @@ test("an app's words she cannot take now, and words that are not to be sent", as
   expect(useUi.getState().said).toBe(
     '「家計簿」からの送信に失敗しました（HTTP 409 busy）',
   );
+});
+
+// --- Jobs (J1): a turn waits its place while the PC is busy ---
+
+test('a turn the PC queues shows 順番待ち with its place until it starts', async () => {
+  answer('turns', [202, { turnId: 't1' }]);
+  answer(
+    'events',
+    events([{ n: 1, type: 'queued', position: 2 }], 1),
+    events([{ n: 2, type: 'queued', position: 1 }], 2),
+  );
+  says('お願い');
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().streaming).toMatchObject({ queued: 1 });
+  answer('events', events([{ n: 3, type: 'started' }, text(4, 'はい。')], 4));
+  await settle(TICK_MS * 4);
+  expect(useChat.getState().streaming).toMatchObject({
+    queued: null,
+    full: 'はい。',
+  });
+  // Not a place: nothing is shown for a position that is not one.
+  answer('events', events([done(5)], 5, true));
+  await settle(TICK_MS * 4);
+});
+
+test('with the module a busy PC is still talked to; without it, as before', async () => {
+  useLink.setState({ presence: { state: 'busy' } });
+  expect(canTalk({ phase: 'idle' }, useLink.getState())).toBe(false);
+  rs.stubGlobal('NativeModules', { ShinoJob: { press: () => {} } });
+  const props = lynx.__globalProps;
+  lynx.__globalProps = {
+    host: 'shinochan',
+    hostVersion: '0.8.0',
+    safeAreaTop: 0,
+    safeAreaBottom: 0,
+    theme: 'light',
+  } as typeof lynx.__globalProps;
+  try {
+    expect(canTalk({ phase: 'idle' }, useLink.getState())).toBe(true);
+    expect(phoneCan().jobs).toBe(1);
+  } finally {
+    lynx.__globalProps = props;
+    rs.unstubAllGlobals();
+  }
+  expect(phoneCan().jobs).toBeUndefined();
 });

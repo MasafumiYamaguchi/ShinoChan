@@ -268,6 +268,29 @@ class HoldModule(context: Context, param: Any?) : LynxModule(context, param) {
         host.batch(answer, items) { code, body -> done.invoke(code.toDouble(), body) }
 }
 
+// The presses of 「止める」 / 「続ける」 on a job (J1): the page says which job and which press, and
+// the host asks the PC itself, with the confirm mark (SendDoor.job, the same door as the undo's).
+// The PC's status and body go back to the page as they came. A mini-app has no way here.
+class JobHost(private val door: SendDoor) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    fun press(id: String, what: String, done: (code: Int, body: String) -> Unit) {
+        worker.execute {
+            val (code, body) = door.job(id, what)
+            main.post { done(code, body) }
+        }
+    }
+}
+
+class JobModule(context: Context, param: Any?) : LynxModule(context, param) {
+    private val host = param as JobHost
+
+    @LynxMethod
+    fun press(id: String, what: String, done: Callback) =
+        host.press(id, what) { code, body -> done.invoke(code.toDouble(), body) }
+}
+
 class AppsModule(context: Context, param: Any?) : LynxModule(context, param) {
     class Calls(val host: AppHost, val remind: RemindAsk)
 
