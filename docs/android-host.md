@@ -62,6 +62,10 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 
 決めるのは `TrustMachine`（Android に頼らない。JVM の試験 `TrustMachineTest.kt`）で、`TrustHost`（`MainActivity` の中）は主スレッド・時計・窓・PC への問い合わせをつなぐだけ。ページの `/confirm/{kind}/{id}` が `ShinoTrust.open` を呼ぶと、道具の overlay を閉じて開けなくし（`AppHost.blocked`）、`FLAG_SECURE` と（Android 12 から）`setHideOverlayWindows(true)` を付け、`GET /v1/trust/{kind}/{id}` を取る。hash が合えば ticket を作り、枠の行（`TrustSlots`）と書き添え（`TrustNote` が通したものだけ）をページへ送る。ページが描いた（`drawn`）後、画面が前にあり窓に focus があれば 0.7 秒で［送信］を有効にする。上に窓が重なったタップは `dispatchTouchEvent` で捨て、ページに `obscured` を知らせる。閉じると、付ける前に無かった守りだけを外す。`send` の通知は書き出さない `TrustRelay` を開き、それが `MainActivity` をこのプロセスだけの合い札（`TrustPass`）付きで開く（`MainActivity` は書き出してあるので、合い札の無い `trust` の extra は捨てる）。ページが受ける用意をしていれば信頼画面へ、していなければ 8 秒まで待って `SendActivity` を開く。404 `no_route`（古い PC）も `SendActivity`。決まりは `TrustTest.kt`（`src/__tests__/fixtures/phone-trust-v1.json` の見本を使う）。
 
+### 取り消しの押下（`ShinoUndo`、R3）
+
+`UndoModule.press(id, done)`。ページが記録の id を言うと、`UndoHost`（作業用のスレッド 1 本）が `SendDoor.undo(id)` で `POST /v1/undos/{id}`（本文 `{}`、`X-Shino-Surface: confirm`）を送り、PC の状態コードと本文をそのまま主スレッドでページへ返す（499 は応答なしで、本文は通信エラーの文）。id が UUID でなければ何も聞かない（400）。印を付ける場所は、送る確認と同じ `SendDoor` の 1 か所だけ（`SendsTest.kt` が調べる）。決まりは `SendsTest.kt`（`SendDoorTest`）。
+
 ### 戻る
 
 戻る操作は、まずページに聞く（`onBack`。後から足したものが先）。誰も受けなければ、アプリは後ろへ回る（終わらない）。ページが 0.5 秒答えないときも同じ。

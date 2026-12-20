@@ -51,6 +51,11 @@
 // A phone that has not said it can confirm mails (sends=1 or trust=1) does not see them.
 // --no-sends: an older PC without them; --no-trust: one without the trust route.
 //
+//   undo, undoback, undofail, undogone, undonotice   something she did that can be taken back
+//             (scripts/fake-undo.mjs; GET /v1/undos, POST /v1/undos/{id} with the confirm mark;
+//             the undo event only for a phone that said undo=1). The tool box's trash:
+//             GET /v1/apps/trash, POST /v1/apps/trash/restore (scripts/fake-apps.mjs).
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -77,6 +82,7 @@ import {
   readCan,
 } from './fake-apps.mjs';
 import { createSends } from './fake-sends.mjs';
+import { createUndos } from './fake-undo.mjs';
 
 const MAX_BODY = 32 * 1024;
 const MAX_PICTURE = 900_000;
@@ -433,6 +439,13 @@ async function play(turn, text, before, picture, action, more = {}) {
       ]);
       if (!turn.cancelled) turn.push(more.appEvent);
     }
+  } else if (more.undo) {
+    turn.push({ type: 'thinking' });
+    await think(400);
+    await say([more.undo.says]);
+    // After her words, before done.
+    for (const offer of more.undo.events)
+      if (!turn.cancelled) turn.push({ type: 'undo', ...offer });
   } else if (word === 'uix') {
     turn.push({ type: 'thinking' });
     await think(400);
@@ -601,8 +614,11 @@ export function createDoor({
     (x.kind !== 'send' || fakeApps.canSends(device));
   const unseen = (device) =>
     notices.filter((x) => !x.seen && visible(device)(x)).length;
-  const shape = ({ n, ...notice }) => ({
+  // A phone that has not said undo=1 gets the notice without its undo (older apps read a
+  // notice's form strictly).
+  const shape = ({ n, undo, ...notice }, device) => ({
     ...notice,
+    ...(undo && fakeApps.canUndo(device) ? { undo } : {}),
     at: new Date(notice.at).toISOString(),
   });
   function addNotice(kind, text, more = {}) {
@@ -631,6 +647,7 @@ export function createDoor({
     log,
     writeMs: appWriteMs,
   });
+  const fakeUndos = createUndos({ HttpError, readJson, addNotice, log });
   const fakeSends = createSends({
     HttpError,
     readJson,
@@ -653,6 +670,7 @@ export function createDoor({
       };
     if (word === 'unpair') devices.clear();
     if (sends) fakeSends.make(text);
+    fakeUndos.noticeFor(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
         () =>
@@ -809,9 +827,15 @@ export function createDoor({
         apps && !app && !action && !picture
           ? fakeApps.eventOf(text, turn.id)
           : null;
+      // What she did that can be taken back (the events only for a phone that said undo=1).
+      const undo =
+        !app && !action && !picture
+          ? fakeUndos.forTurn(text, fakeApps.canUndo(device))
+          : null;
       void play(turn, text, earlier, picture, action, {
         app: appSent,
         appEvent,
+        undo,
       }).finally(() => {
         if (active === turn) active = null;
         const hers = turn
@@ -887,6 +911,10 @@ export function createDoor({
     }
     if (apps) {
       const answer = await fakeApps.route(req, url, key);
+      if (answer) return answer;
+    }
+    {
+      const answer = await fakeUndos.route(req, url, key);
       if (answer) return answer;
     }
     if (sends) {
@@ -1007,7 +1035,7 @@ export function createDoor({
       return [
         200,
         {
-          notices: page.map(shape),
+          notices: page.map((x) => shape(x, device)),
           before: older.length > limit && last ? `${last.at}.${last.n}` : null,
           unseen: unseen(device),
         },
@@ -1031,7 +1059,7 @@ export function createDoor({
       req.resume();
       const notice = notices.find((x) => x.id === take[1]);
       if (!notice) throw new HttpError(404, 'unknown');
-      return [200, shape(notice)];
+      return [200, shape(notice, device)];
     }
     return null;
   }

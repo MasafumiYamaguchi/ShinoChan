@@ -61,6 +61,7 @@ export function parseCanHeader(v) {
     else if (k === 'apps' && val === '1') can.apps = 1;
     else if (k === 'sends' && val === '1') can.sends = 1;
     else if (k === 'trust' && val === '1') can.trust = 1;
+    else if (k === 'undo' && val === '1') can.undo = 1;
     else if (part.trim()) return null;
   }
   return can;
@@ -70,12 +71,19 @@ export function parseCanHeader(v) {
 export function readCan(v) {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   for (const k of Object.keys(v))
-    if (k !== 'ui' && k !== 'apps' && k !== 'sends' && k !== 'trust')
+    if (
+      k !== 'ui' &&
+      k !== 'apps' &&
+      k !== 'sends' &&
+      k !== 'trust' &&
+      k !== 'undo'
+    )
       return null;
   if (v.ui !== undefined && v.ui !== 'basic' && v.ui !== 'shino-1') return null;
   if (v.apps !== undefined && v.apps !== 1) return null;
   if (v.sends !== undefined && v.sends !== 1) return null;
   if (v.trust !== undefined && v.trust !== 1) return null;
+  if (v.undo !== undefined && v.undo !== 1) return null;
   return { ...v };
 }
 
@@ -133,6 +141,12 @@ export function createApps({
     start - 3_600_000,
   );
   put('a_0q8w7e6r', '漢字クイズ', [{ version: 1, html: sample('kanji.html') }]);
+
+  // Deleted from the tool box: 7 days in the trash (docs/connection.md, 「道具箱のごみ箱」).
+  const trash = new Map(); // id -> {app, trashed}
+  const TRASH_MS = 7 * DAY;
+  const inTrash = () =>
+    [...trash.values()].filter((t) => now() - t.trashed < TRASH_MS);
 
   const jobs = new Map();
   let lastJob = null;
@@ -260,6 +274,7 @@ export function createApps({
     if (can) cans.set(device, can);
   };
   const canApps = (device) => cans.get(device)?.apps === 1;
+  const canUndo = (device) => cans.get(device)?.undo === 1;
   // The 0.5.0 confirm screen (sends=1) or the trust screen (trust=1) can show a send.
   const canSends = (device) =>
     cans.get(device)?.sends === 1 || cans.get(device)?.trust === 1;
@@ -299,6 +314,52 @@ export function createApps({
       }
       return null;
     }
+    if (key === 'GET /v1/apps/trash')
+      return [
+        200,
+        {
+          apps: inTrash()
+            .sort((x, y) => y.trashed - x.trashed)
+            .map((t) => ({
+              id: t.app.id,
+              name: t.app.name,
+              version: current(t.app).version,
+              trashed: iso(t.trashed),
+              expires: iso(t.trashed + TRASH_MS),
+            })),
+        },
+      ];
+    if (key === 'POST /v1/apps/trash/restore') {
+      const body = await readJson(req);
+      const ids = body?.ids;
+      const all = body?.all;
+      if (
+        Object.keys(body ?? {}).length !== 1 ||
+        !(
+          (all === true && ids === undefined) ||
+          (all === undefined &&
+            Array.isArray(ids) &&
+            ids.length >= 1 &&
+            ids.length <= 500 &&
+            ids.every((id) => typeof id === 'string' && APP_ID.test(id)))
+        )
+      )
+        throw new HttpError(400, 'bad_request');
+      const here = new Map(inTrash().map((t) => [t.app.id, t]));
+      const want = all === true ? [...here.keys()] : ids;
+      const restored = [];
+      const missing = [];
+      for (const id of want) {
+        const t = here.get(id);
+        if (!t) missing.push(id);
+        else {
+          apps.set(id, t.app);
+          trash.delete(id);
+          restored.push({ id, name: t.app.name });
+        }
+      }
+      return [200, { restored, missing }];
+    }
     const one = /^\/v1\/apps\/([^/]+)(\/kv|\/previous)?$/.exec(url.pathname);
     if (!one) return null;
     const a = appOf(one[1]);
@@ -323,6 +384,7 @@ export function createApps({
     }
     if (!one[2] && req.method === 'DELETE') {
       apps.delete(a.id);
+      trash.set(a.id, { app: a, trashed: now() });
       return [200, {}];
     }
     if (one[2] === '/previous' && req.method === 'POST') {
@@ -409,6 +471,7 @@ export function createApps({
     eventOf,
     tell,
     canApps,
+    canUndo,
     canSends,
     surfaces,
     writing: () => [...jobs.values()].some((j) => j.state === 'writing'),

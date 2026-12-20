@@ -298,6 +298,146 @@ async function checkSends() {
   }
 }
 
+// Undo records and the tool box's trash (scripts/fake-undo.mjs), against
+// src/__tests__/fixtures/undo-v1.json's shapes (the PC's 20-phone.md §9).
+async function checkUndo() {
+  const fixture = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../src/__tests__/fixtures/undo-v1.json'),
+      'utf8',
+    ),
+  );
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const turn = async (n, text, can) => {
+    const r = await call('POST', '/v1/turns', {
+      clientTurnId: `check-undo-${n}`,
+      text,
+      ...(can ? { can } : {}),
+    });
+    assert.equal(r.status, 202);
+    return follow(r.body.turnId);
+  };
+  // Said undo=1: her words, then the offer, then done.
+  const events = await turn(1, 'undo', { ui: 'shino-1', undo: 1 });
+  const kinds = events.map((e) => e.type);
+  assert.ok(kinds.indexOf('undo') > kinds.indexOf('text'));
+  assert.equal(kinds.at(-1), 'done');
+  assert.ok(kinds.indexOf('undo') < kinds.indexOf('done'));
+  const offer = events.find((e) => e.type === 'undo');
+  assert.deepEqual(
+    Object.keys(offer).sort(),
+    Object.keys(fixture.event).sort(),
+  );
+  assert.match(offer.id, UUID);
+  assert.equal(offer.expires, null);
+  // Not said: no event, but the record is listed.
+  const quiet = await turn(2, 'undoback', { ui: 'shino-1' });
+  assert.equal(
+    quiet.some((e) => e.type === 'undo'),
+    false,
+  );
+
+  const list = await call('GET', '/v1/undos?limit=1');
+  assert.equal(list.status, 200);
+  assert.equal(list.body.undos.length, 1);
+  assert.deepEqual(
+    Object.keys(list.body.undos[0]).sort(),
+    Object.keys(fixture.list.response.undos[0]).sort(),
+  );
+  assert.equal(list.body.undos[0].label, 'リマインド2件を戻す');
+  assert.match(list.body.before, /^\d+\.\d+$/);
+  const older = await call('GET', `/v1/undos?before=${list.body.before}`);
+  assert.equal(older.body.undos[0].id, offer.id);
+  assert.equal(older.body.before, null);
+  assert.equal((await call('GET', '/v1/undos?limit=0')).status, 400);
+  assert.equal((await call('GET', '/v1/undos?before=x')).status, 400);
+
+  // The press: the confirm mark and {}.
+  const CONFIRM = { 'x-shino-surface': 'confirm' };
+  const url = `/v1/undos/${offer.id}`;
+  assert.equal((await call('POST', url, {})).status, 400);
+  assert.equal((await call('POST', url, { a: 1 }, CONFIRM)).status, 400);
+  const done = await call('POST', url, {}, CONFIRM);
+  assert.deepEqual([done.status, done.body], fixture.press.done);
+  // Again: the same, nothing done twice.
+  assert.deepEqual(await call('POST', url, {}, CONFIRM), done);
+  assert.deepEqual(
+    await call('POST', `/v1/undos/${randomUUID()}`, {}, CONFIRM),
+    { status: 404, body: { error: 'unknown' } },
+  );
+  assert.equal(
+    (await call('POST', '/v1/undos/not-an-id', {}, CONFIRM)).status,
+    404,
+  );
+
+  // Not now (502), then it works; and one whose target is gone (409), the same every time.
+  await turn(3, 'undofail', { ui: 'shino-1', undo: 1 });
+  const failId = (await call('GET', '/v1/undos?limit=1')).body.undos[0].id;
+  const failed = await call('POST', `/v1/undos/${failId}`, {}, CONFIRM);
+  assert.deepEqual([failed.status, failed.body.error], [502, 'failed']);
+  assert.equal(
+    (await call('POST', `/v1/undos/${failId}`, {}, CONFIRM)).status,
+    200,
+  );
+  await turn(4, 'undogone', { ui: 'shino-1', undo: 1 });
+  const goneId = (await call('GET', '/v1/undos?limit=1')).body.undos[0].id;
+  for (let i = 0; i < 2; i++) {
+    const gone = await call('POST', `/v1/undos/${goneId}`, {}, CONFIRM);
+    assert.deepEqual([gone.status, gone.body.error], [409, 'gone']);
+  }
+
+  // A notice carries the offer, for a phone that said undo=1 only.
+  await turn(5, 'undonotice', { ui: 'shino-1', undo: 1 });
+  await new Promise((r) => setTimeout(r, 1300));
+  const withUndo = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1;undo=1',
+  });
+  const noticed = withUndo.body.notices.find((x) => x.undo);
+  assert.ok(noticed);
+  assert.match(noticed.undo[0].id, UUID);
+  const without = await call('GET', '/v1/notices', undefined, {
+    'x-shino-can': 'ui=shino-1',
+  });
+  assert.equal(
+    without.body.notices.some((x) => 'undo' in x),
+    false,
+  );
+
+  // The tool box: deleting moves to the trash, which gives it back.
+  const apps = await call('GET', '/v1/apps', undefined, {
+    'x-shino-can': 'ui=shino-1;apps=1',
+  });
+  const id = apps.body.apps.at(-1).id;
+  assert.equal((await call('DELETE', `/v1/apps/${id}`)).status, 200);
+  const trash = await call('GET', '/v1/apps/trash');
+  assert.equal(trash.status, 200);
+  assert.deepEqual(
+    Object.keys(trash.body.apps[0]).sort(),
+    Object.keys(fixture.trash.list.apps[0]).sort(),
+  );
+  assert.equal(trash.body.apps[0].id, id);
+  const back = await call('POST', '/v1/apps/trash/restore', {
+    ids: [id, 'a_0000dead'],
+  });
+  assert.deepEqual(Object.keys(back.body).sort(), ['missing', 'restored']);
+  assert.deepEqual(back.body.missing, ['a_0000dead']);
+  assert.equal(back.body.restored[0].id, id);
+  assert.equal(
+    (await call('GET', '/v1/apps/trash')).body.apps.some((a) => a.id === id),
+    false,
+  );
+  assert.equal((await call('POST', '/v1/apps/trash/restore', {})).status, 400);
+  assert.equal(
+    (await call('POST', '/v1/apps/trash/restore', { ids: [], all: true }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await call('POST', '/v1/apps/trash/restore', { all: true })).status,
+    200,
+  );
+}
+
 // The mini-apps (scripts/fake-apps.mjs), against src/__tests__/fixtures/apps-v1.json's shapes.
 async function checkApps() {
   const CAN = { 'x-shino-can': 'ui=shino-1;apps=1' };
@@ -831,6 +971,7 @@ try {
   }
   await checkApps();
   await checkSends();
+  await checkUndo();
   console.log('fake door: ok');
 } finally {
   server.closeAllConnections();

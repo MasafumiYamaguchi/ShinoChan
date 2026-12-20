@@ -35,6 +35,7 @@
 | `forgotten` | `turnId`（`null` もある） | 示したターンと、この頼みの文を画面から消す |
 | `ui` | `messages` | 画面の部品（A2UI）。`text` の後、`done` の前に来る |
 | `app` | `op: 'new'｜'revise'｜'open'`, `name`, `id?`, `job?` | 頼まれた道具。`new`・`revise` は作る仕事（`job`）、`open` は開く道具（`id`）。足りないものは捨てる |
+| `undo` | `id`, `label`, `expires` | しのが自分でしたことを取り消せる（R3。`can.undo` を言ったスマホだけ）。`text` の後、`done` の前。`id` が UUID でない・`label` が空なら捨てる |
 | `done` | `reason: 'stop'｜'cancelled'｜'failed'` | 終わり |
 
 ### 画面の部品（A2UI、2026-12-15 に足した）
@@ -73,7 +74,7 @@
 |---|---|---|
 | `GET /v1/apps` | — | 200 `{apps: [{id, name, summary, version, previous, at, opened, bytes, kvBytes}], job}`（最後に開いた順。`job` は今の仕事か 24 時間以内の最後のもの）／404 `no_route`（道具が off・古い PC）／404 `no_memory` |
 | `GET /v1/apps/{id}?v=` | `v` 無しは今の版 | 200 `{id, name, version, html, sha256}`／404 `unknown` |
-| `DELETE /v1/apps/{id}` | — | 200 `{}`／404 |
+| `DELETE /v1/apps/{id}` | — | 200 `{}`（7 日間ごみ箱に入る。下の「道具箱のごみ箱」）／404 |
 | `POST /v1/apps/{id}/previous` | — | 200 道具（今の版と前の版を入れ替える）／404／409 `no_previous` |
 | `GET /v1/apps/{id}/kv` | — | 200 `{kv: {…}, bytes}` |
 | `PUT /v1/apps/{id}/kv` | `{set: {鍵: 値}}`（`null` で消す。本文 32 KiB まで） | 200 `{bytes}`／413 `too_large`（上限を超える束は 1 つも書かない） |
@@ -144,6 +145,20 @@
 - 通知は書き出さない activity を通して開く。別のアプリが信頼画面を開くことはできない。
 - 決まりの試験: `TrustTest.kt`・`TrustMachineTest.kt`・`SendsTest.kt`（JVM）、`trust.test.tsx`（ページ）。文も PC の表と同じで、試験で比べる。どちらも `phone-trust-v1.json` の全部の見本（枠の行・書き添え・答え・80/81 code point）を通す。
 
+### 取り消し（R3、2026-12-20 に足した）
+
+しのが本人に聞かずにしたこと（リマインドの登録・消す・変える、メールの見張り、ファイルの削除・上書き、道具を消す、作業部屋の仕事）のうち、取り消せるものを、PC が 1 件ずつ**記録**にする。記録の形と道の正は PC 側の `docs/system/20-phone.md` §9。
+
+- `can.undo: 1`（`X-Shino-Can` では `undo=1`）。言うのは、ホストが `ShinoUndo` を持つとき（`undoHost.available`）だけ。言ったスマホには、返事の `undo` の事象（`{id, label, expires}`）と、本人がいない間の回のお知らせの `undo`（申し出の配列、20 件まで）が付く。言わないスマホには PC が自分の取り消しカードを出す。
+- 返事の下に、PC の `label`（固定の文）と、その終わりの字（取り消す／戻す／止める）のボタンを出す。押すと「実行中…」、成ったら PC の `line` がその場所に出て、もう押せない。期限（`expires`）の過ぎた記録には何も出さない。お知らせの `undo` は、そのお知らせの本文の下に同じように出す（同じ記録は 1 度だけ）。
+- 一覧は設定の「取り消せること」。`GET /v1/undos?limit&before` を、新しい順に 50 件ずつ。
+- **押す道はホストだけ。** `POST /v1/undos/{id}` は `X-Shino-Surface: confirm` と `{}` が要り、その印を付けるのは `android/.../Sends.kt` の `SendDoor`（送る確認と同じ戸口）だけ。ページ（Lynx）は `ShinoUndo.press(id)` で記録の id を言い、PC の状態コードと本文を受け取って読む（`readUndoAnswer`）。ページにも道具にも、印を付けて PC に送る道は無い（試験でソースを調べる）。
+- 押した結果の言葉は原因ごとに 1 つ: 200 は PC の `line`／409 `gone` は `line`＋HTTP 409（もう押せない）／502 `failed` は `line`＋HTTP 502（また押せる）／404 `unknown`（もう押せない）／400・404 `no_route`・503 `starting`・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。
+
+### 道具箱のごみ箱（R3）
+
+道具を消すと PC は 7 日間ごみ箱に入れる。道具箱の右上の［ごみ箱］から、`GET /v1/apps/trash` の一覧を見て、［戻す］（1 件。`{ids: [id]}`）か［すべて戻す］（`{all: true}`）を押す（`POST /v1/apps/trash/restore`。この道は `X-Shino-Surface` が要らない）。`missing`（ごみ箱に無かった id）は一覧から外す。
+
 ### 履歴と記憶（2026-12-14 に足した）
 
 PC に保存してある会話を見る道。PC の声の会話も同じ列に並ぶ。記憶が開いていないときは 404 `no_memory`（`usage` だけは返る）。
@@ -207,6 +222,7 @@ PC に保存してある会話を見る道。PC の声の会話も同じ列に�
 - `src/state/apps.ts`・`src/screens/Apps.tsx`・`src/screens/talk/AppCard.tsx`・`src/native/apps.ts`: 道具箱・札・仕事を見る・開く。`android/.../AppHost.kt`・`AppView.kt`・`AppBridge.kt`・`AppDoor.kt`・`RemindAsk.kt`・`assets/app-shell.html`: 閉じた WebView・器・橋・リマインドの問い。
 - `src/state/sends.ts`・`src/screens/Sends.tsx`・`src/native/sends.ts`: 送る前の確認の一覧と、確認画面を開く頼み。`android/.../Sends.kt`・`SendActivity.kt`: 確認画面（hash・表示・0.7 秒・送る・やめる）。
 - `src/a2ui/trust.ts`・`src/state/trust.ts`・`src/native/trust.ts`・`src/screens/Confirm.tsx`: 信頼画面（kind の表・書き添えの決まり・描く・ticket で頼む）。`android/.../Trust.kt`・`TrustMachine.kt`・`TrustHost.kt`・`TrustRelay.kt`: 取る・hash・枠の行・ticket・0.7 秒・守り・通知から開く。
+- `src/state/undo.ts`・`src/state/trash.ts`・`src/native/undo.ts`・`src/screens/Undos.tsx`・`src/screens/Trash.tsx`・`src/screens/talk/UndoCard.tsx`: 取り消しの申し出・一覧・押す頼み（ホストへ）・道具箱のごみ箱。`android/.../Sends.kt`（`SendDoor.undo`）・`Modules.kt`（`UndoModule`・`UndoHost`）: 押す戸口。
 - `src/state/book.ts`: 日の一覧・1 日分の会話・さがす・覚えていること・利用額。画面を開いたときに聞く。忘れた後は、会話の画面も含めて読み直す。
 - `src/state/dictation.ts`: 声で入力欄に書く。聞き取りはスマホの中だけで、**音は外へ出ない。** 送るのは、自分で送るボタンを押したとき。
 - 写真は、アプリが長い辺を 1,280 px まで縮めて、位置などの情報を落としてから送る。
