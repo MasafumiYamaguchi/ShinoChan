@@ -1,10 +1,12 @@
 import type { CostDetail, Line } from '../door/client.js';
+import { holdHash } from '../door/sha256.js';
 import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
 import { useCost } from '../state/cost.js';
+import { offerHolds, useHold } from '../state/hold.js';
 import { useLink } from '../state/link.js';
 import { useNotices } from '../state/notices.js';
-import { addUndoCard } from '../state/surfaces.js';
+import { addHoldCard, addUndoCard } from '../state/surfaces.js';
 import { useTrash } from '../state/trash.js';
 import { offerUndos, useUndo } from '../state/undo.js';
 import { dayOf } from '../state/words.js';
@@ -155,6 +157,43 @@ const undos = () => {
       },
     },
   }));
+};
+// What waits for her yes (R6): two of one kind (grouped) and one of another, under her reply
+// and in the list.
+const HOLD_IDS = [
+  '0b9f6a43-5d61-4c39-9a0e-0d55d4a1c001',
+  '0b9f6a43-5d61-4c39-9a0e-0d55d4a1c002',
+  '0b9f6a43-5d61-4c39-9a0e-0d55d4a1c003',
+];
+const holdOffers = () => {
+  const make = (id: string, kind: string, title: string, lines: string[]) => ({
+    id,
+    kind,
+    title,
+    lines,
+    hash: holdHash({ kind, title, lines }),
+    expires: AT + 24 * 3_600_000,
+  });
+  return [
+    make(HOLD_IDS[0] as string, 'reminder_forget', 'リマインドを消します', [
+      '「歯医者」を消します（戻せません）',
+    ]),
+    make(HOLD_IDS[1] as string, 'reminder_forget', 'リマインドを消します', [
+      '「燃えるごみ」を消します（戻せません）',
+    ]),
+    make(HOLD_IDS[2] as string, 'calendar_event', '予定を変えます', [
+      '「打ち合わせ」を 12/22 10:00 から 11:00 に',
+      '参加者: 2 人',
+    ]),
+  ];
+};
+const holds = () => {
+  const offers = holdOffers();
+  offerHolds(offers);
+  useHold.setState({
+    list: offers.map((o, i) => ({ ...o, at: AT - i * 60_000 })),
+    load: 'ready',
+  });
 };
 const trashed = () =>
   useTrash.setState({
@@ -375,6 +414,7 @@ export const SAMPLES: Record<string, () => void> = {
           job: null,
           sendId: null,
           undo: [],
+          holds: [],
           costStop: {
             day: dayOf(AT),
             unattended: 5.12,
@@ -398,11 +438,26 @@ export const SAMPLES: Record<string, () => void> = {
       undoId: UNDO_NOW,
     });
   },
+  'chat+hold': () => {
+    holds();
+    chat([
+      me(0, '歯医者と燃えるごみのリマインドを消して。あと打ち合わせを 11 時に'),
+      her(0, '承知しました。スマホの承認待ちに3件置きました。'),
+    ]);
+    for (const id of HOLD_IDS)
+      addHoldCard({
+        id: `hold-${id}`,
+        turnId: 't0',
+        anchor: 'her0',
+        holdId: id,
+      });
+  },
 };
 
 // The other screens' states (start scenes with their own route, src/dev/startScene.ts).
 const SCREENS: Record<string, () => void> = {
   undos,
+  holds,
   trash: trashed,
   cost,
   'cost+stopped': costStopped,

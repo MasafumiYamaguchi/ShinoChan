@@ -16,6 +16,7 @@ import { surfaceTyping, useSurfaces } from '../../state/surfaces.js';
 import { dateLabel } from '../../state/words.js';
 import { AppCardView } from './AppCard.js';
 import { CostCardView } from './CostCard.js';
+import { HoldCardsView } from './HoldCard.js';
 import {
   DateChip,
   GoneChip,
@@ -34,6 +35,7 @@ type Item =
   | { id: string; role: 'surface'; surfaceId: string }
   | { id: string; role: 'app'; cardId: string }
   | { id: string; role: 'undo'; undoId: string }
+  | { id: string; role: 'hold'; holdIds: string[] }
   | { id: string; role: 'cost'; noticeId: string; stop: CostStop }
   | { id: string; role: 'notice'; at: number; notice: Notice };
 
@@ -42,8 +44,8 @@ type Placed = {
   id: string;
   anchor: string;
   turnId: string;
-  // 'card': an app's. 'undo': id is the record's.
-  kind?: 'card' | 'undo';
+  // 'card': an app's. 'undo' / 'hold': id is the record's.
+  kind?: 'card' | 'undo' | 'hold';
 };
 
 // A new time is shown after a pause this long.
@@ -70,6 +72,7 @@ function itemsOf(
   }
   const items: Item[] = [];
   const shown = new Set<string>();
+  const shownHolds = new Set<string>();
   let last = Number.NEGATIVE_INFINITY;
   for (const one of withNotices(messages, noticesAmong(messages, notices))) {
     const m: Message | Item =
@@ -86,8 +89,16 @@ function itemsOf(
       shown.add(id);
       items.push({ id: `undo-${id}`, role: 'undo', undoId: id });
     };
+    // Her 承認待ち, once each, the same kind together (HoldCardsView).
+    const held: string[] = [];
+    const hold = (id: string) => {
+      if (shownHolds.has(id)) return;
+      shownHolds.add(id);
+      held.push(id);
+    };
     for (const s of under.get(m.id) ?? [])
       if (s.kind === 'undo') undo(s.id);
+      else if (s.kind === 'hold') hold(s.id);
       else
         items.push(
           s.kind === 'card'
@@ -96,6 +107,9 @@ function itemsOf(
         );
     // What an unattended turn did, under its notice.
     if (m.role === 'notice') for (const o of m.notice.undo) undo(o.id);
+    if (m.role === 'notice') for (const o of m.notice.holds) hold(o.id);
+    if (held.length)
+      items.push({ id: `hold-${held[0]}`, role: 'hold', holdIds: held });
     // The day's runaway stop: its 「今日は続ける」, under its notice.
     if (m.role === 'notice' && m.notice.costStop)
       items.push({
@@ -140,7 +154,9 @@ const placed = (key: string): Placed[] =>
           id,
           anchor,
           turnId,
-          ...(kind === 'card' || kind === 'undo' ? { kind } : {}),
+          ...(kind === 'card' || kind === 'undo' || kind === 'hold'
+            ? { kind }
+            : {}),
         };
       })
     : [];
@@ -172,6 +188,7 @@ export function Thread({
       ...s.surfaces.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}`),
       ...s.cards.map((x) => `${x.id}\t${x.anchor}\t${x.turnId}\tcard`),
       ...s.undos.map((x) => `${x.undoId}\t${x.anchor}\t${x.turnId}\tundo`),
+      ...s.holds.map((x) => `${x.holdId}\t${x.anchor}\t${x.turnId}\thold`),
     ].join('\n'),
   );
 
@@ -269,6 +286,8 @@ export function Thread({
               <AppCardView id={m.cardId} onApps={onApps} />
             ) : m.role === 'undo' ? (
               <UndoCardView undoId={m.undoId} />
+            ) : m.role === 'hold' ? (
+              <HoldCardsView ids={m.holdIds} />
             ) : m.role === 'cost' ? (
               <CostCardView noticeId={m.noticeId} stop={m.stop} />
             ) : m.role === 'notice' ? (

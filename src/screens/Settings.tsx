@@ -2,8 +2,10 @@ import { useEffect } from '@lynx-js/react';
 import { useNavigate } from 'react-router';
 
 import type { Cost } from '../door/client.js';
+import { holdHost } from '../native/hold.js';
 import { OptionSheet } from '../overlays/OptionSheet.js';
 import { type Load, loadUsage, useBook } from '../state/book.js';
+import { loadHolds, pendingCount, useHold } from '../state/hold.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { APP_BUILD, APP_VERSION } from '../state/version.js';
@@ -33,6 +35,11 @@ export function Settings() {
   useEffect(() => () => useUi.getState().setSheet(null), []);
   useEffect(() => {
     if (status === 'linked') void loadUsage();
+  }, [status]);
+  // How many wait for her yes (read only where this phone can answer them).
+  const waiting = useHold((h) => pendingCount(h.entries));
+  useEffect(() => {
+    if (status === 'linked' && holdHost.available) void loadHolds();
   }, [status]);
 
   return (
@@ -113,8 +120,16 @@ export function Settings() {
               <GroupLabel label="しのの操作" />
               <Group>
                 <Row
+                  icon="shield"
+                  label="承認待ち"
+                  {...(waiting > 0 ? { value: `${waiting} 件` } : {})}
+                  chevron
+                  onTap={() => nav('/holds')}
+                />
+                <Row
                   icon="refresh"
                   label="取り消せること"
+                  divider
                   chevron
                   onTap={() => nav('/undos')}
                 />

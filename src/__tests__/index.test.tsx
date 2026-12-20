@@ -134,6 +134,7 @@ test('each state of the conversation says what it is', () => {
     'chat+lost': ['再接続中', 'オフライン'],
     'chat+coststop': ['オンライン'],
     'chat+undo': ['オンライン'],
+    'chat+hold': ['オンライン'],
   };
   expect(Object.keys(says)).toEqual(Object.keys(SAMPLES));
   for (const [scene, words] of Object.entries(says)) {
