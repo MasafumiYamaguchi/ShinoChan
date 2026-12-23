@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { useUi } from '../state/ui.js';
 import { useTheme } from '../theme/store.js';
 import { PROBE_ON } from './probe.js';
-import { SAMPLE_DAY, SAMPLES, showSample } from './samples.js';
+import { SAMPLE_DAY, SAMPLE_THREAD, SAMPLES, showSample } from './samples.js';
 
 // Dev builds only: open the app straight at a scene given in the bundle URL
 // (…main.lynx.bundle?scene=chat%2Bthinking). Lynx Explorer passes URL query items in
@@ -19,6 +19,12 @@ const ROUTES = new Map<string, string>([
   ['undos', '/undos'],
   ['holds', '/holds'],
   ['jobs', '/jobs'],
+  ['self', '/self'],
+  ['selfpaused', '/self'],
+  ['selfoff', '/self'],
+  ['selfempty', '/self'],
+  ['thread', `/self/${SAMPLE_THREAD}`],
+  ['threaddone', `/self/${SAMPLE_THREAD}`],
   ['cost', '/cost'],
   ['cost+stopped', '/cost'],
   ['trash', '/apps/trash'],

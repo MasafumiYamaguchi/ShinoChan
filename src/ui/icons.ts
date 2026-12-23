@@ -45,6 +45,7 @@ export const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   trash:
     '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  tasks: '<path d="M5 7l1.5 1.5L9 6M5 16l1.5 1.5L9 15M12 7h8M12 16h8"/>',
   bookmark: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>',
   captions:
     '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M7 12h4M13 12h4M7 15.5h7"/>',

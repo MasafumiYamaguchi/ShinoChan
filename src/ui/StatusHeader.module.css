@@ -21,3 +21,8 @@
   line-height: 16px;
   color: var(--ink-muted);
 }
+
+.going {
+  max-width: 210px;
+  text-overflow: ellipsis;
+}

@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router';
+
 import { probe } from '../dev/probe.js';
 import { useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
@@ -16,6 +18,12 @@ export function StatusHeader() {
   const thinking = useChat((s) => s.streaming?.thinking ?? false);
   const unwell = useChat((s) => s.unwell !== null);
   const link = { status, presence };
+  const doing = useLink((s) => s.doing);
+  const nav = useNavigate();
+  const line = presenceLine(link, thinking, unwell);
+  // What she is on, only where she would otherwise just be online.
+  const going = line === 'オンライン' ? doing : null;
+  const words = going ? `${going.title}を進めています` : line;
   return (
     <TopBar
       left={
@@ -26,12 +34,22 @@ export function StatusHeader() {
         />
       }
     >
-      <view {...probe('top.who')} className={styles.who}>
+      <view
+        {...probe('top.who')}
+        className={styles.who}
+        accessibility-element={going ? true : undefined}
+        accessibility-label={going ? words : undefined}
+        accessibility-traits={going ? 'button' : undefined}
+        bindtap={going ? () => nav(`/self/${going.id}`) : undefined}
+      >
         <Avatar size={28} mark={isHere(link, unwell) ? 'here' : 'away'} />
         <view className={styles.words}>
           <text className={styles.name}>しの</text>
-          <text className={styles.state}>
-            {presenceLine(link, thinking, unwell)}
+          <text
+            className={`${styles.state} ${going ? styles.going : ''}`}
+            text-maxline={going ? '1' : undefined}
+          >
+            {words}
           </text>
         </view>
       </view>

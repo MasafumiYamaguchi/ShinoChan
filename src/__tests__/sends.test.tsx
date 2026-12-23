@@ -229,11 +229,11 @@ const tap = async (el: Element | null) => {
 
 test('only a host with the confirm screen says it can confirm mails', () => {
   withHost(true);
-  expect(phoneCan()).toEqual({ ui: 'shino-1', sends: 1 });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1, sends: 1 });
   expect(host.open('../v1/apps')).toBe('invalid');
   expect(opened).toEqual([]);
   withHost(false);
-  expect(phoneCan()).toEqual({ ui: 'shino-1' });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1 });
   expect(host.open(LIST[0]?.id ?? '')).toBe('unsupported');
 });
 

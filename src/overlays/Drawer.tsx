@@ -101,6 +101,13 @@ export function Drawer() {
               </view>
               {linked ? (
                 <NavRow
+                  icon="tasks"
+                  label="しのの用事"
+                  onTap={() => go('/self')}
+                />
+              ) : null}
+              {linked ? (
+                <NavRow
                   icon="bookmark"
                   label="覚えていること"
                   onTap={() => go('/companion')}

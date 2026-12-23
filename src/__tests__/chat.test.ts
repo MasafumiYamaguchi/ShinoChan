@@ -823,7 +823,7 @@ test('a button of a surface sends a turn of its own, as typed words are sent', a
     ...fixture.turnWithAction.request,
     clientTurnId: expect.any(String),
     // What this phone can draw (no host here: no apps).
-    can: { ui: 'shino-1' },
+    can: { ui: 'shino-1', self: 1 },
   });
   expect(action).toEqual(fixture.turnWithAction.request.action);
   // While it goes, nothing else is sent.
@@ -1114,7 +1114,7 @@ test("an app's words: a turn of their own, shown as from the app", async () => {
     clientTurnId: expect.any(String),
     text: '今月の 合計は？',
     app: { id: 'a_k3f9x2m1', version: 3, data: { month: '2026-12' } },
-    can: { ui: 'shino-1' },
+    can: { ui: 'shino-1', self: 1 },
   });
   answer('events', events([text(1, '3,200円です。'), done(2)], 2, true));
   await settle(TICK_MS * 30);

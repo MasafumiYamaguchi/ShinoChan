@@ -777,6 +777,7 @@ test('the phone says it draws trust screens, the PC’s held calls too', () => {
   withHost();
   expect(phoneCan()).toEqual({
     ui: 'shino-1',
+    self: 1,
     sends: 1,
     trust: 1,
     approve: 1,
@@ -785,7 +786,7 @@ test('the phone says it draws trust screens, the PC’s held calls too', () => {
     `ui=shino-1;sends=1;${fixture.can}`,
   );
   expect(canHeader(phoneCan())).toBe(
-    `ui=shino-1;sends=1;${fixture.can};approve=1`,
+    `ui=shino-1;sends=1;${fixture.can};approve=1;self=1`,
   );
 });
 
@@ -798,7 +799,7 @@ test('can.approve only when the host says it draws approve: an older host (no ki
     else m.kinds = kinds;
     return phoneCan();
   };
-  const trustOnly = { ui: 'shino-1', sends: 1, trust: 1 };
+  const trustOnly = { ui: 'shino-1', self: 1, sends: 1, trust: 1 };
   expect(trustOf(undefined)).toEqual(trustOnly);
   expect(trustOf(() => 'send')).toEqual(trustOnly);
   expect(trustOf(() => 'sendapprove')).toEqual(trustOnly);

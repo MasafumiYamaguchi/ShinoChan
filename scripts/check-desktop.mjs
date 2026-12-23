@@ -4,6 +4,7 @@
 //
 //   node scripts/check-desktop.mjs [--no-build]     Electron: SHINO_ELECTRON
 //
+// SHINO_SHOTS: another folder for the screenshots.
 // Never the real door on 47100: the fake one listens on a free port.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -25,7 +26,9 @@ import { createDoor } from './fake-door.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const DIST = join(ROOT, 'dist-desktop');
-const OUT = join(ROOT, '.maestro-out', 'desktop');
+const OUT = process.env['SHINO_SHOTS']
+  ? join(process.env['SHINO_SHOTS'])
+  : join(ROOT, '.maestro-out', 'desktop');
 const ELECTRON = process.env['SHINO_ELECTRON'] ?? '';
 const CUP = JSON.parse(
   readFileSync(join(ROOT, 'src', 'dev', 'cup.json'), 'utf8'),
@@ -442,6 +445,57 @@ try {
   await says(page, '再接続');
   await shot(app, 'settings');
   await page.keyboard.press('Escape');
+  await box(page).waitFor();
+
+  step('her errands');
+  await send('self');
+  await until(
+    () => page.getByText('冬の星の見ごろを進めています').count(),
+    'what she is on, under her name',
+    40_000,
+  );
+  await page.waitForTimeout(1500);
+  await shot(app, 'self-home');
+  await tap(page, 'メニュー');
+  await says(page, 'これまでの会話');
+  await shot(app, 'self-drawer');
+  await tap(page, 'しのの用事');
+  await says(page, '終わったもの');
+  await shot(app, 'self-list');
+  await tap(page, '冬の星の見ごろ');
+  await says(page, 'きっかけ');
+  await shot(app, 'self-thread');
+  // Enter sends the reply, and the box empties once the PC has it.
+  await box(page).click();
+  await page.keyboard.type('オリオン座も見たい');
+  await page.keyboard.press('Enter');
+  await until(
+    () =>
+      reached.find(
+        (r) => r.method === 'POST' && r.url === '/v1/threads/th_stars',
+      ),
+    'the reply',
+  );
+  await until(async () => (await box(page).inputValue()) === '', 'cleared');
+  await tap(page, '止める');
+  await page.locator('[accessibility-label="再開"]').waitFor();
+  await tap(page, '削除');
+  await says(page, 'この用事を削除しますか？');
+  await shot(app, 'self-drop');
+  await page.getByText('キャンセル').click();
+  await gone(page, 'この用事を削除しますか？');
+  await tap(page, '戻る');
+  await tap(page, 'カレーの隠し味くらべ、未読');
+  await says(page, '成果');
+  await shot(app, 'self-done');
+  await tap(page, '戻る');
+  await tap(page, '自分から動く');
+  await until(
+    () => reached.find((r) => r.method === 'POST' && r.url === '/v1/self'),
+    'the switch',
+  );
+  await shot(app, 'self-off');
+  await tap(page, '戻る');
   await box(page).waitFor();
 
   step('a wide window');

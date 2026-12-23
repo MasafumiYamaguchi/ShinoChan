@@ -64,6 +64,14 @@
   margin-right: 2px;
 }
 
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: var(--accent);
+  margin-right: 8px;
+}
+
 .group {
   flex-direction: column;
   margin-bottom: 12px;

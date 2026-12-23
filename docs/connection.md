@@ -193,6 +193,27 @@
 - **押す道はホストだけ。** `POST /v1/jobs/{id}/stop`・`/continue`（本文 `{}`）は `X-Shino-Surface: confirm` が要り、印を付けるのは `android/.../Sends.kt` の `SendDoor.job`（送る確認・取り消しと同じ戸口）だけ。ページは `ShinoJob.press(id, 'stop'|'continue')` で頼み、状態コードと本文を読む（`readJobAnswer`）。同じ押下を繰り返しても、PC は同じ答えを返す。
 - 結果の言葉は原因ごとに 1 つ: 200 は状態を直す（続けるは順番待ち、止めるは一時停止）／409 `not_stoppable`「止められません（HTTP 409 not_stoppable、完了）」・409 `not_continuable`「続けられません（…）」・409 `not_resumable`「続きの段がありません（…）」・404 `no_job`「仕事が見つかりません（HTTP 404 no_job）」は、そのあと一覧を取り直す／404 `no_route`（一覧は「PC 側で仕事の機能が無効です（HTTP 404 no_route）」）・503 `starting`・400・401・通信失敗はそれぞれの HTTP コード（または通信エラーの原因）。
 
+### 用事（しのの用事、2026-12-24 に足した）
+
+しのが自分で進めている用事の一覧・1 件の中身・操作。画面はメニューの「しのの用事」と、その下の「用事」。
+
+- `can.self: 1`（`X-Shino-Can` では `self=1`）。このアプリはいつも言う（ホストのモジュールは要らない）。言ったスマホにだけ、PC は下の道と `/v1/state` の `doing` を出す。
+- `GET /v1/state` の `doing?: {id, title, since}`（`since` は ISO 8601）。状態がほかは「オンライン」のときだけ、名前の下に「<title>を進めています」を 1 行（はみ出しは …）で出す。押すとその用事が開く。
+- `id` は英数字と `_`・`-` の 64 字まで。
+
+| 道 | 中身 | 返り |
+|---|---|---|
+| `GET /v1/threads` | — | 200 `{self: {enabled, paused?: 'month'｜'day', limitUsd}, threads: [{id, title, state: 'open'｜'waiting'｜'done'｜'dropped', doing, stopped, nextAt?, waitFor?, updatedAt, results, unread}]}` |
+| `GET /v1/threads/{id}` | — | 200 一覧の 1 件と同じ欄 + `{want, next?, from: [{at, text}], log: [{at, label, summary, outcome: 'started'｜'ok'｜'error'｜'denied'｜'stopped'}], results: [{title, kind: 'text'｜'file'｜'draft', text?, ref?}]}`（ここの `results` は配列。一覧の `results` は件数）／404 `unknown`。開くと既読になる |
+| `POST /v1/threads/{id}` | `{action: 'stop'｜'resume'｜'drop'}` か `{action: 'reply', text}` | 200 一覧の 1 件／404 `unknown`／409 `state` |
+| `POST /v1/self` | `{enabled}` | 200 `{enabled}` |
+
+- 一覧の分け方: 進行中（`doing`）・これから（`open`・`waiting`）・停止中（`stopped`）・終わったもの（`done`）。`dropped` は出さない。2 行目は、進行中が「N 分前から」（`/v1/state` の `since`）、これからが `waitFor`（無くて `waiting` なら「返事待ち」）か「次は 今日 21:00」、停止中が `waitFor`・「返事待ち」か「手動で停止」、終わったものが「昨日 23:10・成果 1」。
+- 「自分から動く」の 2 行目: `paused: 'month'` は「今月の上限（$30.00）に達しました」、`'day'` は「今日の上限に達しました」。
+- 1 件の画面: ［止める］（停止中・完了は［再開］）と［削除］（1 度たずねる）、成果・きっかけ・記録（新しい順）、返信の欄。返信は 200 で欄を空にし、失敗したら文を残す。記録の行は「label: summary」。`error`・`denied` は後ろに「— 失敗」「— 拒否」を付け、`summary` の末尾の（…）は原因としてその後ろに回す。
+- 進めている用事がある間は、開いている一覧・1 件を 5 秒ごとに取り直す。
+- 失敗の言葉: 404 `no_route`「PC 側で用事の機能が無効です（HTTP 404 no_route）」（古い PC）／404 `unknown`／409 `state`／503 `starting`／401／通信失敗の原因。
+
 ### 道具箱のごみ箱（R3）
 
 道具を消すと PC は 7 日間ごみ箱に入れる。道具箱の右上の［ごみ箱］から、`GET /v1/apps/trash` の一覧を見て、［戻す］（1 件。`{ids: [id]}`）か［すべて戻す］（`{all: true}`）を押す（`POST /v1/apps/trash/restore`。この道は `X-Shino-Surface` が要らない）。`missing`（ごみ箱に無かった id）は一覧から外す。

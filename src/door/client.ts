@@ -32,6 +32,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // her yes in the phone's 承認待ち (hold events, notices' holds) and not in a 2-minute card (R6).
 // jobs: the host presses 「止める」 / 「続ける」 itself (ShinoJob, the confirm mark), so the PC takes
 // a turn while it is busy (202, queued) instead of answering 409 busy, and lists the jobs (J1).
+// self: the page draws her errands (「しのの用事」), so the PC says what she is doing and
+// answers /v1/threads and /v1/self.
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
@@ -42,6 +44,7 @@ export type Can = {
   cost?: 1;
   hold?: 1;
   jobs?: 1;
+  self?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -54,9 +57,54 @@ export const canHeader = (can: Can): string =>
     can.cost ? 'cost=1' : '',
     can.hold ? 'hold=1' : '',
     can.jobs ? 'jobs=1' : '',
+    can.self ? 'self=1' : '',
   ]
     .filter((x) => x)
     .join(';');
+
+// --- Her own errands (docs/connection.md, 「用事」) ------------------------------------------
+export type Doing = { id: string; title: string; since: number };
+export type ThreadState = 'open' | 'waiting' | 'done' | 'dropped';
+export type Thread = {
+  id: string;
+  title: string;
+  state: ThreadState;
+  doing: boolean;
+  stopped: boolean;
+  nextAt: number | null;
+  waitFor: string;
+  updatedAt: number;
+  results: number;
+  unread: boolean;
+};
+export type ThreadLog = {
+  at: number;
+  label: string;
+  summary: string;
+  outcome: 'started' | 'ok' | 'error' | 'denied' | 'stopped';
+};
+export type ThreadResult = {
+  title: string;
+  kind: 'text' | 'file' | 'draft';
+  text: string;
+};
+export type ThreadDetail = Omit<Thread, 'results'> & {
+  from: { at: number; text: string }[];
+  log: ThreadLog[];
+  results: ThreadResult[];
+};
+// paused: the month's or the day's limit is reached.
+export type SelfInfo = {
+  enabled: boolean;
+  paused: 'month' | 'day' | null;
+  limitUsd: number;
+};
+export type Threads = { self: SelfInfo; threads: Thread[] };
+export type ThreadPress =
+  | { action: 'stop' | 'resume' | 'drop' }
+  | { action: 'reply'; text: string };
+// An errand's id goes into a URL.
+export const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // --- Mails before they go (docs/connection.md, 「送る前の確認」) ----------------------------
 // The page only lists them. Reading one, sending it and cancelling it are the host's own
@@ -162,6 +210,8 @@ export type StateAnswer = {
   // Mails waiting for 「送る」 on this phone: null when the PC says nothing of them (older,
   // or this phone has not said it can confirm them).
   sends: { waiting: number } | null;
+  // The errand she is on now (can self=1); left out when there is none.
+  doing?: Doing;
 };
 
 export type PushReason = 'no_key' | 'unhealthy';
@@ -1392,6 +1442,94 @@ const readCost = (v: unknown): Cost | null => {
     : null;
 };
 
+const THREAD_TITLE_MAX = 80;
+const THREAD_LINE_MAX = 200;
+const THREAD_TEXT_MAX = 20_000;
+const THREAD_STATES = new Set(['open', 'waiting', 'done', 'dropped']);
+const OUTCOMES = new Set(['started', 'ok', 'error', 'denied', 'stopped']);
+const line = (v: unknown, max = THREAD_LINE_MAX): string =>
+  typeof v === 'string' ? oneLine(v, max) : '';
+const block = (v: unknown): string =>
+  typeof v === 'string' ? v.slice(0, THREAD_TEXT_MAX) : '';
+
+function readDoing(v: unknown): Doing | null {
+  const o = record(v);
+  const since = time(o.since);
+  const title = line(o.title, THREAD_TITLE_MAX);
+  return typeof o.id === 'string' &&
+    THREAD_ID.test(o.id) &&
+    title &&
+    since !== null
+    ? { id: o.id, title, since }
+    : null;
+}
+
+// The fields an errand's row and its own page share (results is read by each).
+function readThreadHead(
+  o: Record<string, unknown>,
+): Omit<Thread, 'results'> | null {
+  const updatedAt = time(o.updatedAt);
+  if (
+    typeof o.id !== 'string' ||
+    !THREAD_ID.test(o.id) ||
+    typeof o.state !== 'string' ||
+    !THREAD_STATES.has(o.state) ||
+    updatedAt === null
+  )
+    return null;
+  return {
+    id: o.id,
+    title: line(o.title, THREAD_TITLE_MAX),
+    state: o.state as ThreadState,
+    doing: o.doing === true,
+    stopped: o.stopped === true,
+    nextAt: time(o.nextAt),
+    waitFor: line(o.waitFor),
+    updatedAt,
+    unread: o.unread === true,
+  };
+}
+function readThread(o: Record<string, unknown>): Thread | null {
+  const head = readThreadHead(o);
+  return head && { ...head, results: count(o.results) };
+}
+function readThreadDetail(o: Record<string, unknown>): ThreadDetail | null {
+  const head = readThreadHead(o);
+  if (!head) return null;
+  return {
+    ...head,
+    from: listOf(o.from, (f) => {
+      const at = time(f.at);
+      return at !== null && typeof f.text === 'string'
+        ? { at, text: block(f.text) }
+        : null;
+    }),
+    log: listOf(o.log, (l) => {
+      const at = time(l.at);
+      return at !== null &&
+        typeof l.label === 'string' &&
+        typeof l.outcome === 'string' &&
+        OUTCOMES.has(l.outcome)
+        ? {
+            at,
+            label: line(l.label),
+            summary: line(l.summary),
+            outcome: l.outcome as ThreadLog['outcome'],
+          }
+        : null;
+    }),
+    results: listOf(o.results, (r) =>
+      r.kind === 'text' || r.kind === 'file' || r.kind === 'draft'
+        ? {
+            title: line(r.title, THREAD_TITLE_MAX),
+            kind: r.kind,
+            text: block(r.text),
+          }
+        : null,
+    ),
+  };
+}
+
 // The PC's own words that it does not know the token. A 401 of something in between is not.
 const removed = (r: Raw) => r.status === 401 && r.body.error === 'unauthorized';
 
@@ -1429,6 +1567,11 @@ function noApps(r: Raw): NoApps {
 }
 const unknownApp = (r: Raw) => r.status === 404 && r.body.error === 'unknown';
 
+const doing = (v: unknown): { doing?: Doing } => {
+  const d = readDoing(v);
+  return d ? { doing: d } : {};
+};
+
 export type Door = ReturnType<typeof openDoor>;
 
 // can: what this phone can draw and open (null: nothing is said, as an older app).
@@ -1448,6 +1591,68 @@ export function openDoor(
   const app = (id: string) => `/v1/apps/${encodeURIComponent(id)}`;
   const job = (id: string) => `/v1/apps/jobs/${encodeURIComponent(id)}`;
   return {
+    // 'none': a PC without errands.
+    async threads(): Promise<Threads | NoBook> {
+      const r = await get('/v1/threads', canHeaders);
+      if (r.status !== 200 || !Array.isArray(r.body.threads)) return noBook(r);
+      const self = record(r.body.self);
+      return {
+        self: {
+          enabled: self.enabled === true,
+          paused:
+            self.paused === 'month' || self.paused === 'day'
+              ? self.paused
+              : null,
+          limitUsd: money(self.limitUsd) ?? 0,
+        },
+        threads: listOf(r.body.threads, readThread),
+      };
+    },
+
+    // One errand. Reading it makes it read on the PC.
+    async thread(id: string): Promise<ThreadDetail | 'unknown' | NoBook> {
+      const r = await get(`/v1/threads/${encodeURIComponent(id)}`, canHeaders);
+      if (r.status === 404 && r.body.error === 'unknown') return 'unknown';
+      if (r.status !== 200) return noBook(r);
+      return readThreadDetail(r.body) ?? lost(r);
+    },
+
+    // The errand's row as it is now.
+    async pressThread(
+      id: string,
+      press: ThreadPress,
+    ): Promise<Thread | 'unknown' | 'state' | NoBook> {
+      const r = await call(
+        fetch,
+        `${base}/v1/threads/${encodeURIComponent(id)}`,
+        token,
+        press,
+        'POST',
+        GIVE_UP_MS,
+        canHeaders,
+      );
+      if (r.status === 404 && r.body.error === 'unknown') return 'unknown';
+      if (r.status === 409 && r.body.error === 'state') return 'state';
+      if (r.status !== 200) return noBook(r);
+      return readThread(r.body) ?? lost(r);
+    },
+
+    // 「自分から動く」.
+    async setSelf(enabled: boolean): Promise<{ enabled: boolean } | NoBook> {
+      const r = await call(
+        fetch,
+        `${base}/v1/self`,
+        token,
+        { enabled },
+        'POST',
+        GIVE_UP_MS,
+        canHeaders,
+      );
+      if (r.status !== 200 || typeof r.body.enabled !== 'boolean')
+        return noBook(r);
+      return { enabled: r.body.enabled };
+    },
+
     async state(): Promise<StateAnswer | Broken> {
       const r = await get('/v1/state', canHeaders);
       const answer = (presence: Presence): StateAnswer => ({
@@ -1468,6 +1673,7 @@ export function openDoor(
           typeof r.body.sends === 'object' && r.body.sends !== null
             ? { waiting: count(record(r.body.sends).waiting) }
             : null,
+        ...doing(r.body.doing),
       });
       if (removed(r)) return 'removed';
       if (r.status === 503 && r.body.error === 'starting')

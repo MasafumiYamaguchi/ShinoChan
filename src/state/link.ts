@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { parsePlace } from '../door/address.js';
 import {
   type Can,
+  type Doing,
   type Door,
   type Fetch,
   openDoor,
@@ -49,6 +50,8 @@ type LinkState = {
   apps: { writing: boolean } | null;
   // Her mails waiting for 「送る」 here: null when the PC says nothing of them.
   sends: { waiting: number } | null;
+  // The errand she is on now.
+  doing: Doing | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -114,6 +117,7 @@ export const useLink = create<LinkState>((set) => ({
   push: null,
   apps: null,
   sends: null,
+  doing: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -142,6 +146,8 @@ type Kept = { place: string; token: string };
 // the confirm screen, the PC's held calls where the host says it draws their trust screen.
 export const phoneCan = (): Can => ({
   ui: 'shino-1',
+  // Her errands are drawn here; nothing of the host's is needed for them.
+  self: 1,
   ...(apps.canOpen() ? { apps: 1 } : {}),
   ...(sends.available ? { sends: 1 } : {}),
   ...(trust.available ? { trust: 1 } : {}),
@@ -173,6 +179,7 @@ function open(base: string, { place, token }: Kept, welcome: boolean) {
     push: null,
     apps: null,
     sends: null,
+    doing: null,
     welcome,
     presence: { state: 'ready' },
   }));
@@ -266,6 +273,7 @@ async function keepWatch(mine: number) {
           const { presence, pictures, activeTurnId, notices, push } = answer;
           const appsNow = answer.apps;
           const sendsNow = answer.sends;
+          const doingNow = answer.doing ?? null;
           reached(presence);
           if (push) notify.retry();
           const now = useLink.getState();
@@ -275,7 +283,8 @@ async function keepWatch(mine: number) {
             now.notices !== notices ||
             JSON.stringify(now.push) !== JSON.stringify(push) ||
             JSON.stringify(now.apps) !== JSON.stringify(appsNow) ||
-            JSON.stringify(now.sends) !== JSON.stringify(sendsNow)
+            JSON.stringify(now.sends) !== JSON.stringify(sendsNow) ||
+            JSON.stringify(now.doing) !== JSON.stringify(doingNow)
           )
             useLink.setState({
               pictures,
@@ -284,6 +293,7 @@ async function keepWatch(mine: number) {
               push,
               apps: appsNow,
               sends: sendsNow,
+              doing: doingNow,
             });
           wait =
             presence.state === 'ready'

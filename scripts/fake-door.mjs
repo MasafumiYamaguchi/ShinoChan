@@ -71,6 +71,10 @@
 //             stopped until POST /v1/usage/continue-today (the confirm mark, {requestId}) raises
 //             the line. costfail: the first press gives 500. --no-cost: an older PC (404).
 //
+//   self, selfmonth, selfday   her errands (scripts/fake-self.mjs; GET /v1/threads, GET and
+//             POST /v1/threads/{id}, POST /v1/self, and `doing` in /v1/state; only for a phone
+//             that said self=1, any other is told 404 no_route).
+//
 // Extra routes under /__spike are for the network trial only.
 import {
   createHash,
@@ -99,6 +103,7 @@ import {
 import { createCost } from './fake-cost.mjs';
 import { createHolds } from './fake-hold.mjs';
 import { createJobs } from './fake-jobs.mjs';
+import { createSelf } from './fake-self.mjs';
 import { createSends } from './fake-sends.mjs';
 import { createUndos } from './fake-undo.mjs';
 
@@ -687,6 +692,12 @@ export function createDoor({
     log,
     canJobs: (device) => fakeApps.canJobs(device),
   });
+  const fakeSelf = createSelf({
+    HttpError,
+    readJson,
+    log,
+    canSelf: (device) => fakeApps.canSelf(device),
+  });
   const fakeCost = createCost({
     HttpError,
     readJson,
@@ -720,6 +731,7 @@ export function createDoor({
     fakeHolds.noticeFor(text);
     fakeJobs.noticeFor(text);
     fakeJobs.forWord(text);
+    fakeSelf.forWord(text);
     if (cost) fakeCost.afterwards(text);
     if (notify && (word === 'remind' || word === 'talk'))
       setTimeout(
@@ -798,7 +810,9 @@ export function createDoor({
       key === 'GET /v1/state' ||
       key === 'GET /v1/notices' ||
       key === 'GET /v1/holds' ||
-      key === 'GET /v1/jobs'
+      key === 'GET /v1/jobs' ||
+      url.pathname.startsWith('/v1/threads') ||
+      url.pathname === '/v1/self'
     )
       fakeApps.tell(device, parseCanHeader(req.headers['x-shino-can']));
     if (key === 'GET /v1/state')
@@ -811,6 +825,7 @@ export function createDoor({
               ? { state: 'sleeping', until: new Date(mood.until).toISOString() }
               : { state: mood?.state ?? 'ready' }),
           pictures: true,
+          ...(fakeSelf.doing(device) ? { doing: fakeSelf.doing(device) } : {}),
           ...(notify ? { notices: unseen(device), push: 'on' } : {}),
           ...(apps ? { apps: { writing: fakeApps.writing() } } : {}),
           ...(sends && fakeApps.canSends(device)
@@ -1007,6 +1022,10 @@ export function createDoor({
     }
     {
       const answer = await fakeJobs.route(req, url, key, device);
+      if (answer) return answer;
+    }
+    {
+      const answer = await fakeSelf.route(req, url, key, device);
       if (answer) return answer;
     }
     if (cost) {

@@ -381,10 +381,10 @@ async function linked() {
 test('the phone says hold only where the host answers it itself', () => {
   withHost(false);
   expect(holdHost.available).toBe(false);
-  expect(phoneCan()).toEqual({ ui: 'shino-1' });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1 });
   withHost(true);
   expect(holdHost.available).toBe(true);
-  expect(phoneCan()).toEqual({ ui: 'shino-1', hold: 1 });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1, hold: 1 });
 });
 
 test('the answer goes through the host with the hash the phone made, never through the page', async () => {

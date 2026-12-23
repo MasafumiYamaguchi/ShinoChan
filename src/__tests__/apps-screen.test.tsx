@@ -97,7 +97,7 @@ const screen = (path = '/apps') =>
   );
 
 test('where the host can open apps, the PC is told so', () => {
-  expect(phoneCan()).toEqual({ ui: 'shino-1', apps: 1 });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1, apps: 1 });
 });
 
 test('the tool box lists the apps and the job going on; a tap opens one', async () => {

@@ -359,10 +359,10 @@ async function linked() {
 test('the phone says undo only where the host presses it itself', () => {
   withHost(false);
   expect(undoHost.available).toBe(false);
-  expect(phoneCan()).toEqual({ ui: 'shino-1' });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1 });
   withHost(true);
   expect(undoHost.available).toBe(true);
-  expect(phoneCan()).toEqual({ ui: 'shino-1', undo: 1 });
+  expect(phoneCan()).toEqual({ ui: 'shino-1', self: 1, undo: 1 });
 });
 
 test("the button word is the end of the PC's label; the end of time is the PC's", () => {

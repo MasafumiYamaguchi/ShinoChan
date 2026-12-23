@@ -1,4 +1,10 @@
-import type { CostDetail, Job, Line } from '../door/client.js';
+import type {
+  CostDetail,
+  Job,
+  Line,
+  Thread,
+  ThreadDetail,
+} from '../door/client.js';
 import { holdHash } from '../door/sha256.js';
 import { useBook } from '../state/book.js';
 import { type Message, type Mine, useChat } from '../state/chat.js';
@@ -7,6 +13,7 @@ import { offerHolds, useHold } from '../state/hold.js';
 import { useJobs } from '../state/jobs.js';
 import { useLink } from '../state/link.js';
 import { useNotices } from '../state/notices.js';
+import { useSelf } from '../state/self.js';
 import { addHoldCard, addUndoCard } from '../state/surfaces.js';
 import { useTrash } from '../state/trash.js';
 import { offerUndos, useUndo } from '../state/undo.js';
@@ -268,6 +275,110 @@ const jobList = (): Job[] => [
   }),
 ];
 const jobs = () => useJobs.setState({ list: jobList(), load: 'ready' });
+// Her errands (「しのの用事」): one she is on, two to come, two finished.
+export const SAMPLE_THREAD = 'th_stars';
+const DAY = 86_400_000;
+const threadOf = (more: Partial<Thread> & { id: string }): Thread => ({
+  title: '',
+  state: 'open',
+  doing: false,
+  stopped: false,
+  nextAt: null,
+  waitFor: '',
+  updatedAt: AT,
+  results: 0,
+  unread: false,
+  ...more,
+});
+const STARS = threadOf({
+  id: SAMPLE_THREAD,
+  title: '冬の星の見ごろ',
+  doing: true,
+});
+const threadList = (): Thread[] => [
+  STARS,
+  threadOf({
+    id: 'th_home',
+    title: '年末の帰省の行き方',
+    nextAt: AT + 3_600_000,
+  }),
+  threadOf({ id: 'th_air', title: '加湿器の手入れ', state: 'waiting' }),
+  threadOf({
+    id: 'th_curry',
+    title: 'カレーの隠し味くらべ',
+    state: 'done',
+    updatedAt: AT - DAY,
+    results: 1,
+    unread: true,
+  }),
+  threadOf({
+    id: 'th_book',
+    title: '読みかけの本の続き',
+    state: 'done',
+    updatedAt: AT - 2 * DAY,
+    results: 1,
+  }),
+];
+const entry = (min: number, label: string, summary = '') => ({
+  at: AT - min * 60_000,
+  label,
+  summary,
+  outcome: 'ok' as const,
+});
+const LOG = [
+  entry(12, '検索', 'ふたご座流星群 観察 時間'),
+  entry(13, '検索', '12月 夜空 見やすい星'),
+  entry(13, '用事を開始'),
+];
+const detailOf = (done: boolean): ThreadDetail => ({
+  ...STARS,
+  doing: !done,
+  state: done ? 'done' : 'open',
+  from: [{ at: AT - 30 * 60_000, text: 'そういえば最近、星がきれいだよね' }],
+  log: done
+    ? [
+        entry(0, '完了'),
+        entry(1, 'ファイルに書き込み', '星の見ごろ.md'),
+        {
+          ...entry(4, '検索', '天気 週間（タイムアウト）'),
+          outcome: 'error' as const,
+        },
+        ...LOG,
+      ]
+    : LOG,
+  results: done
+    ? [
+        {
+          title: '今週の見ごろ',
+          kind: 'text',
+          text: 'いちばん見やすいのは木曜の 22 時ごろ。南の空にオリオン座、その左にシリウスが見えます。\n金曜からは雲が多い予報です。',
+        },
+        { title: '星の見ごろ.md', kind: 'file', text: '' },
+      ]
+    : [],
+});
+const doingNow = () =>
+  useLink.setState({
+    doing: { id: STARS.id, title: STARS.title, since: AT - 6 * 60_000 },
+  });
+const errands = (
+  list: Thread[],
+  enabled = true,
+  paused: 'month' | null = null,
+) =>
+  useSelf.setState({
+    self: { enabled, paused, limitUsd: 30 },
+    list,
+    load: 'ready',
+  });
+const thread = (done: boolean) => {
+  if (!done) doingNow();
+  useSelf.setState({
+    id: STARS.id,
+    open: detailOf(done),
+    openLoad: 'ready',
+  });
+};
 const trashed = () =>
   useTrash.setState({
     list: [
@@ -412,6 +523,10 @@ export const SAMPLES: Record<string, () => void> = {
   connect: () => useLink.setState({ status: 'none' }),
   welcome: () => useLink.setState({ welcome: true }),
   home: () => {},
+  doing: () =>
+    useLink.setState({
+      doing: { id: SAMPLE_THREAD, title: '冬の星の見ごろ', since: AT },
+    }),
   asleep: () => {
     presence({ state: 'sleeping', until: wake() });
     useChat.setState({ draft: '明日の朝、起こしてくれる？', draftRev: 1 });
@@ -587,6 +702,23 @@ export const SAMPLES: Record<string, () => void> = {
 
 // The other screens' states (start scenes with their own route, src/dev/startScene.ts).
 const SCREENS: Record<string, () => void> = {
+  self: () => {
+    doingNow();
+    errands(threadList());
+  },
+  selfpaused: () => errands(threadList().slice(1), true, 'month'),
+  selfoff: () =>
+    errands(
+      threadList().map((t) => ({
+        ...t,
+        doing: false,
+        stopped: t.id === STARS.id,
+      })),
+      false,
+    ),
+  selfempty: () => errands([]),
+  thread: () => thread(false),
+  threaddone: () => thread(true),
   undos,
   holds,
   jobs,

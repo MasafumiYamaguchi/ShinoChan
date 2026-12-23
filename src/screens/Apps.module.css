@@ -4,6 +4,10 @@
   padding: 0 var(--space-3);
 }
 
+.section {
+  flex-direction: column;
+}
+
 .job {
   flex-direction: column;
   margin-bottom: 14px;

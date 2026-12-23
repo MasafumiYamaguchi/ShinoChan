@@ -65,6 +65,7 @@ export function parseCanHeader(v) {
     else if (k === 'cost' && val === '1') can.cost = 1;
     else if (k === 'hold' && val === '1') can.hold = 1;
     else if (k === 'jobs' && val === '1') can.jobs = 1;
+    else if (k === 'self' && val === '1') can.self = 1;
     else if (part.trim()) return null;
   }
   return can;
@@ -82,7 +83,8 @@ export function readCan(v) {
       k !== 'undo' &&
       k !== 'cost' &&
       k !== 'hold' &&
-      k !== 'jobs'
+      k !== 'jobs' &&
+      k !== 'self'
     )
       return null;
   if (v.ui !== undefined && v.ui !== 'basic' && v.ui !== 'shino-1') return null;
@@ -93,6 +95,7 @@ export function readCan(v) {
   if (v.cost !== undefined && v.cost !== 1) return null;
   if (v.hold !== undefined && v.hold !== 1) return null;
   if (v.jobs !== undefined && v.jobs !== 1) return null;
+  if (v.self !== undefined && v.self !== 1) return null;
   return { ...v };
 }
 
@@ -287,6 +290,7 @@ export function createApps({
   const canCost = (device) => cans.get(device)?.cost === 1;
   const canHold = (device) => cans.get(device)?.hold === 1;
   const canJobs = (device) => cans.get(device)?.jobs === 1;
+  const canSelf = (device) => cans.get(device)?.self === 1;
   // The 0.5.0 confirm screen (sends=1) or the trust screen (trust=1) can show a send.
   const canSends = (device) =>
     cans.get(device)?.sends === 1 || cans.get(device)?.trust === 1;
@@ -487,6 +491,7 @@ export function createApps({
     canCost,
     canHold,
     canJobs,
+    canSelf,
     canSends,
     surfaces,
     writing: () => [...jobs.values()].some((j) => j.state === 'writing'),

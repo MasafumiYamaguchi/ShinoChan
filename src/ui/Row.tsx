@@ -17,6 +17,10 @@ type Props = {
   warn?: boolean;
   // At most this many lines of label.
   lines?: number;
+  // The sub line stays on one line.
+  subLines?: number;
+  // An unread dot before the chevron.
+  unread?: boolean;
   divider?: boolean;
   dividerInset?: number;
   // Tighter side padding (4px), for rows inside a sheet.
@@ -45,6 +49,8 @@ export function Row({
   trailing,
   warn = false,
   lines,
+  subLines,
+  unread = false,
   divider = false,
   dividerInset = 64,
   compact = false,
@@ -59,7 +65,9 @@ export function Row({
       className={`${styles.row} ${compact ? styles.compact : ''}`}
       accessibility-element={onTap ? true : undefined}
       accessibility-label={
-        onTap ? (selected ? `${label}、選択中` : label) : undefined
+        onTap
+          ? `${label}${selected ? '、選択中' : ''}${unread ? '、未読' : ''}`
+          : undefined
       }
       bindtap={onTap}
     >
@@ -77,11 +85,19 @@ export function Row({
         >
           {label}
         </text>
-        {sub ? <text className={styles.sub}>{sub}</text> : null}
+        {sub ? (
+          <text
+            text-maxline={subLines ? String(subLines) : undefined}
+            className={styles.sub}
+          >
+            {sub}
+          </text>
+        ) : null}
       </view>
       {value || chevron ? (
         <view className={styles.value}>
           {value ? <text className={styles.valueText}>{value}</text> : null}
+          {unread ? <view className={styles.dot} /> : null}
           {chevron ? (
             <Icon name="chevron-right" size="sm" color="ink-muted" />
           ) : null}
