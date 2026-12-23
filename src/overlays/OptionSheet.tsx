@@ -5,7 +5,7 @@ import {
   SheetRoot,
   SheetView,
 } from '@lynx-js/lynx-ui';
-
+import { useSheetScreen } from '../state/insets.js';
 import { Icon } from '../ui/Icon.js';
 import { Row } from '../ui/Row.js';
 import { FIT, useFloatingSurface } from './floating.js';
@@ -35,9 +35,11 @@ export function OptionSheet<T extends string>({
   onSelect,
   onClose,
 }: Props<T>) {
+  const screen = useSheetScreen();
   const surface = useFloatingSurface();
   return (
     <SheetRoot
+      {...screen}
       snapPoints={FIT}
       initialSnap={0}
       show={open}

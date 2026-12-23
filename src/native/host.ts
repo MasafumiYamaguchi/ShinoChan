@@ -10,6 +10,11 @@ export type HostProps = {
   safeAreaBottom: number;
   // The phone's own setting.
   theme: 'light' | 'dark';
+  // The desktop host (desktop/) pairs by itself: the page never asks for the 8 digits.
+  pairs?: boolean;
+  // The page's own size in Lynx px, where it is not the whole screen (a window on a PC).
+  windowWidth?: number;
+  windowHeight?: number;
 };
 
 declare module '@lynx-js/types' {
@@ -58,6 +63,8 @@ type HostModule = {
   listenBack(on: boolean): void;
   answerBack(id: number, handled: boolean): void;
   setBars(theme: string): void;
+  // Only where hostProps().pairs.
+  pair?(): void;
 };
 const hostModule = () => nativeModule<HostModule>('ShinoHost');
 
@@ -100,4 +107,9 @@ export function onShown(listener: (shown: boolean) => void): () => void {
 // when the app's theme is not the phone's.
 export function setBars(theme: 'light' | 'dark') {
   hostModule()?.setBars(theme);
+}
+
+// Pairs anew, by the host (再接続 on the desktop).
+export function pairByHost() {
+  hostModule()?.pair?.();
 }

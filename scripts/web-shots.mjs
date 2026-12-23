@@ -19,19 +19,16 @@ import {
 import { createServer, request } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 
-import { pluginReactLynx } from '@lynx-js/react-rsbuild-plugin';
-import { createRsbuild } from '@rsbuild/core';
 import { chromium } from 'playwright-core';
 
-import { artDefine } from './art.mjs';
+import { fontFaces } from '../desktop/pages.mjs';
 import { createDoor } from './fake-door.mjs';
-import { versionDefine } from './version.mjs';
+import { buildWeb, CORE } from './web-build.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, '.maestro-out', 'web');
 const PROBE = join(ROOT, '.probe', 'web');
 const DIST = join(ROOT, '.maestro-out', 'web-dist');
-const CORE = join(ROOT, 'node_modules/@lynx-js/web-core/dist/client_prod');
 const ASSETS = join(ROOT, 'src', 'assets');
 const SCENES = [
   'connect',
@@ -86,18 +83,7 @@ const TYPES = {
   '.wasm': 'application/wasm',
   '.ttf': 'font/ttf',
 };
-// The bundle's own font URLs do not load in a browser: give the families to the page.
-const FONTS = Object.entries({
-  400: 'Regular',
-  500: 'Medium',
-  700: 'Bold',
-  800: 'ExtraBold',
-})
-  .map(
-    ([weight, name]) =>
-      `@font-face{font-family:"ShinoRounded-${weight}";src:url("/fonts/MPLUSRounded1c-${name}.subset.ttf")}`,
-  )
-  .join('');
+const FONTS = fontFaces('/fonts/');
 const CUP = JSON.parse(
   readFileSync(join(ROOT, 'src', 'dev', 'cup.json'), 'utf8'),
 );
@@ -196,41 +182,8 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const rsbuild = await createRsbuild({
-  cwd: ROOT,
-  config: {
-    source: {
-      entry: { main: './src/index.tsx' },
-      // Scenes are for dev builds: those have somewhere to report the layout to.
-      define: {
-        ...artDefine(),
-        ...versionDefine(),
-        __PROBE_URL__: JSON.stringify(`${origin}/__probe`),
-      },
-    },
-    output: { distPath: { root: DIST } },
-    environments: { web: {} },
-    plugins: [
-      // As in rsbuild.config.ts.
-      pluginReactLynx({
-        defaultDisplayLinear: false,
-        enableCSSInheritance: true,
-        enableNewGesture: true,
-      }),
-    ],
-  },
-});
-await rsbuild.build();
-
-// The web platform's own lynx.fetch does not work (0.28): use the browser's. The bundle
-// is binary with lengths in it, so the new words take exactly as many bytes.
-const BUNDLE = join(DIST, 'main.web.bundle');
-const swap = (from, to) => {
-  if (from.length !== to.length) throw new Error('lengths differ');
-  const text = readFileSync(BUNDLE, 'latin1');
-  writeFileSync(BUNDLE, text.replaceAll(from, to), 'latin1');
-};
-swap('lynx.fetch(', ' (0,fetch)(');
+// Scenes are for dev builds: those have somewhere to report the layout to.
+await buildWeb({ dist: DIST, probeUrl: `${origin}/__probe` });
 
 const launch = async () => {
   try {

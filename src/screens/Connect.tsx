@@ -6,6 +6,7 @@ import { probe } from '../dev/probe.js';
 import { startPlace } from '../dev/startScene.js';
 import { codeDigits, groupCode } from '../door/address.js';
 import type { PairFailure } from '../door/client.js';
+import { hostProps, pairByHost } from '../native/host.js';
 import { useLink } from '../state/link.js';
 import { pairWords } from '../state/words.js';
 import { Avatar } from '../ui/Avatar.js';
@@ -54,6 +55,11 @@ export function Connect({ again = false }: { again?: boolean }) {
       for (const s of stop) s();
     };
   }, []);
+  // A host that pairs by itself: this screen only asks it to, and it shows its own.
+  const hosted = hostProps()?.pairs === true;
+  useEffect(() => {
+    if (hosted) pairByHost();
+  }, []);
 
   const ready =
     !asking &&
@@ -83,6 +89,8 @@ export function Connect({ again = false }: { again?: boolean }) {
     if (next.length === CODE_LENGTH && groupCode(next) !== value)
       writeInput(codeInput, groupCode(next));
   };
+
+  if (hosted) return <Screen>{null}</Screen>;
 
   return (
     <Screen bottom={keyboard > 0 ? keyboard + 8 : 34}>

@@ -3,6 +3,7 @@ import type { NodesRef } from '@lynx-js/types';
 
 import { probe } from '../dev/probe.js';
 import { ear } from '../native/ear.js';
+import { hostProps, listen } from '../native/host.js';
 import { jobHost } from '../native/job.js';
 import { pick } from '../native/pick.js';
 import { addFile } from '../overlays/AddSheet.js';
@@ -50,6 +51,17 @@ export function Composer() {
   }, [rev]);
   // The microphone belongs to the box that is on the screen.
   useEffect(() => endDictation, []);
+  // Enter on a PC (the desktop host sends it): what the send button does, when it can.
+  useEffect(() => {
+    if (!hostProps()) return;
+    return listen('shinoEnter', () => {
+      const chat = useChat.getState();
+      if (chat.phase === 'answering' || !canSend(chat, useLink.getState()))
+        return;
+      endDictation();
+      chat.send();
+    });
+  }, []);
 
   return (
     // ignore-focus: a tap on the button keeps the keyboard, for the next message.
@@ -80,6 +92,8 @@ export function Composer() {
         ) : null}
         <textarea
           ref={input}
+          // The desktop host finds the message box by it.
+          id="composer"
           className={styles.field}
           placeholder={
             hearing

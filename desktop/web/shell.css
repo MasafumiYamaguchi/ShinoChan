@@ -1,0 +1,64 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "ShinoRounded-400", sans-serif;
+}
+
+/* A wide window: the phone's page in the middle, its own colour at the sides. */
+lynx-view {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: 100%;
+  margin: 0 auto;
+}
+
+.connect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.connect p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.connect .face {
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+}
+
+.connect .big {
+  font-family: "ShinoRounded-700", sans-serif;
+  font-size: 17px;
+}
+
+.connect .cause {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.connect button {
+  margin-top: 12px;
+  padding: 14px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font:
+    16px "ShinoRounded-700",
+    sans-serif;
+  cursor: pointer;
+}

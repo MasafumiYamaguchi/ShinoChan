@@ -8,8 +8,9 @@ import { useEffect } from '@lynx-js/react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
+import { hostProps } from '../native/host.js';
 import { loadDays, useBook } from '../state/book.js';
-import { useInsets } from '../state/insets.js';
+import { useInsets, useSheetScreen } from '../state/insets.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { dayLabel, isHere } from '../state/words.js';
@@ -25,6 +26,9 @@ const FIT = ['fit'];
 // the settings. There is one conversation, so there is no "new" one and no titles: the
 // past goes by its days. Without a link there is only her and the settings.
 export function Drawer() {
+  const screen = useSheetScreen();
+  // The desktop host cannot open them.
+  const hosted = hostProps()?.pairs === true;
   const open = useUi((s) => s.drawer);
   const setOpen = useUi((s) => s.setDrawer);
   const status = useLink((s) => s.status);
@@ -47,6 +51,7 @@ export function Drawer() {
 
   return (
     <SheetRoot
+      {...screen}
       side="left"
       snapPoints={FIT}
       initialSnap={0}
@@ -101,7 +106,7 @@ export function Drawer() {
                   onTap={() => go('/companion')}
                 />
               ) : null}
-              {linked && hasApps ? (
+              {linked && hasApps && !hosted ? (
                 <NavRow
                   icon="sparkle"
                   label="道具箱"

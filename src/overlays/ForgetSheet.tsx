@@ -9,6 +9,7 @@ import { useRef, useState } from '@lynx-js/react';
 
 import { clip } from '../native/clip.js';
 import { type ForgetAnswer, forget } from '../state/book.js';
+import { useSheetScreen } from '../state/insets.js';
 import { lostWords } from '../state/words.js';
 import { Button } from '../ui/Button.js';
 import styles from './AskSheet.module.css';
@@ -56,6 +57,7 @@ export function ForgetSheet({
   asked: Pressed | null;
   onClose: () => void;
 }) {
+  const screen = useSheetScreen();
   const surface = useFloatingSurface();
   // How it went with the one it is about: a late answer is not the next one's.
   const [went, setWent] = useState<{
@@ -100,6 +102,7 @@ export function ForgetSheet({
 
   return (
     <SheetRoot
+      {...screen}
       snapPoints={FIT}
       initialSnap={0}
       show={open}

@@ -9,6 +9,7 @@ import { useState } from '@lynx-js/react';
 
 import type { AppInfo } from '../door/client.js';
 import { openApp, previousApp, removeApp } from '../state/apps.js';
+import { useSheetScreen } from '../state/insets.js';
 import { Button } from '../ui/Button.js';
 import styles from './AskSheet.module.css';
 import { FIT, useFloatingSurface } from './floating.js';
@@ -25,6 +26,7 @@ export function AppSheet({
   app: AppInfo | null;
   onClose: () => void;
 }) {
+  const screen = useSheetScreen();
   const surface = useFloatingSurface();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,6 +48,7 @@ export function AppSheet({
 
   return (
     <SheetRoot
+      {...screen}
       snapPoints={FIT}
       initialSnap={0}
       show={open}

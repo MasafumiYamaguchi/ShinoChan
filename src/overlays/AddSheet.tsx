@@ -10,6 +10,7 @@ import { useEffect } from '@lynx-js/react';
 
 import { type PickRefusal, pick } from '../native/pick.js';
 import { attach, showPhoto } from '../state/chat.js';
+import { useSheetScreen } from '../state/insets.js';
 import { tellMe, useUi } from '../state/ui.js';
 import { Row } from '../ui/Row.js';
 import { FIT, useFloatingSurface } from './floating.js';
@@ -35,6 +36,7 @@ async function addPhoto() {
 
 // What to add to the message: a picture for her to see, or a text file's words.
 export function AddSheet() {
+  const screen = useSheetScreen();
   const open = useUi((s) => s.sheet === 'add');
   const setSheet = useUi((s) => s.setSheet);
   const surface = useFloatingSurface();
@@ -48,6 +50,7 @@ export function AddSheet() {
   );
   return (
     <SheetRoot
+      {...screen}
       snapPoints={FIT}
       initialSnap={0}
       show={open}

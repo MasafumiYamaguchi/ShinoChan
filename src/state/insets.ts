@@ -15,4 +15,17 @@ const read = () => {
 };
 
 export const useInsets = create(read);
-export const readInsets = () => useInsets.setState(read());
+export const readInsets = () => {
+  useInsets.setState(read());
+  useSheetScreen.setState(readScreen(), true);
+};
+
+// The sheets (lynx-ui) size themselves by the screen's size, which in a PC's window is the
+// monitor's: the host says the window's. Nothing on a phone.
+const readScreen = (): { screenWidth?: number; screenHeight?: number } => {
+  const props = hostProps();
+  return props?.windowWidth && props.windowHeight
+    ? { screenWidth: props.windowWidth, screenHeight: props.windowHeight }
+    : {};
+};
+export const useSheetScreen = create(readScreen);

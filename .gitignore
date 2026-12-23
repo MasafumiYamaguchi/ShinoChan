@@ -19,6 +19,7 @@ desktop.ini
 node_modules/
 dist/
 dist-door/
+dist-desktop/
 build/
 .expo/
 coverage/
