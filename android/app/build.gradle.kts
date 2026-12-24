@@ -51,8 +51,8 @@ android {
         applicationId = "dev.shinochan.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.8.1"
+        versionCode = 10
+        versionName = "0.9.0"
         // The device check of the mini-apps (src/androidTest), debug builds only.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones. Lynx's svg and markdown renderers have no x86_64 build, so the emulator

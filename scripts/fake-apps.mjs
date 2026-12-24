@@ -61,6 +61,7 @@ export function parseCanHeader(v) {
     else if (k === 'apps' && val === '1') can.apps = 1;
     else if (k === 'sends' && val === '1') can.sends = 1;
     else if (k === 'trust' && val === '1') can.trust = 1;
+    else if (k === 'approve' && val === '1') can.approve = 1;
     else if (k === 'undo' && val === '1') can.undo = 1;
     else if (k === 'cost' && val === '1') can.cost = 1;
     else if (k === 'hold' && val === '1') can.hold = 1;
@@ -80,6 +81,7 @@ export function readCan(v) {
       k !== 'apps' &&
       k !== 'sends' &&
       k !== 'trust' &&
+      k !== 'approve' &&
       k !== 'undo' &&
       k !== 'cost' &&
       k !== 'hold' &&
@@ -91,6 +93,7 @@ export function readCan(v) {
   if (v.apps !== undefined && v.apps !== 1) return null;
   if (v.sends !== undefined && v.sends !== 1) return null;
   if (v.trust !== undefined && v.trust !== 1) return null;
+  if (v.approve !== undefined && v.approve !== 1) return null;
   if (v.undo !== undefined && v.undo !== 1) return null;
   if (v.cost !== undefined && v.cost !== 1) return null;
   if (v.hold !== undefined && v.hold !== 1) return null;
