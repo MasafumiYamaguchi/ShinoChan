@@ -49,7 +49,15 @@ const fonts = join(ROOT, 'src', 'assets', 'fonts');
 for (const name of readdirSync(fonts))
   if (/\.(ttf|txt)$/.test(name))
     copyFileSync(join(fonts, name), join(WEB, 'fonts', name));
-for (const name of ['modules.js', 'app.js', 'connect.js', 'shell.css'])
+for (const name of [
+  'modules.js',
+  'app.js',
+  'connect.js',
+  'shell.css',
+  'room.js',
+  'room-core.js',
+  'room.css',
+])
   copyFileSync(join(ROOT, 'desktop', 'web', name), join(WEB, name));
 copyFileSync(
   join(ROOT, 'src', 'styles', 'tokens.css'),

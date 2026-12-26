@@ -77,6 +77,15 @@ const MODULES = {
   ShinoJob: (host) => ({
     press: (id, what, done) => host.later('press', [id, what], done, lost),
   }),
+  // The window itself draws the room (room.js).
+  ShinoRoom: (host) => ({
+    open(theme) {
+      host.later('open', [theme], () => {}, []);
+    },
+    close() {
+      host.later('close', [], () => {}, []);
+    },
+  }),
 };
 
 export default (_modules, _call, { initData }) => MODULES[name](api(initData));

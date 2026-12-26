@@ -21,7 +21,8 @@ electron dist-desktop --state-dir <絶対パス> [--port 47100] [--dev]
 - 窓の http の要求は、すべて主プロセスが答える。`http://127.0.0.1:<port>` の画面と部品、`/v1/…` の中継、`/desk/api/…` だけで、ほかは断る。
 - `/v1` の中継は、`Origin`・`Referer`・`Cookie`・確認の印を落とし、`Authorization` を本物の合い鍵に差し替える。`/v1/pair` はページから呼べない。
 - 合い鍵は `safeStorage` で暗号化して state-dir に置き、ページには渡さない（ページが持つのは代わりの `desktop`）。
-- モジュール: `ShinoHost`・`ShinoKeep`・`ShinoClip`・`ShinoPick`・`ShinoUndo`・`ShinoCost`・`ShinoHold`・`ShinoJob`。確認の印 `X-Shino-Surface: confirm` を付けるのは主プロセスだけ。道具・送る前の確認・信頼画面・通知・音声入力・リマインドは無い（画面にも出ない）。
+- モジュール: `ShinoHost`・`ShinoKeep`・`ShinoClip`・`ShinoPick`・`ShinoUndo`・`ShinoCost`・`ShinoHold`・`ShinoJob`・`ShinoRoom`。確認の印 `X-Shino-Surface: confirm` を付けるのは主プロセスだけ。道具・送る前の確認・信頼画面・通知・音声入力・リマインドは無い（画面にも出ない）。
+- しのの部屋（`docs/connection.md` の「部屋を見る」）は、窓いっぱいに重ねた層（`web/room.js`）が `<canvas>` に描く。電文の読み方と拡大の計算は `web/room-core.js`。ホイールで拡大（1〜6 倍）、ドラッグで動かす、ダブルクリックで戻す、Esc か 戻る（‹）で閉じる（下の画面は戻らない）。最小化している間はつながない。下の画面は開いている間 `inert`。
 - Enter で送る、Shift+Enter で改行（日本語入力の変換中は送らない）、Esc で戻る。幅が 760px を超える窓では、中央に 760px で出す。
 - 画面の「再接続」は、数字を打たずにつなぎ直す。
 - 送る前の確認（信頼画面）が無いので、PC の「承認待ち」でないメールの送信は、ここではできない。

@@ -25,6 +25,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var view: LynxView
     private lateinit var ear: Ear
     private lateinit var apps: AppHost
+    private lateinit var room: RoomHost
+
+    // Which of the boxes over the page hide it from accessibility.
+    private var appCovers = false
+    private var roomCovers = false
     private lateinit var trust: TrustHost
     private var props: HostProps? = null
     private var keyboard = false
@@ -57,16 +62,29 @@ class MainActivity : ComponentActivity() {
             AppDoor(HttpService.client) { Link.of(notify.keep) },
             toPage = { event, args -> send(event, *args) },
             cover = { on ->
-                view.importantForAccessibility =
-                    if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                appCovers = on
+                covered()
             },
         )
+        // After the apps' back too: only one of the two is ever open.
+        room = RoomHost(
+            this,
+            root,
+            RoomDoor(HttpService.client) { Link.of(notify.keep) },
+            appsShut = apps::giveWay,
+            cover = { on ->
+                roomCovers = on
+                covered()
+            },
+        )
+        apps.beforeShow = room::close
         val remind = RemindAsk(this)
         val sendDoor = SendDoor(HttpService.client) { Link.of(notify.keep) }
         trust = TrustHost(
             this,
             sendDoor,
             apps,
+            room,
             toPage = { message -> send("shinoTrust", message) },
             openOnPage = { kind, id -> runOnUiThread { if (props != null) send("shinoOpenTrust", kind, id) } },
             fallback = { id -> runOnUiThread { if (!isFinishing) startActivity(SendActivity.intent(this, id)) } },
@@ -84,6 +102,7 @@ class MainActivity : ComponentActivity() {
             registerModule("ShinoPick", PickModule::class.java, pickers)
             registerModule("ShinoNotify", NotifyModule::class.java, NotifyModule.Calls(notify.registrar, ask))
             registerModule("ShinoApps", AppsModule::class.java, AppsModule.Calls(apps, remind))
+            registerModule("ShinoRoom", RoomModule::class.java, room)
             registerModule("ShinoSends", SendsModule::class.java, SendsModule.Calls(::openSend))
             registerModule("ShinoTrust", TrustModule::class.java, trust)
             registerModule("ShinoUndo", UndoModule::class.java, UndoHost(sendDoor))
@@ -127,6 +146,11 @@ class MainActivity : ComponentActivity() {
             }
             insets
         }
+    }
+
+    private fun covered() {
+        view.importantForAccessibility =
+            if (appCovers || roomCovers) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
     // A box whose keyboard was put away keeps its focus, and Android may bring the keyboard
@@ -252,12 +276,15 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         view.onEnterForeground()
         Front.activity = this
+        room.start()
         shown(true)
     }
 
     override fun onStop() {
         // The microphone is never on while the app is out of sight.
         ear.cancel()
+        // Her room is not watched out of sight.
+        room.stop()
         if (Front.activity === this) Front.activity = null
         shown(false)
         view.onEnterBackground()
@@ -266,6 +293,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         trust.destroy()
+        room.close()
         apps.destroy()
         view.destroy()
         super.onDestroy()

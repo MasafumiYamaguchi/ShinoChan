@@ -527,6 +527,7 @@ export const SAMPLES: Record<string, () => void> = {
     useLink.setState({
       doing: { id: SAMPLE_THREAD, title: '冬の星の見ごろ', since: AT },
     }),
+  roomwork: () => useLink.setState({ room: { working: true } }),
   asleep: () => {
     presence({ state: 'sleeping', until: wake() });
     useChat.setState({ draft: '明日の朝、起こしてくれる？', draftRev: 1 });

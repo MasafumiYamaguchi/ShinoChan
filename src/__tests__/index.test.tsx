@@ -112,6 +112,7 @@ test('each state of the conversation says what it is', () => {
     welcome: ['接続しました', 'さあ、始めましょう'],
     home: ['オンライン'],
     doing: ['冬の星の見ごろを進めています'],
+    roomwork: ['部屋で作業中'],
     asleep: ['おやすみ中です', '朝 8:00 に再開', 'おやすみ中'],
     starting: ['PC が起動処理中です', '起動中'],
     unreachable: ['PC に接続できません', '再接続中', 'オフライン'],

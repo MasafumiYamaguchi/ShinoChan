@@ -43,6 +43,9 @@ class AppHost(
     private val gate = SendGate.shared
     private val back = activity.onBackPressedDispatcher.addCallback(activity, false) { closeSoon("back") }
 
+    // An app is about to be shown: what else is over the page goes (MainActivity).
+    var beforeShow: () -> Unit = {}
+
     // The app that is open (main thread only).
     private class Open(
         val app: AppDoc,
@@ -82,6 +85,12 @@ class AppHost(
     fun shut() {
         ++asking
         closeSoon("trust")
+    }
+
+    // Her room's screen opens: the same, told as 'other'.
+    fun giveWay() {
+        ++asking
+        closeSoon("other")
     }
 
     // Called from the JS thread. done: an OpenResult of src/native/apps.ts.
@@ -138,6 +147,7 @@ class AppHost(
         // One still closing goes now.
         close("other")
         if (blocked) return
+        beforeShow()
         val dark = theme == "dark"
         val bg = Color.parseColor(if (dark) "#161517" else "#f7f6f4")
         val ink = Color.parseColor(if (dark) "#f2f0f3" else "#1f1d21")

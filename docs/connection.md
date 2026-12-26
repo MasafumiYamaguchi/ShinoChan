@@ -14,7 +14,7 @@
 | 道 | 中身 | 返り |
 |---|---|---|
 | `POST /v1/pair` | `{code, deviceName}` | 200 `{token, deviceId}`／403 `wrong`（数字が違う）／429（数字が出ていない・期限切れ・5 回まちがえた）／409 `full`（8 台つないでいる） |
-| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?, notices?, push?, pushReason?, apps?}`。`pictures: true` のときだけ写真を受ける。`notices`・`push` は下の「通知」、`apps` は「道具」 |
+| `GET /v1/state` | — | `{state: 'ready'｜'busy'｜'starting'｜'sleeping', until?, activeTurnId?, pictures?, notices?, push?, pushReason?, apps?, doing?, room?}`。`pictures: true` のときだけ写真を受ける。`notices`・`push` は下の「通知」、`apps` は「道具」、`doing` は「用事」、`room` は「部屋を見る」 |
 | `POST /v1/turns` | `{clientTurnId, text, picture?, action?, app?, can?}`（`text` は 2,000 文字まで） | 202 `{turnId}`／200（同じ `clientTurnId`）／409 `busy`／413／415 `no_pictures`／423 `sleeping`／503 `starting` |
 | `GET /v1/turns/:id/events?after=n&shown=0` | n より後の事象。無ければ 8 秒まで待つ。`shown=0` はアプリが画面に出ていないとき（無ければ 1） | 200 `{events, next, done}`／404（分からない）／410（もう無い） |
 | `POST /v1/turns/:id/cancel` | — | 202／200（もう終わっている） |
@@ -213,6 +213,31 @@
 - 1 件の画面: ［止める］（停止中・完了は［再開］）と［削除］（1 度たずねる）、成果・きっかけ・記録（新しい順）、返信の欄。返信は 200 で欄を空にし、失敗したら文を残す。記録の行は「label: summary」。`error`・`denied` は後ろに「— 失敗」「— 拒否」を付け、`summary` の末尾の（…）は原因としてその後ろに回す。
 - 進めている用事がある間は、開いている一覧・1 件を 5 秒ごとに取り直す。
 - 失敗の言葉: 404 `no_route`「PC 側で用事の機能が無効です（HTTP 404 no_route）」（古い PC）／404 `unknown`／409 `state`／503 `starting`／401／通信失敗の原因。
+
+### 部屋を見る
+
+しのの部屋の画面を見るだけの機能。操作はしない（キーもポインターも送らない）。画面はメニューの「しのの部屋」と、部屋で作業中のときの名前の下の「部屋で作業中」から開く。描くのはホストで、ページは絵を持たない（`ShinoRoom.open(theme)`・`close()`）。
+
+- `can.room: 1`（`X-Shino-Can` では `room=1`）。`ShinoRoom` のあるホストだけが言う。
+- `GET /v1/state` の `room?: {working: boolean}`: `room=1` を言った端末にだけ、かつ PC に設定があるときだけ出る（`starting` の間は無い）。`working` は部屋の仕事が動いている間 true（待ちは false）。形が違うものは無いのと同じ。
+- 「部屋で作業中」は、`working` が true で `doing` が無く、ほかの状態なら「オンライン」のときだけ。
+- `GET /v1/room/screen`: Bearer が要る。眠っている間も回の途中も答える。
+  - 断り（JSON `{error}`）: 404 `no_route`（`can.room` でない・設定なし）／503 `starting`／429 `room_busy`（同時に 3 本まで）／502 `room_unreachable`（つながらない・10 秒）／502 `room_auth`（パスワード違い）
+  - 200 `application/octet-stream`、`cache-control: no-store`、長さなし。電文の列で、どれも `u8 type, u32 length, payload`（big-endian）。
+
+| type | payload | 意味 |
+|---|---|---|
+| 1 size | `u16 w, u16 h` | 最初に 1 つ、大きさが変わったときも。絵は消して作り直す |
+| 2 rect | `u16 x, u16 y`、続けて PNG（RGB 8bit） | その場所に描く |
+| 3 frame | なし | 1 枚分が揃った（ここで画面に出す） |
+| 4 ping | なし | 10 秒ごと（絵が動かなくても） |
+| 5 end | ASCII の理由 `lost`｜`closing`｜`removed` | この後に閉じる |
+
+- 知らない type は読み飛ばす。`length` は 16 MiB まで（超えたら切る）。
+- アプリは 25 秒何も来なければ切れたとみなす。見ている途中で切れたら 2 秒後に 1 回だけ自分でつなぎ直し、だめなら［再試行］を出す（`removed` はつなぎ直さない）。
+- 画面を閉じる・隠す（最小化、裏へ回る）と要求をやめる。PC はそれで接続を閉じる。戻ったらつなぎ直す。
+- 失敗の言葉は原因ごとに 1 つ: `room_unreachable`「部屋につながりません（room_unreachable）」、`room_auth`「部屋のパスワードが違います（room_auth）」、`room_busy`「ほかの画面で開いています（429）」、404「この PC では部屋を見られません（404）」、503「しのは起動中です（503）」、401「接続が解除されました（401）」、通信の失敗・`end`「接続が切れました」。
+- 偽のサーバー（`scripts/fake-room.mjs`）は作り物の画面を流す。文の頭の `room`・`roomwork`・`roombusy`・`roomauth`・`roomlost` で状態を変える。`--no-room` は機能の無い PC。
 
 ### 道具箱のごみ箱（R3）
 

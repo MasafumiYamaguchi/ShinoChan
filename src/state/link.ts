@@ -18,6 +18,7 @@ import { holdHost } from '../native/hold.js';
 import { jobHost } from '../native/job.js';
 import { keep } from '../native/keep.js';
 import { notify } from '../native/notify.js';
+import { roomHost } from '../native/room.js';
 import { sends } from '../native/sends.js';
 import { trust } from '../native/trust.js';
 import { undoHost } from '../native/undo.js';
@@ -52,6 +53,8 @@ type LinkState = {
   sends: { waiting: number } | null;
   // The errand she is on now.
   doing: Doing | null;
+  // Her room's screen: null when the PC offers none.
+  room: { working: boolean } | null;
   // Just paired: the "connected" screen is up.
   welcome: boolean;
   presence: LinkPresence;
@@ -118,6 +121,7 @@ export const useLink = create<LinkState>((set) => ({
   apps: null,
   sends: null,
   doing: null,
+  room: null,
   welcome: false,
   presence: { state: 'ready' },
 
@@ -148,6 +152,8 @@ export const phoneCan = (): Can => ({
   ui: 'shino-1',
   // Her errands are drawn here; nothing of the host's is needed for them.
   self: 1,
+  // Her room's screen is the host's to draw: only where it has the module.
+  ...(roomHost.available ? { room: 1 } : {}),
   ...(apps.canOpen() ? { apps: 1 } : {}),
   ...(sends.available ? { sends: 1 } : {}),
   ...(trust.available ? { trust: 1 } : {}),
@@ -180,6 +186,7 @@ function open(base: string, { place, token }: Kept, welcome: boolean) {
     apps: null,
     sends: null,
     doing: null,
+    room: null,
     welcome,
     presence: { state: 'ready' },
   }));
@@ -231,11 +238,14 @@ export function forgetLink(of: Door | null) {
   watch++;
   door = null;
   ownTurn = false;
+  // Her room's screen over the page goes with the link.
+  roomHost.close();
   useLink.setState({
     status: 'removed',
     welcome: false,
     pictures: false,
     strayTurn: null,
+    room: null,
   });
   void keep.remove(KEPT);
   checkNow();
@@ -274,6 +284,7 @@ async function keepWatch(mine: number) {
           const appsNow = answer.apps;
           const sendsNow = answer.sends;
           const doingNow = answer.doing ?? null;
+          const roomNow = answer.room ?? null;
           reached(presence);
           if (push) notify.retry();
           const now = useLink.getState();
@@ -284,7 +295,8 @@ async function keepWatch(mine: number) {
             JSON.stringify(now.push) !== JSON.stringify(push) ||
             JSON.stringify(now.apps) !== JSON.stringify(appsNow) ||
             JSON.stringify(now.sends) !== JSON.stringify(sendsNow) ||
-            JSON.stringify(now.doing) !== JSON.stringify(doingNow)
+            JSON.stringify(now.doing) !== JSON.stringify(doingNow) ||
+            JSON.stringify(now.room) !== JSON.stringify(roomNow)
           )
             useLink.setState({
               pictures,
@@ -294,6 +306,7 @@ async function keepWatch(mine: number) {
               apps: appsNow,
               sends: sendsNow,
               doing: doingNow,
+              room: roomNow,
             });
           wait =
             presence.state === 'ready'

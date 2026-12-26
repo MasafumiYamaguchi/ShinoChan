@@ -2,7 +2,7 @@
 // For building the client and for trying the network path from a phone (spikes/door).
 //
 //   node scripts/fake-door.mjs [--port 47100] [--trial] [--no-notify] [--no-apps] [--no-sends]
-//                              [--no-trust] [--no-cost]
+//                              [--no-trust] [--no-cost] [--no-room]
 //
 // Listens on 127.0.0.1 only. To reach it from a phone, put a private tunnel in front
 // (docs/connection.md). Prints an 8-digit pairing code, good for one pairing within
@@ -74,6 +74,11 @@
 //   self, selfmonth, selfday   her errands (scripts/fake-self.mjs; GET /v1/threads, GET and
 //             POST /v1/threads/{id}, POST /v1/self, and `doing` in /v1/state; only for a phone
 //             that said self=1, any other is told 404 no_route).
+//   room, roomwork, roombusy, roomauth, roomlost   her room's screen (scripts/fake-room.mjs;
+//             GET /v1/room/screen and `room` in /v1/state, only for a phone that said room=1).
+//             room: as at the start; roomwork: she works there; roombusy: 429 from now;
+//             roomauth: 502 room_auth; roomlost: the screens being watched end (lost) and
+//             502 room_unreachable from now. --no-room: a PC without it (404).
 //
 // Extra routes under /__spike are for the network trial only.
 import {
@@ -103,6 +108,7 @@ import {
 import { createCost } from './fake-cost.mjs';
 import { createHolds } from './fake-hold.mjs';
 import { createJobs } from './fake-jobs.mjs';
+import { createRoom } from './fake-room.mjs';
 import { createSelf } from './fake-self.mjs';
 import { createSends } from './fake-sends.mjs';
 import { createUndos } from './fake-undo.mjs';
@@ -618,6 +624,8 @@ export function createDoor({
   cost = true,
   // false: a PC with mails to confirm but no trust route (0.5.0's SendActivity only).
   trust = true,
+  // false: a PC that offers no room's screen.
+  room = true,
   // How long the fake writer takes to make an app.
   appWriteMs = 8_000,
   // How long a reply waits to be read on screen before it is kept as a notice.
@@ -698,6 +706,12 @@ export function createDoor({
     log,
     canSelf: (device) => fakeApps.canSelf(device),
   });
+  const fakeRoom = createRoom({
+    HttpError,
+    log,
+    enabled: room,
+    canRoom: (device) => fakeApps.canRoom(device),
+  });
   const fakeCost = createCost({
     HttpError,
     readJson,
@@ -725,7 +739,11 @@ export function createDoor({
         state: MOOD[word],
         until: Date.now() + (n ? Number(n) : 20) * 1000,
       };
-    if (word === 'unpair') devices.clear();
+    if (word === 'unpair') {
+      devices.clear();
+      fakeRoom.end('removed');
+    }
+    fakeRoom.forWord(text);
     if (sends) fakeSends.make(text);
     fakeUndos.noticeFor(text);
     fakeHolds.noticeFor(text);
@@ -812,7 +830,8 @@ export function createDoor({
       key === 'GET /v1/holds' ||
       key === 'GET /v1/jobs' ||
       url.pathname.startsWith('/v1/threads') ||
-      url.pathname === '/v1/self'
+      url.pathname === '/v1/self' ||
+      url.pathname === '/v1/room/screen'
     )
       fakeApps.tell(device, parseCanHeader(req.headers['x-shino-can']));
     if (key === 'GET /v1/state')
@@ -826,6 +845,10 @@ export function createDoor({
               : { state: mood?.state ?? 'ready' }),
           pictures: true,
           ...(fakeSelf.doing(device) ? { doing: fakeSelf.doing(device) } : {}),
+          // Not while starting, as the real one.
+          ...(moodNow()?.state !== 'starting' && fakeRoom.state(device)
+            ? { room: fakeRoom.state(device) }
+            : {}),
           ...(notify ? { notices: unseen(device), push: 'on' } : {}),
           ...(apps ? { apps: { writing: fakeApps.writing() } } : {}),
           ...(sends && fakeApps.canSends(device)
@@ -1028,6 +1051,10 @@ export function createDoor({
       const answer = await fakeSelf.route(req, url, key, device);
       if (answer) return answer;
     }
+    if (
+      fakeRoom.route(res, key, device, moodNow()?.state === 'starting') === true
+    )
+      return null;
     if (cost) {
       const answer = await fakeCost.route(req, url, key);
       if (answer) return answer;
@@ -1198,7 +1225,9 @@ export function createDoor({
     try {
       const answer = await route(req, url, res);
       if (answer === null) {
-        log(`${req.method} ${url.pathname} dropped`);
+        log(
+          `${req.method} ${url.pathname} ${res.headersSent ? 'streaming' : 'dropped'}`,
+        );
         return;
       }
       [status, body] = answer;
@@ -1230,6 +1259,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const sends = !process.argv.includes('--no-sends');
   const trust = !process.argv.includes('--no-trust');
   const cost = !process.argv.includes('--no-cost');
+  const room = !process.argv.includes('--no-room');
   const { server, code } = createDoor({
     trial,
     notify,
@@ -1237,6 +1267,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     sends,
     trust,
     cost,
+    room,
   });
   server.listen(port, '127.0.0.1', () => {
     console.log(`fake door: http://127.0.0.1:${port}`);

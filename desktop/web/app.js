@@ -1,5 +1,7 @@
 // The desktop shell around the app's own page: it gives the app its host (globalProps and
 // native modules) and turns the PC's keys and window into what a phone would say.
+import { createRoom } from './room.js';
+
 const config = JSON.parse(document.getElementById('config').textContent);
 // Properties set before the element is defined would be lost.
 await customElements.whenDefined('lynx-view');
@@ -21,6 +23,7 @@ const modules = [
   'ShinoCost',
   'ShinoHold',
   'ShinoJob',
+  'ShinoRoom',
 ];
 view.nativeModulesMap = Object.fromEntries(
   modules.map((m) => [m, `${location.origin}/desk/modules.js?m=${m}`]),
@@ -59,7 +62,10 @@ const shell = {
   theme: (theme) => change({ theme }),
   // The app's own choice, for the sides of a wide window.
   bars: paint,
+  room: (theme) => room.open(theme),
+  roomClose: () => room.close(),
   shown(on) {
+    room.shown(on);
     view.sendGlobalEvent('shinoShown', [on]);
   },
   focused: () => focusBox(),
@@ -91,6 +97,8 @@ function focusBox() {
   if (!at || at === document.body || at === view) composer()?.focus();
 }
 window.addEventListener('focus', focusBox);
+// Her room, over the page.
+const room = createRoom({ view, focused, focusBox });
 
 window.addEventListener(
   'keydown',
@@ -98,7 +106,12 @@ window.addEventListener(
     // An IME's Enter and Escape are its own.
     if (e.isComposing || e.keyCode === 229) return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && room.isOpen()) {
+      // The layer's alone: the page beneath does not go back.
+      e.preventDefault();
+      e.stopPropagation();
+      room.close();
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       view.sendGlobalEvent('shinoBack', [++back]);
     } else if (

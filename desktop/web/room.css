@@ -1,0 +1,125 @@
+/* The room's viewer (room.js): over the whole window, the app's page beneath. It looks as the
+   app's other screens do: TopBar, Blank and Button of src/ui. */
+.room {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding-top: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.room-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 8px;
+}
+
+.room-title {
+  flex: 1;
+  margin: 0 44px 0 0;
+  text-align: center;
+  font:
+    17px / 24px "ShinoRounded-700",
+    sans-serif;
+}
+
+.room-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.room-back svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.room-back:focus-visible,
+.room-retry:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.room-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.room-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.room-screen:active {
+  cursor: grabbing;
+}
+
+.room-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.room-state[hidden],
+.room-retry[hidden] {
+  display: none;
+}
+
+.room-words {
+  margin: 0;
+  color: var(--ink-muted);
+  font:
+    14px / 22px "ShinoRounded-500",
+    sans-serif;
+}
+
+.over .room-words {
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.room-retry {
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font:
+    15px / 1 "ShinoRounded-700",
+    sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}

@@ -34,6 +34,8 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // a turn while it is busy (202, queued) instead of answering 409 busy, and lists the jobs (J1).
 // self: the page draws her errands (「しのの用事」), so the PC says what she is doing and
 // answers /v1/threads and /v1/self.
+// room: the host shows her room's screen (ShinoRoom), so the PC says `room` in the state and
+// answers /v1/room/screen (「部屋を見る」).
 export type Can = {
   ui?: 'basic' | 'shino-1';
   apps?: 1;
@@ -45,6 +47,7 @@ export type Can = {
   hold?: 1;
   jobs?: 1;
   self?: 1;
+  room?: 1;
 };
 export const canHeader = (can: Can): string =>
   [
@@ -58,6 +61,7 @@ export const canHeader = (can: Can): string =>
     can.hold ? 'hold=1' : '',
     can.jobs ? 'jobs=1' : '',
     can.self ? 'self=1' : '',
+    can.room ? 'room=1' : '',
   ]
     .filter((x) => x)
     .join(';');
@@ -212,6 +216,9 @@ export type StateAnswer = {
   sends: { waiting: number } | null;
   // The errand she is on now (can self=1); left out when there is none.
   doing?: Doing;
+  // Her room can be looked into (can room=1), and whether she works in it now. Left out
+  // when the PC says nothing of it.
+  room?: { working: boolean };
 };
 
 export type PushReason = 'no_key' | 'unhealthy';
@@ -1567,6 +1574,13 @@ function noApps(r: Raw): NoApps {
 }
 const unknownApp = (r: Raw) => r.status === 404 && r.body.error === 'unknown';
 
+// Anything but {working: boolean} is the same as nothing.
+function room(value: unknown): { room?: { working: boolean } } {
+  if (typeof value !== 'object' || value === null) return {};
+  const { working } = value as { working?: unknown };
+  return typeof working === 'boolean' ? { room: { working } } : {};
+}
+
 const doing = (v: unknown): { doing?: Doing } => {
   const d = readDoing(v);
   return d ? { doing: d } : {};
@@ -1674,6 +1688,7 @@ export function openDoor(
             ? { waiting: count(record(r.body.sends).waiting) }
             : null,
         ...doing(r.body.doing),
+        ...room(r.body.room),
       });
       if (removed(r)) return 'removed';
       if (r.status === 503 && r.body.error === 'starting')

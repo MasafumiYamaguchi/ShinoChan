@@ -40,6 +40,15 @@ object Page {
         }
     }
 
+    // One of the packed fonts, for a view of the host's own that looks as the page does.
+    fun font(context: Context, family: String): Typeface? {
+        val assets = context.assets
+        val files = runCatching { assets.list("$ROOT/$FONTS") }.getOrNull().orEmpty().toList()
+        return fontFile(family, files)?.let {
+            runCatching { Typeface.createFromAsset(assets, "$ROOT/$FONTS/$it") }.getOrNull()
+        }
+    }
+
     class Fonts : LynxFontFaceLoader.Loader() {
         override fun onLoadFontFace(context: LynxContext, type: FontFace.TYPE, src: String): Typeface? {
             val asset = fontAsset(src) ?: return super.onLoadFontFace(context, type, src)

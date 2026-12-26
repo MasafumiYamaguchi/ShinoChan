@@ -42,6 +42,7 @@ const page = ({ nonce, config, head, body, theme }) =>
 <link rel="stylesheet" href="/desk/tokens.css">
 <style>${fontFaces('/desk/fonts/')}</style>
 <link rel="stylesheet" href="/desk/shell.css">
+<link rel="stylesheet" href="/desk/room.css">
 ${head}
 <body class="theme-${theme}">${body}
 <script type="application/json" id="config">${json(config)}</script>

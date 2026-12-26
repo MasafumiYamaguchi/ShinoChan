@@ -47,7 +47,13 @@ const door = createDoor({ trial: true, log: () => {} });
 // What reached the door: never bodies.
 let givenUp = null;
 const reached = [];
+// The room's screens asked for, and how many of them ended.
+const rooms = { asked: 0, ended: 0 };
 door.server.prependListener('request', (req, res) => {
+  if (req.url === '/v1/room/screen') {
+    rooms.asked++;
+    res.on('close', () => rooms.ended++);
+  }
   res.on('close', () => {
     if (req.url.endsWith('after=99'))
       givenUp = { answered: res.writableFinished };
@@ -496,6 +502,145 @@ try {
   );
   await shot(app, 'self-off');
   await tap(page, '戻る');
+  await box(page).waitFor();
+
+  step('her room');
+  await send('roomwork');
+  await until(
+    () => page.getByText('部屋で作業中').count(),
+    'work in her room, under her name',
+    40_000,
+  );
+  await shot(app, 'room-work');
+  const screen = page.locator('.room-screen');
+  // The canvas's own pixels: how many are not black, and a sum that says when they change.
+  const seen = () =>
+    screen.evaluate((c) => {
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let lit = 0;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const v = data[i] + data[i + 1] + data[i + 2];
+        if (v > 30) lit++;
+        sum = (sum + v * ((i % 9973) + 1)) % 2147483647;
+      }
+      return { lit, sum, zoom: c.dataset.zoom };
+    });
+  const live = () =>
+    until(async () => (await seen()).lit > 1000, 'the room on screen');
+  const watching = () => rooms.asked - rooms.ended;
+  await tap(page, '部屋で作業中');
+  await live();
+  const first = await seen();
+  await until(async () => (await seen()).sum !== first.sum, 'it moves');
+  assert.equal(watching(), 1);
+  // The page beneath is inert, and the keys are the layer's.
+  assert.ok(await page.locator('lynx-view').evaluate((v) => v.inert));
+  assert.equal(
+    await page.evaluate(() => document.activeElement.className),
+    'room-back',
+  );
+  await shot(app, 'room');
+
+  step('zoom, drag, double click');
+  const area = await screen.boundingBox();
+  const middle = [area.x + area.width / 2, area.y + area.height / 2];
+  await page.mouse.move(...middle);
+  await page.mouse.wheel(0, -600);
+  await until(async () => Number((await seen()).zoom) > 2, 'zoomed in');
+  const zoomed = await seen();
+  assert.ok(zoomed.lit > first.lit * 1.5, 'the picture fills more');
+  await shot(app, 'room-zoom');
+  await page.mouse.down();
+  await page.mouse.move(middle[0] + 4000, middle[1], { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  // Dragged far: still no gap at the left.
+  assert.ok(
+    await screen.evaluate((c) => {
+      const at = c.getContext('2d').getImageData(1, c.height / 2, 1, 1).data;
+      return at[0] + at[1] + at[2] > 30;
+    }),
+    'the drag is clamped',
+  );
+  await page.mouse.dblclick(...middle);
+  await until(async () => (await seen()).zoom === '1.00', 'fitted again');
+
+  step('minimised: let go; back: asked again');
+  await app.main.run('electron.BrowserWindow.getAllWindows()[0].minimize()');
+  await until(() => watching() === 0, 'closed while minimised', 3_000);
+  await app.main.run('electron.BrowserWindow.getAllWindows()[0].restore()');
+  await until(() => watching() === 1, 'open again');
+  await live();
+
+  step('Escape closes the room and nothing else');
+  await page.keyboard.press('Escape');
+  await screen.waitFor({ state: 'detached' });
+  await until(() => watching() === 0, 'closed at the PC', 3_000);
+  assert.equal(await page.locator('lynx-view').evaluate((v) => v.inert), false);
+  await tap(page, 'メニュー');
+  await page.getByText('設定', { exact: true }).first().click();
+  await says(page, '再接続');
+  const openByModule = () =>
+    page.evaluate(async () => {
+      const { key } = JSON.parse(document.getElementById('config').textContent);
+      await fetch('/desk/api/ShinoRoom/open', {
+        method: 'POST',
+        headers: { 'x-desk-key': key },
+        body: '["light"]',
+      });
+    });
+  await openByModule();
+  await live();
+  await page.keyboard.press('Escape');
+  await screen.waitFor({ state: 'detached' });
+  await page.waitForTimeout(800);
+  assert.ok(await page.getByText('再接続').count(), 'still on the settings');
+  await page.keyboard.press('Escape');
+  await box(page).waitFor();
+
+  step('from the menu; errors, 再試行, ×');
+  const peek = async () => {
+    await tap(page, 'メニュー');
+    await tap(page, 'しのの部屋');
+  };
+  // Said while the layer is up: the page's own door to the PC.
+  const say = (text) =>
+    page.evaluate(async (said) => {
+      await fetch('/v1/turns', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ clientTurnId: `room-${said}`, text: said }),
+      });
+    }, text);
+  await send('roombusy');
+  await page.waitForTimeout(2500);
+  await tap(page, 'メニュー');
+  await says(page, 'しのの部屋');
+  await shot(app, 'room-drawer');
+  await tap(page, 'しのの部屋');
+  await says(page, 'ほかの画面で開いています（429）');
+  await shot(app, 'room-busy');
+  await page.getByRole('button', { name: '戻る' }).last().click();
+  await screen.waitFor({ state: 'detached' });
+  await send('room');
+  await page.waitForTimeout(2500);
+  await peek();
+  await live();
+  // A drop while watching: one try by itself, then the button.
+  const before = rooms.asked;
+  await say('roomlost');
+  await says(page, '部屋につながりません（room_unreachable）');
+  assert.equal(rooms.asked, before + 1, 'tried once by itself');
+  assert.equal(watching(), 0);
+  await shot(app, 'room-lost');
+  await say('room');
+  await page.waitForTimeout(2500);
+  await page.getByText('再試行').click();
+  await live();
+  await page.getByRole('button', { name: '戻る' }).last().click();
+  await screen.waitFor({ state: 'detached' });
+  await until(() => watching() === 0, 'closed by ×', 3_000);
   await box(page).waitFor();
 
   step('a wide window');

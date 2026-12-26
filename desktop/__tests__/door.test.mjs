@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +13,7 @@ import {
   presses,
   RETRY_MS,
   routeOf,
+  sendTo,
 } from '../door.mjs';
 import { createKeep } from '../keep.mjs';
 import { orientationOf, textFile, upright, within } from '../pick.mjs';
@@ -117,6 +119,49 @@ test('a 401 says which token the PC does not know; no answer is a 502', async ()
   expect(removed).toEqual(['real']);
   expect((await ask(fakeSend(new Error('x')).send)).status).toBe(502);
 });
+
+// A stream with no length that never ends by itself, as the room's screen.
+for (const [how, stop] of [
+  ['an abort', (given) => given.abort()],
+  ['its body given up', (_, body) => body.destroy()],
+])
+  test(`a stream goes on piece by piece, and ${how} closes the PC's side`, async () => {
+    let closed;
+    let more;
+    const gone = new Promise((r) => {
+      closed = r;
+    });
+    const server = createServer((_, res) => {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.write('one');
+      more = () => res.write('two');
+      res.on('close', () => closed(res.writableFinished));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const given = new AbortController();
+    const answer = await forward(
+      {
+        method: 'GET',
+        url: at('/v1/room/screen'),
+        headers: new Headers(),
+        signal: given.signal,
+      },
+      {
+        send: sendTo(server.address().port),
+        token: () => 'real',
+        onRemoved: () => {},
+      },
+    );
+    answer.body.on('error', () => {});
+    const next = () => new Promise((r) => answer.body.once('data', r));
+    // Before the end, which never comes.
+    expect(String(await next())).toBe('one');
+    more();
+    expect(String(await next())).toBe('two');
+    stop(given, answer.body);
+    expect(await gone).toBe(false);
+    server.close();
+  });
 
 test('every press carries the confirm mark, as SendDoor does', async () => {
   const { send, asked } = fakeSend([200, { status: 'done' }]);

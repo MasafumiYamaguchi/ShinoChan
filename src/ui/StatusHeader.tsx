@@ -1,10 +1,12 @@
 import { useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
+import { roomHost } from '../native/room.js';
 import { useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { isHere, presenceLine } from '../state/words.js';
+import { useTheme } from '../theme/store.js';
 import { Avatar } from './Avatar.js';
 import { IconButton } from './IconButton.js';
 import styles from './StatusHeader.module.css';
@@ -23,7 +25,20 @@ export function StatusHeader() {
   const line = presenceLine(link, thinking, unwell);
   // What she is on, only where she would otherwise just be online.
   const going = line === 'オンライン' ? doing : null;
-  const words = going ? `${going.title}を進めています` : line;
+  // Work in her room, where no errand is named: a tap looks in.
+  const inRoom = useLink((s) => s.room?.working === true);
+  const theme = useTheme((s) => s.theme);
+  const peek = line === 'オンライン' && !doing && inRoom;
+  const words = going
+    ? `${going.title}を進めています`
+    : peek
+      ? '部屋で作業中'
+      : line;
+  const press = going
+    ? () => nav(`/self/${going.id}`)
+    : peek
+      ? () => roomHost.open(theme)
+      : undefined;
   return (
     <TopBar
       left={
@@ -37,10 +52,10 @@ export function StatusHeader() {
       <view
         {...probe('top.who')}
         className={styles.who}
-        accessibility-element={going ? true : undefined}
-        accessibility-label={going ? words : undefined}
-        accessibility-traits={going ? 'button' : undefined}
-        bindtap={going ? () => nav(`/self/${going.id}`) : undefined}
+        accessibility-element={press ? true : undefined}
+        accessibility-label={press ? words : undefined}
+        accessibility-traits={press ? 'button' : undefined}
+        bindtap={press}
       >
         <Avatar size={28} mark={isHere(link, unwell) ? 'here' : 'away'} />
         <view className={styles.words}>

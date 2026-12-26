@@ -197,6 +197,14 @@ async function main() {
     'ShinoHold/answer': (id, answer, hash) => press.hold(id, answer, hash),
     'ShinoHold/batch': (answer, items) => press.holdBatch(answer, items),
     'ShinoJob/press': (id, what) => press.job(id, what),
+    'ShinoRoom/open': (of) => {
+      tell(`room('${of === 'dark' ? 'dark' : 'light'}')`);
+      return [];
+    },
+    'ShinoRoom/close': () => {
+      tell('roomClose()');
+      return [];
+    },
   };
 
   // --- Every request of the window -------------------------------------------------------
