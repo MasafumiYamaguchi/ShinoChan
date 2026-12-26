@@ -1,3 +1,9 @@
+.all {
+  flex: 1;
+  width: 100%;
+  flex-direction: column;
+}
+
 .foot {
   flex-direction: column;
   padding: 0 var(--space-4);

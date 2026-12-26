@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,8 +36,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         drawUnderBars()
 
-        val back = Back(ask = { id -> send("shinoBack", id) }, leave = { moveTaskToBack(true) })
-        onBackPressedDispatcher.addCallback(this) { back.pressed() }
+        val back = Back(ask = { id, left -> send("shinoBack", id, left) }, leave = { moveTaskToBack(true) })
+        onBackPressedDispatcher.addCallback(this, back.gesture)
         // These get answers from another screen, and must say so before onStart.
         ear = Ear(this) { type, round, value ->
             if (value == null) send("shinoEar", type, round) else send("shinoEar", type, round, value)

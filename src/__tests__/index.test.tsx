@@ -56,6 +56,20 @@ const tapLabel = async (label: string) => {
   });
 };
 
+test('a finger to the right over the conversation opens the menu', async () => {
+  useLink.setState({ status: 'linked' });
+  renderAt('/');
+  const over = document.querySelector('[accessibility-label="メニュー"]');
+  expect(over).not.toBeNull();
+  const go = (x: number) => ({ touches: [{ pageX: x, pageY: 300 }] });
+  await act(async () => {
+    fireEvent.touchstart(over as Element, { ...go(40), bubbles: true });
+    fireEvent.touchmove(over as Element, { ...go(60), bubbles: true });
+    fireEvent.touchmove(over as Element, { ...go(160), bubbles: true });
+  });
+  expect(useUi.getState().drawer).toBe(true);
+});
+
 // The sheet unmounts after its main-thread leave animation, which does not run
 // here: check that picking asks it to close.
 test('picking an option selects it and closes the sheet', async () => {

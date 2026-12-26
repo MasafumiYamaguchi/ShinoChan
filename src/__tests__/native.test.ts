@@ -101,6 +101,22 @@ test('back: the last handler is asked first, and the host gets one answer', () =
   expect(host.answerBack).toHaveBeenCalledTimes(2);
 });
 
+test('back: a handler is told when it came from the left edge', () => {
+  inHost({
+    ShinoHost: { listenBack: rs.fn(), answerBack: rs.fn(), setBars: rs.fn() },
+  });
+  const seen: boolean[] = [];
+  const off = onBack((left) => {
+    seen.push(left);
+    return true;
+  });
+  emit('shinoBack', 1, true);
+  emit('shinoBack', 2, false);
+  emit('shinoBack', 3);
+  off();
+  expect(seen).toEqual([true, false, false]);
+});
+
 test('the page hears when the app leaves the screen and comes back', () => {
   inHost({});
   const seen: boolean[] = [];

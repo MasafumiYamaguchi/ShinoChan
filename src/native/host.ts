@@ -68,19 +68,21 @@ type HostModule = {
 };
 const hostModule = () => nativeModule<HostModule>('ShinoHost');
 
-const backHandlers: (() => boolean)[] = [];
+// left: the finger came in from the left edge. Known from Android 14 on; false before.
+type OnBack = (left: boolean) => boolean;
+const backHandlers: OnBack[] = [];
 let stopBack: (() => void) | null = null;
 
 // The phone's back gesture. The handler added last is asked first, and returns whether it
 // did something; when none did, the app goes to the background. Returns how to stop.
-export function onBack(handler: () => boolean): () => void {
+export function onBack(handler: OnBack): () => void {
   backHandlers.push(handler);
   const host = hostModule();
   if (host && !stopBack) {
-    stopBack = listen('shinoBack', (id) => {
+    stopBack = listen('shinoBack', (id, left) => {
       let handled = false;
       try {
-        handled = [...backHandlers].reverse().some((h) => h());
+        handled = [...backHandlers].reverse().some((h) => h(left === true));
       } finally {
         host.answerBack(id as number, handled);
       }

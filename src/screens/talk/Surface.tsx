@@ -58,6 +58,7 @@ import {
 import type { ColorToken } from '../../theme/colors.js';
 import { Icon } from '../../ui/Icon.js';
 import type { IconName } from '../../ui/icons.js';
+import { ownSwipe } from '../../ui/swipeRight.js';
 import { writeInputSoon } from '../../ui/writeInput.js';
 import styles from './Surface.module.css';
 import { ChartView, TimerView } from './SurfaceExt.js';
@@ -282,7 +283,11 @@ function node(ctx: Ctx, id: unknown, at: At): ReactNode | null {
       );
     case 'List':
       return c.direction === 'horizontal' ? (
-        <scroll-view scroll-orientation="horizontal" className={styles.hlist}>
+        <scroll-view
+          scroll-orientation="horizontal"
+          className={styles.hlist}
+          {...ownSwipe}
+        >
           <view className={styles.hlistInner}>
             {children(ctx, c, inner).map((child, i) => (
               <view
@@ -828,7 +833,7 @@ function Slider({ ctx, c, at }: { ctx: Ctx; c: Component; at: At }) {
   const shown = Math.round(now * 100) / 100;
   const label = labelText(ctx, c, at);
   return (
-    <view className={styles.fieldBox}>
+    <view className={styles.fieldBox} {...ownSwipe}>
       <view className={styles.sliderTop}>
         <text className={styles.label}>{label}</text>
         <text className={styles.sliderValue}>{String(shown)}</text>
