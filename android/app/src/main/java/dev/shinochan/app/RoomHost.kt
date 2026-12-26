@@ -122,7 +122,7 @@ class RoomHost(
         val strip = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             addView(shut, LinearLayout.LayoutParams(dp(44), dp(44)))
             addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(44) })
         }
