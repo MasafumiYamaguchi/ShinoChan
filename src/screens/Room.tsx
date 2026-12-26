@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import type { RoomPicture } from '../native/room.js';
 import { AddSheet } from '../overlays/AddSheet.js';
+import { useHold } from '../state/hold.js';
 import { useLink } from '../state/link.js';
 import { useSurfaces } from '../state/surfaces.js';
 import { useUi } from '../state/ui.js';
@@ -16,9 +17,10 @@ import { useBack } from '../ui/useBack.js';
 import { useKeyboardHeight } from '../ui/useKeyboardHeight.js';
 import styles from './Room.module.css';
 import { RoomLine } from './room/Bubbles.js';
-import { LINES, LINES_TYPING, linesOf } from './room/lines.js';
+import { LINES, LINES_FEW, linesOf, waitingHold } from './room/lines.js';
 import { DockNotice } from './talk/DockNotice.js';
-import { useItems } from './talk/Thread.js';
+import { HoldCardsView } from './talk/HoldCard.js';
+import { type Item, useItems } from './talk/Thread.js';
 
 // From this width on the picture stands in the middle, the conversation in a column.
 const WIDE = 760;
@@ -35,11 +37,18 @@ export function Room() {
   // Changed by 再試行: the element connects anew.
   const [attempt, setAttempt] = useState(0);
   const wide = stage.width >= WIDE;
+  const { items } = useItems();
+  const waiting = useHold((s) => waitingHold(items, s.entries));
 
   // The link ended, or the PC offers the room no more.
   useEffect(() => {
     if (gone) nav('/', { replace: true });
   }, [gone]);
+
+  // She waits for a yes: it is not missed for the conversation being put away.
+  useEffect(() => {
+    if (waiting) useUi.setState({ roomTalk: true });
+  }, [waiting]);
 
   return (
     <>
@@ -80,7 +89,7 @@ export function Room() {
             />
           )}
         </view>
-        {talk ? <Talking stage={stage} wide={wide} /> : null}
+        {talk ? <Talking items={items} stage={stage} wide={wide} /> : null}
       </Screen>
       <AddSheet />
     </>
@@ -128,9 +137,18 @@ function NoPicture({
 }
 
 // The conversation: the newest lines and the message box, at the bottom.
-function Talking({ stage, wide }: { stage: Stage; wide: boolean }) {
+function Talking({
+  items,
+  stage,
+  wide,
+}: {
+  items: Item[];
+  stage: Stage;
+  wide: boolean;
+}) {
   const nav = useNavigate();
-  const { items } = useItems();
+  const holds = useHold((s) => s.entries);
+  const waiting = waitingHold(items, holds);
   const cards = useSurfaces((s) => s.cards);
   const keyboard = useKeyboardHeight();
   const lift = useDockLift();
@@ -140,7 +158,8 @@ function Talking({ stage, wide }: { stage: Stage; wide: boolean }) {
   const lines = linesOf(
     items,
     (id) => cards.find((c) => c.id === id)?.name,
-    keyboard > 0 ? LINES_TYPING : LINES,
+    holds,
+    keyboard > 0 || waiting ? LINES_FEW : LINES,
   );
   // What is left of the room above the box.
   const room = Math.max(0, stage.height - DOCK_BOTTOM - foot - lift);
@@ -172,6 +191,7 @@ function Talking({ stage, wide }: { stage: Stage; wide: boolean }) {
           className={styles.touch}
           bindlayoutchange={(e) => setFoot(e.detail.height)}
         >
+          {waiting ? <HoldCardsView ids={[waiting]} over /> : null}
           <DockNotice empty={false} />
           <Composer />
         </view>

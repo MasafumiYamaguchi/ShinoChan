@@ -1,4 +1,4 @@
-import { memo } from '@lynx-js/react';
+import { memo, useEffect, useRef } from '@lynx-js/react';
 
 import {
   answerHold,
@@ -15,6 +15,10 @@ import styles from './AppCard.module.css';
 // own title and lines for each one, and 承認 / やめる; the same kind together, with 「N 件を
 // すべて承認」 / 「すべてやめる」. After an answer the PC's line stands in its place. Nothing
 // else is written on it: what it says is the PC's.
+
+// Over the message box one card comes in another's place: a second press meant for the one
+// before must not answer it. As long as the trust screen's own wait.
+const ARM_MS = 700;
 
 const Button = ({
   label,
@@ -40,25 +44,55 @@ const Button = ({
   </view>
 );
 
-function Item({ entry, first }: { entry: HoldEntry; first: boolean }) {
+function Item({
+  entry,
+  first,
+  over,
+}: {
+  entry: HoldEntry;
+  first: boolean;
+  over: boolean;
+}) {
   const { phase, says } = entry;
   const done = phase === 'done' || phase === 'declined';
   const working = phase === 'working';
+  const armed = useRef(!over);
+  useEffect(() => {
+    if (armed.current) return;
+    const at = setTimeout(() => {
+      armed.current = true;
+    }, ARM_MS);
+    return () => clearTimeout(at);
+  }, []);
+  const answer = (say: 'yes' | 'no') => {
+    if (armed.current) void answerHold(entry.id, say);
+  };
+  const lines = (
+    <view className={styles.lines}>
+      {entry.lines.map((l, i) => (
+        // The PC's lines, in its order (two can be the same words).
+        <text key={i} className={styles.lineText}>
+          {l}
+        </text>
+      ))}
+    </view>
+  );
   return (
     <view className={first ? styles.blockFirst : styles.block}>
       <view className={styles.head}>
         <Icon name={done ? 'check' : 'shield'} size="sm" color="accent" />
         <view className={styles.words}>
           <text className={styles.title}>{entry.title}</text>
-          {done ? null : (
-            <view className={styles.lines}>
-              {entry.lines.map((l, i) => (
-                // The PC's lines, in its order (two can be the same words).
-                <text key={i} className={styles.lineText}>
-                  {l}
-                </text>
-              ))}
-            </view>
+          {done ? null : over ? (
+            // The buttons stay in sight below long ones.
+            <scroll-view
+              scroll-orientation="vertical"
+              className={styles.linesOver}
+            >
+              {lines}
+            </scroll-view>
+          ) : (
+            lines
           )}
           {says ? <text className={styles.sub}>{says}</text> : null}
         </view>
@@ -69,14 +103,14 @@ function Item({ entry, first }: { entry: HoldEntry; first: boolean }) {
             primary
             label="承認"
             working={working}
-            onTap={() => void answerHold(entry.id, 'yes')}
+            onTap={() => answer('yes')}
           />
           {working ? null : (
             <view className={styles.half}>
               <Button
                 label="やめる"
                 working={false}
-                onTap={() => void answerHold(entry.id, 'no')}
+                onTap={() => answer('no')}
               />
             </view>
           )}
@@ -90,9 +124,11 @@ function Item({ entry, first }: { entry: HoldEntry; first: boolean }) {
 const Group = memo(function Group({
   ids,
   wide,
+  over,
 }: {
   ids: string[];
   wide: boolean;
+  over: boolean;
 }) {
   const entries = useHold((s) => s.entries);
   const shown = ids
@@ -107,7 +143,9 @@ const Group = memo(function Group({
   const all = open.length >= 2 && !some;
   const ids2 = open.map((e) => e.id);
   return (
-    <view className={wide ? styles.rowWide : styles.row}>
+    <view
+      className={over ? styles.rowOver : wide ? styles.rowWide : styles.row}
+    >
       <view className={styles.card}>
         {all ? (
           <view className={styles.acts}>
@@ -127,27 +165,34 @@ const Group = memo(function Group({
           </view>
         ) : null}
         {shown.map((e, i) => (
-          <Item key={e.id} entry={e} first={i === 0 && !all} />
+          <Item key={e.id} entry={e} first={i === 0 && !all} over={over} />
         ))}
       </view>
     </view>
   );
 });
 
-// Under a reply (or a notice): its holds, one card for each kind. In the list (wide), the
-// same.
+// Under a reply (or a notice): its holds, one card for each kind. In the list (wide) and
+// over the message box of her room (over), the same.
 export const HoldCardsView = memo(function HoldCardsView({
   ids,
   wide = false,
+  over = false,
 }: {
   ids: string[];
   wide?: boolean;
+  over?: boolean;
 }) {
   const entries = useHold((s) => s.entries);
   return (
     <view className={styles.stack}>
       {groupHolds(ids, entries).map((g) => (
-        <Group key={`${g.kind}-${g.ids[0]}`} ids={g.ids} wide={wide} />
+        <Group
+          key={`${g.kind}-${g.ids[0]}`}
+          ids={g.ids}
+          wide={wide}
+          over={over}
+        />
       ))}
     </view>
   );

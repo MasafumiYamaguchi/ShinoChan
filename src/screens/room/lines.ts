@@ -1,6 +1,7 @@
 // The lines over her room's picture, made of the conversation's own items (Thread.tsx).
 // Words are bubbles; anything bigger is one short line that goes to the conversation.
 
+import { askable, type HoldEntry } from '../../state/hold.js';
 import { NOTICE_TAG, noticeText } from '../../state/notices.js';
 import { NOTE, noteOf } from '../talk/Messages.js';
 import type { Item } from '../talk/Thread.js';
@@ -10,17 +11,37 @@ export type Line =
   // The reply that is arriving: it reads its own words.
   | { id: string; who: 'shino'; kind: 'arriving' };
 
-// So many at most; fewer while the keyboard is up.
+// So many at most; fewer while the keyboard is up, or something waits for a yes.
 export const LINES = 6;
-export const LINES_TYPING = 2;
+export const LINES_FEW = 2;
+
+type Holds = Record<string, HoldEntry>;
+
+// Waiting for her yes, or being answered.
+const waits = (e: HoldEntry | undefined) =>
+  askable(e) || e?.phase === 'working';
+
+// The one 承認待ち that stands over the message box, with its buttons: the first that waits
+// of the newest. One at a time, so that the picture stays in sight.
+export function waitingHold(items: Item[], holds: Holds) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const m = items[i];
+    if (m?.role !== 'hold') continue;
+    const id = m.holdIds.find((id) => waits(holds[id]));
+    if (id) return id;
+  }
+  return null;
+}
 
 // The newest `max` lines, oldest first. appName: the app's name of a card.
 export function linesOf(
   items: Item[],
   appName: (cardId: string) => string | undefined,
+  holds: Holds,
   max: number,
 ): Line[] {
   const lines: Line[] = [];
+  const waiting = waitingHold(items, holds);
   const words = (id: string, who: 'me' | 'shino', text: string) =>
     lines.push({ id, who, kind: 'words', text });
   const short = (id: string, who: 'me' | 'shino', text: string) =>
@@ -61,7 +82,14 @@ export function linesOf(
         short(m.id, 'shino', '取り消し');
         break;
       case 'hold':
-        short(m.id, 'shino', '承認待ち');
+        // What became of each; others that still wait, in a word.
+        for (const id of m.holdIds) {
+          const e = holds[id];
+          if (id === waiting) continue;
+          if (waits(e)) short(`${m.id}-${id}`, 'shino', '承認待ち');
+          // Where the button was: a second press on it goes nowhere.
+          else if (e?.says) words(`${m.id}-${id}`, 'shino', e.says);
+        }
         break;
       case 'jobs':
         short(m.id, 'shino', '仕事');

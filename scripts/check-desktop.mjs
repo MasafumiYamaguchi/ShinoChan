@@ -624,6 +624,19 @@ try {
   await tap(page, '会話を表示');
   await box(page).waitFor();
 
+  step('what waits for a yes, answered over the picture');
+  await send('holdone');
+  await page.locator('[accessibility-label="承認"]').waitFor();
+  await says(page, '予定を変えます');
+  await shot(app, 'room-hold');
+  // Its buttons answer only a while after they came.
+  await page.waitForTimeout(800);
+  await tap(page, '承認');
+  await page.getByText('予定を変えました').first().waitFor();
+  assert.equal(await page.getByText('予定を変えます').count(), 0);
+  await shot(app, 'room-held');
+  assert.equal(watching(), 1);
+
   step('minimised: let go; back: asked again');
   await app.main.run('electron.BrowserWindow.getAllWindows()[0].minimize()');
   await until(() => watching() === 0, 'closed while minimised', 3_000);

@@ -8,9 +8,10 @@ import { MemoryRouter } from 'react-router';
 
 import { App } from '../App';
 import { canHeader, type Notice, openDoor } from '../door/client';
-import { isLong, type Line, linesOf } from '../screens/room/lines';
+import { isLong, type Line, linesOf, waitingHold } from '../screens/room/lines';
 import type { Item } from '../screens/talk/Thread';
 import { type Mine, useChat } from '../state/chat';
+import { type HoldEntry, resetHold, UNSUPPORTED, useHold } from '../state/hold';
 import {
   checkNow,
   currentDoor,
@@ -83,6 +84,7 @@ afterEach(() => {
   useChat.setState(useChat.getInitialState(), true);
   useNotices.setState(useNotices.getInitialState(), true);
   useSurfaces.setState(useSurfaces.getInitialState(), true);
+  resetHold();
   useTheme.setState(useTheme.getInitialState(), true);
   useUi.setState(useUi.getInitialState(), true);
   lynx.fetch = realFetch;
@@ -359,6 +361,87 @@ test('a bigger thing is one short line, and goes to the conversation', async () 
   expect(element()).toBeNull();
 });
 
+const held = (id: string, more: Partial<HoldEntry> = {}): HoldEntry => ({
+  id,
+  kind: 'room_start',
+  title: '作業部屋で始めます',
+  lines: ['プロジェクト: hello'],
+  hash: 'x',
+  expires: Date.now() + 60_000,
+  phase: 'ready',
+  says: null,
+  stale: false,
+  ...more,
+});
+
+// As the PC names one.
+const HOLD = `${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
+
+test('what waits for a yes stands over the box with its buttons, then says what came of it', async () => {
+  const { queryByText } = await enter();
+  await talked([hers('a', '始めますね。')]);
+  await tap('会話を非表示');
+  await act(async () => {
+    useHold.setState({ entries: { [HOLD]: held(HOLD) } });
+    useSurfaces.setState({
+      holds: [{ id: 'hold-h1', turnId: 't-a', anchor: 'a', holdId: HOLD }],
+    });
+  });
+  await settle();
+  // Put away, the conversation comes out for it.
+  expect(queryByText('作業部屋で始めます')).toBeInTheDocument();
+  expect(queryByText('プロジェクト: hello')).toBeInTheDocument();
+  expect(labelled('承認')).toBeTruthy();
+  expect(labelled('やめる')).toBeTruthy();
+  // Pressed too soon (a second press for the card before it): nothing.
+  await tap('承認');
+  expect(useHold.getState().entries[HOLD]?.says).toBeNull();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 750)));
+  await tap('承認');
+  // Here is no host to ask; the card says so and can be pressed again.
+  expect(useHold.getState().entries[HOLD]?.says).toBe(UNSUPPORTED);
+  expect(labelled('承認')).toBeTruthy();
+  // And can be put away again.
+  await tap('会話を非表示');
+  expect(labelled('承認')).toBeNull();
+  await tap('会話を表示');
+
+  await act(async () =>
+    useHold.setState({
+      entries: { [HOLD]: held(HOLD, { phase: 'done', says: '始めました。' }) },
+    }),
+  );
+  await settle();
+  expect(labelled('承認')).toBeNull();
+  expect(queryByText('始めました。')).toBeInTheDocument();
+});
+
+test('one that waits is a card, of the newest; the others are one line each', () => {
+  const items: Item[] = [
+    { id: 'a', role: 'hold', holdIds: ['h1'] },
+    { id: 'b', role: 'hold', holdIds: ['h2', 'h3'] },
+    { id: 'c', role: 'hold', holdIds: ['h4'] },
+  ];
+  const holds = {
+    h1: held('h1'),
+    h2: held('h2'),
+    h3: held('h3', { phase: 'declined', says: 'やめました。' }),
+    h4: held('h4', { expires: 1 }),
+  };
+  expect(waitingHold(items, holds)).toBe('h2');
+  const text = (l: Line) => (l.kind === 'arriving' ? '' : l.text);
+  expect(linesOf(items, () => '', holds, 9).map(text)).toEqual([
+    '承認待ち',
+    'やめました。',
+  ]);
+  holds.h2 = held('h2', { phase: 'done', says: '始めました。' });
+  expect(waitingHold(items, holds)).toBe('h1');
+  expect(linesOf(items, () => '', holds, 9).map(text)).toEqual([
+    '始めました。',
+    'やめました。',
+  ]);
+});
+
 test('the lines: words, and short ones for the rest', () => {
   const notice = (kind: Notice['kind'], text: string | null) =>
     ({
@@ -384,7 +467,9 @@ test('the lines: words, and short ones for the rest', () => {
   ];
   const said = (l: Line) =>
     `${l.who} ${l.kind}${l.kind === 'arriving' ? '' : ` ${l.text}`}`;
-  expect(linesOf(items, () => '家計簿', 99).map(said)).toEqual([
+  expect(
+    linesOf(items, () => '家計簿', { h: held('h') }, 99).map(said),
+  ).toEqual([
     'me short 写真',
     'me words 見て',
     'me words 送って',
@@ -394,14 +479,13 @@ test('the lines: words, and short ones for the rest', () => {
     'shino short 画面',
     'shino short 家計簿',
     'shino short 取り消し',
-    'shino short 承認待ち',
     'shino short 仕事',
     'shino short 費用',
     'shino short リマインダー：薬の時間です',
     'shino words 見えました。',
     'shino arriving',
   ]);
-  expect(linesOf(items, () => undefined, 2).map(said)).toEqual([
+  expect(linesOf(items, () => undefined, {}, 2).map(said)).toEqual([
     'shino words 見えました。',
     'shino arriving',
   ]);

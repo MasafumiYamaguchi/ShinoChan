@@ -74,6 +74,19 @@
   padding: 0 var(--space-4) var(--space-3) var(--space-4);
 }
 
+/* Over the message box of her room. */
+.rowOver {
+  width: 100%;
+  flex-direction: row;
+  padding: 0 var(--space-3) 8px;
+}
+
+/* About four lines, and the start of the next. */
+.linesOver {
+  width: 100%;
+  max-height: 92px;
+}
+
 .block {
   flex-direction: column;
   padding-top: 12px;
