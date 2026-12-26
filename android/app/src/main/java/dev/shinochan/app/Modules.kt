@@ -189,21 +189,8 @@ class TrustModule(context: Context, param: Any?) : LynxModule(context, param) {
     override fun destroy() = host.pageGone(page)
 }
 
-// 「しのの部屋」 (RoomHost.kt): the page only opens and closes it; the host connects and draws.
-class RoomModule(context: Context, param: Any?) : LynxModule(context, param) {
-    private val host = param as RoomHost
-
-    private val page = host.newPage()
-
-    @LynxMethod
-    fun open(theme: String) = host.open(page, theme)
-
-    @LynxMethod
-    fun close() = host.pageGone(page)
-
-    // The page went away (a reload): the view goes with it.
-    override fun destroy() = host.pageGone(page)
-}
+// Only the mark that this host has <shino-room> (RoomElement.kt): the page then says can.room.
+class RoomModule(context: Context) : LynxModule(context)
 
 // The press of 「取り消す」 / 「戻す」 (R3): the page says which record, and the host asks the PC
 // itself, with the confirm mark (SendDoor.undo, the only door that sets it). The PC's status and

@@ -86,9 +86,10 @@ const within = (v, low, high) => Math.min(high, Math.max(low, v));
 
 /**
  * Where the picture is in a box of CSS pixels, its shape kept. view: {zoom, x, y}; box and
- * picture: {w, h}. A side that fits is centred; a longer one never leaves a gap.
+ * picture: {w, h}. A side that fits is centred (up and down: at the top, where `top`); a
+ * longer one never leaves a gap.
  */
-export function place(view, box, picture) {
+export function place(view, box, picture, top = false) {
   const zoom = within(view.zoom, 1, MAX_ZOOM);
   const scale = Math.min(box.w / picture.w, box.h / picture.h) * zoom;
   const w = picture.w * scale;
@@ -96,20 +97,21 @@ export function place(view, box, picture) {
   return {
     zoom,
     x: w <= box.w ? (box.w - w) / 2 : within(view.x, box.w - w, 0),
-    y: h <= box.h ? (box.h - h) / 2 : within(view.y, box.h - h, 0),
+    y: h > box.h ? within(view.y, box.h - h, 0) : top ? 0 : (box.h - h) / 2,
     w,
     h,
   };
 }
 
 /** Zooms by factor, the point of the picture under (px, py) staying there. */
-export function zoomAt(view, factor, px, py, box, picture) {
-  const was = place(view, box, picture);
+export function zoomAt(view, factor, px, py, box, picture, top = false) {
+  const was = place(view, box, picture, top);
   const zoom = within(was.zoom * factor, 1, MAX_ZOOM);
   const by = zoom / was.zoom;
   return place(
     { zoom, x: px - (px - was.x) * by, y: py - (py - was.y) * by },
     box,
     picture,
+    top,
   );
 }

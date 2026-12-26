@@ -17,6 +17,7 @@ import { Holds } from './screens/Holds.js';
 import { DayScreen } from './screens/history/Day.js';
 import { Search } from './screens/history/Search.js';
 import { Jobs } from './screens/Jobs.js';
+import { Room } from './screens/Room.js';
 import { Self } from './screens/Self.js';
 import { SelfThread } from './screens/SelfThread.js';
 import { Sends } from './screens/Sends.js';
@@ -45,6 +46,7 @@ export function App() {
         <Route path="/undos" element={<Undos />} />
         <Route path="/holds" element={<Holds />} />
         <Route path="/jobs" element={<Jobs />} />
+        <Route path="/room" element={<Room />} />
         <Route path="/self" element={<Self />} />
         <Route path="/self/:id" element={<SelfThread />} />
         <Route path="/cost" element={<Cost />} />

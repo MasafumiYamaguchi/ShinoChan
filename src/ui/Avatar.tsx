@@ -4,7 +4,7 @@ import { SHINO_ICON, SHINO_ICON_SMALL } from './art.js';
 import { Icon } from './Icon.js';
 
 type Props = {
-  size?: 28 | 40 | 88;
+  size?: 24 | 28 | 40 | 88;
   // The mark at the edge: here (filled), away (hollow), asleep (a moon, on the 88px one).
   mark?: 'here' | 'away' | 'asleep';
   // 'me': the user's own avatar (their initial on surface-sunk).

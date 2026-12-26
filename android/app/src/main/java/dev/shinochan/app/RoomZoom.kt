@@ -13,13 +13,16 @@ class RoomZoom {
     var zoom = 1f
         private set
 
+    // A picture shorter than the view lies at its top, not in its middle.
+    var alignTop = false
+
     // View pixels per picture pixel.
     val scale: Float
         get() = if (ready) minOf(viewW / imageW, viewH / imageH) * zoom else 0f
 
     // The picture's top left, in view pixels.
     val left: Float get() = viewW / 2 - centerX * scale
-    val top: Float get() = viewH / 2 - centerY * scale
+    val top: Float get() = if (alignTop && imageH * scale <= viewH) 0f else viewH / 2 - centerY * scale
 
     val ready: Boolean get() = viewW > 0 && viewH > 0 && imageW > 0 && imageH > 0
 
@@ -46,8 +49,8 @@ class RoomZoom {
     fun zoomTo(next: Float, fx: Float, fy: Float) {
         if (!ready) return
         val before = scale
-        val x = centerX + (fx - viewW / 2) / before
-        val y = centerY + (fy - viewH / 2) / before
+        val x = (fx - left) / before
+        val y = (fy - top) / before
         zoom = next.coerceIn(MIN, MAX)
         centerX = x - (fx - viewW / 2) / scale
         centerY = y - (fy - viewH / 2) / scale
@@ -64,7 +67,7 @@ class RoomZoom {
 
     fun doubleTap(x: Float, y: Float) = zoomTo(if (zoom > 1.01f) MIN else TAP, x, y)
 
-    // Smaller than the view: in its middle. Larger: no gap at an edge.
+    // Smaller than the view: in its middle (or at its top, `top`). Larger: no gap at an edge.
     private fun clamp() {
         if (!ready) return
         centerX = hold(centerX, imageW, viewW / scale)

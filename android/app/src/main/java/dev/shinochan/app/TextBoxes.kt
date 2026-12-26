@@ -30,8 +30,10 @@ object TextBoxes {
         },
     )
 
+    // For any native view of ours under the page's things (also <shino-room>). Only the first
+    // finger is asked about: one that lands later does not end the gesture.
     @SuppressLint("ClickableViewAccessibility") // It only ever takes a touch away.
-    private fun guard(box: LynxUI<*>) {
+    fun guard(box: LynxUI<*>) {
         var covered = false
         box.view.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) covered = isCovered(box, event)

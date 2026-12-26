@@ -4,7 +4,7 @@ import { Icon } from './Icon.js';
 import styles from './IconButton.module.css';
 import type { IconName } from './icons.js';
 
-type Variant = 'plain' | 'soft' | 'ink' | 'danger' | 'muted' | 'off';
+type Variant = 'plain' | 'soft' | 'ink' | 'danger' | 'muted' | 'off' | 'on';
 type Size = 'sm' | 'md' | 'lg';
 
 const ICON_COLOR: Record<Variant, ColorToken> = {
@@ -14,6 +14,7 @@ const ICON_COLOR: Record<Variant, ColorToken> = {
   danger: 'on-danger',
   muted: 'ink-muted',
   off: 'ink-muted',
+  on: 'ink',
 };
 
 type Props = {

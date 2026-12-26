@@ -50,6 +50,20 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
 | `trust.ts` | `available`・`open(kind, id)`・`drawn(ticket)`・`act(ticket, action)`・`close`・`listen`・`pending`・`onMessage`・`onOpen` | 信頼画面（`docs/connection.md` の「信頼画面」）。値を取るのも hash を確かめるのも枠の行を作るのもホストで、ページは `shinoTrust` の事象で受けて描く。ページが頼めるのは、開くたびの ticket での `act` だけ |
 | `apps.ts` | `canOpen`・`open(id, theme)`・`cancelOpen()`・`confirmRemind(text, at)`・`onSend`・`answerSend`・`onClosed` | 道具（`docs/connection.md` の「道具」）。`canOpen` は WebView（Chromium）が 110 以上のとき。開いた道具はページの上の overlay で、ページは道具の HTML もトークンも持たない |
 
+### 部屋の画面（`<shino-room>`、0.11.0）
+
+ホストが足す Lynx の部品（`RoomElement.kt`）。描くのは部屋の絵だけで、帯・会話・入力欄・失敗の言葉と［再試行］はページが描く。通信の形と失敗の言葉は `docs/connection.md` の「部屋を見る」。
+
+| | |
+|---|---|
+| `align` | `top`｜`center`。絵が画面より低いときの置き場 |
+| `attempt` | 数。変わったら接続を捨てて、つなぎ直す。最初の値ではつなぎ直さない |
+| `bindstate` | `{state, words?}`。`connecting`／`live`／`again`（前の絵を残してつなぎ直している）／`failed`（`words` が画面の言葉。絵は消す） |
+
+置かれたらつなぎ、外されたら切る。アプリが画面から出ると切り、戻るとつなぐ。上に乗ったページの部品に触れた指は、部屋を動かさない（入力欄と同じ当たりの判定、`TextBoxes.guard`）。`NativeModules.ShinoRoom` は、この部品があるという印で、中身は無い。信頼画面はページの別の道なので、開くと部品はページから外れる。
+
+prop の setter（`RoomUI$$PropsSetter`）は、Lynx の注釈処理を使わないので手で書いてある。prop を足すときは、ここにも足す。
+
 ### 道具の overlay
 
 `MainActivity` の `FrameLayout` に、`LynxView` の上へ `AppHost` が足す。1 度に 1 つ、閉じれば WebView を `destroy()`。上の帯（「しのの道具: <名前>」と ×）は WebView の外で、道具が何を描いても隠せない。戻る（`OnBackPressedCallback` を開いている間だけ有効にする。ページの戻るより先）で閉じる。activity は `adjustNothing` なので、overlay が IME とバーの insets を受けて下を空ける。道具からの送る頼みは JS の事象 `shinoAppSend`（番号・id・名前・版・文・data の JSON）でページへ行き、ページがターンを送って `answerSend` で答える（15 秒答えが無ければ `lost`）。閉じると `shinoAppClosed`（`closed`・`back`・`gone`・`other`・`page`・`flood`。`flood` は器からの電文が 1 秒に 150 を超えたとき（器はどの 1 秒にも 100 と、閉じるための 32 までしか通さない））。× と戻る（と別の道具を開くとき）は、帯ごとすぐ隠し、器に待っている保存を送らせてから（`flush`→`flushed`、150 ms まで）WebView を壊す。保存は PUT の本文ごとに答え、書けなかった本文の鍵はホストの写しで PC の値に戻す。答えを待つ送りは、閉じたときも 15 秒の `lost` のときも、送ったものとして数える。帯の名前の下に、送った文を「<名前>から: …」で 5 秒出す。開いている間は `LynxView` を読み上げから隠す。`cancelOpen()` は PC から取っている途中の開きをやめる（後から届いた答えは捨て、`open` は `cancelled` を返す）。
@@ -136,6 +150,7 @@ debug 版は `dev.shinochan.app.debug` という別のアプリで、release と
   - [ ] アプリが止まっているときに送信の通知をタップ: 信頼画面が出て、最近のアプリに ShinoChan が残る（`TrustRelay` は `taskAffinity=""` で、アプリの task の根にならない）。最近のアプリから戻しても、通知の信頼画面が開き直らない（`LAUNCHED_FROM_HISTORY` は合い札を出さない）。
 - 送る前の確認の画面（0.5.0）は、どこでも動かしていない（JVM の試験と、ページ・偽のサーバーの試験だけ）。偽のサーバーの `mail` で、通知から・一覧から開く、0.7 秒、送る・やめる・答えが無いときの送り直し、`mailbad` で何も出ないことを見る。
 - 道具の overlay・器・橋・リマインドの問いは、どこでも動かしていない（JVM と JS の試験だけ）。`docs/connection.md` の「道具の実機の確かめ」を流す。その一部の計装のテスト（`app/src/androidTest`、`connectedDebugAndroidTest`）は書いただけで、まだ流していない（ビルドもしていない: `androidx.test:runner` を取ってから）。
+- `<shino-room>`（0.11.0）は、release 版をエミュレーター（Android 12）で動かした: 絵が出る、二度押しの拡大と移動、吹き出しに触れた指、裏へ回って戻る、切断と再試行、信頼画面で切れて戻る。2 本指の拡大と、読み上げは見ていない。
 - 聞き取りそのもの。エミュレーターの認識器にはつながらず、`start()` は `failed` で終わった。`partial`・`final`・`level` が実際に来るところと、Android 13 以上でのモデルの確かめと取り寄せは見ていない。
 - Android 13 以上の、写真を選ぶ画面。
 - HTTPS（Tailscale Serve 越し）。エミュレーターからは `127.0.0.1` の HTTP だけ。

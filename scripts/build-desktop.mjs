@@ -56,7 +56,6 @@ for (const name of [
   'shell.css',
   'room.js',
   'room-core.js',
-  'room.css',
 ])
   copyFileSync(join(ROOT, 'desktop', 'web', name), join(WEB, name));
 copyFileSync(

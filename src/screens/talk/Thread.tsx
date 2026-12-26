@@ -30,7 +30,7 @@ import { SurfaceView } from './Surface.js';
 import styles from './Thread.module.css';
 import { UndoCardView } from './UndoCard.js';
 
-type Item =
+export type Item =
   | Message
   | { id: string; role: 'streaming' }
   | { id: string; role: 'date'; at: number }
@@ -54,7 +54,7 @@ type Placed = {
 // A new time is shown after a pause this long.
 const NEW_TIME_MS = 60 * 60_000;
 
-function itemsOf(
+export function itemsOf(
   messages: Message[],
   notices: Notice[],
   streamingId: string | null,
@@ -178,20 +178,10 @@ const placed = (key: string): Placed[] =>
       })
     : [];
 
-// onNotice: a notice was pressed (to forget it). onApps: to the tool box (an app's notice
-// or card). onSends: to the mails before they go (a mail's notice).
-export function Thread({
-  onNotice,
-  onApps,
-  onSends,
-}: {
-  onNotice?: (pressed: Pressed) => void;
-  onApps?: () => void;
-  onSends?: () => void;
-} = {}) {
+// What the conversation is made of now, here and over her room's screen.
+export function useItems() {
   const messages = useChat((s) => s.messages);
   const notices = useNotices((s) => s.list);
-  const open = useNotices((s) => s.open);
   // Her cell appears with the dots or the first words, not when the turn is taken.
   const streamingId = useChat((s) =>
     s.streaming &&
@@ -218,7 +208,6 @@ export function Thread({
       .join(','),
   );
   const gone = goneKey ? goneKey.split(',') : [];
-  const list = useRef<ListRef>(null);
   const items = itemsOf(
     messages,
     notices,
@@ -227,6 +216,23 @@ export function Thread({
     answering,
     gone,
   );
+  return { items, messages, notices, surfaceKey };
+}
+
+// onNotice: a notice was pressed (to forget it). onApps: to the tool box (an app's notice
+// or card). onSends: to the mails before they go (a mail's notice).
+export function Thread({
+  onNotice,
+  onApps,
+  onSends,
+}: {
+  onNotice?: (pressed: Pressed) => void;
+  onApps?: () => void;
+  onSends?: () => void;
+} = {}) {
+  const { items, messages, notices, surfaceKey } = useItems();
+  const open = useNotices((s) => s.open);
+  const list = useRef<ListRef>(null);
   const count = items.length;
   // Probe names for the layout probe (dev builds): me0, ai0, me1, ai1… by kind.
   const seen = { me: 0, shino: 0 };

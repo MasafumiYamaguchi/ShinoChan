@@ -1,10 +1,16 @@
+import * as actualSheet from '@lynx-js/lynx-ui-sheet' with {
+  rstest: 'importActual',
+};
 import '@testing-library/jest-dom';
 import { act, fireEvent, render } from '@lynx-js/react/testing-library';
 import { afterEach, beforeEach, expect, rs, test } from '@rstest/core';
 import { MemoryRouter } from 'react-router';
 
 import { App } from '../App';
-import { canHeader, openDoor } from '../door/client';
+import { canHeader, type Notice, openDoor } from '../door/client';
+import { isLong, type Line, linesOf } from '../screens/room/lines';
+import type { Item } from '../screens/talk/Thread';
+import { type Mine, useChat } from '../state/chat';
 import {
   checkNow,
   currentDoor,
@@ -13,18 +19,33 @@ import {
   resetLink,
   useLink,
 } from '../state/link';
+import { useNotices } from '../state/notices';
+import { useSurfaces } from '../state/surfaces';
 import { useUi } from '../state/ui';
 import { useTheme } from '../theme/store';
 
-// Her room (「部屋を見る」): the can, the state, and the two ways in. The screen itself is the
-// host's (desktop/__tests__/room.test.mjs for the desktop's).
+// Her room (「部屋を見る」): the can, the state, the two ways in and the screen with the
+// conversation over it. The picture is the host's element (desktop/__tests__/room.test.mjs
+// for the desktop's reading of it).
 
 rs.mock('../ui/Icon', () => ({ Icon: () => null }));
+// The drawer's own motion ends after a test is over, on a thread the tests do not have:
+// here it is there or not.
+rs.mock('@lynx-js/lynx-ui-sheet', () => {
+  const Pass = ({ children }: { children?: unknown }) => children ?? null;
+  return {
+    ...actualSheet,
+    SheetRoot: ({ show, children }: { show: boolean; children?: unknown }) =>
+      show ? children : null,
+    SheetView: Pass,
+    SheetContent: Pass,
+    SheetBackdrop: () => null,
+    SheetHandle: () => null,
+  };
+});
 
 const realFetch = lynx.fetch;
 const realProps = lynx.__globalProps;
-const open = rs.fn();
-const close = rs.fn();
 let room: unknown;
 let doing: unknown;
 let presence: string;
@@ -37,7 +58,7 @@ const withHost = (module: boolean) => {
     safeAreaBottom: 0,
     theme: 'dark',
   } as typeof lynx.__globalProps;
-  rs.stubGlobal('NativeModules', module ? { ShinoRoom: { open, close } } : {});
+  rs.stubGlobal('NativeModules', module ? { ShinoRoom: {} } : {});
 };
 
 beforeEach(() => {
@@ -45,8 +66,6 @@ beforeEach(() => {
   room = { working: false };
   doing = undefined;
   presence = 'ready';
-  open.mockClear();
-  close.mockClear();
   lynx.fetch = (async (url: string) => {
     const path = url.replace(/^https?:\/\/[^/]+/, '');
     const [code, body] =
@@ -61,6 +80,9 @@ beforeEach(() => {
 
 afterEach(() => {
   resetLink();
+  useChat.setState(useChat.getInitialState(), true);
+  useNotices.setState(useNotices.getInitialState(), true);
+  useSurfaces.setState(useSurfaces.getInitialState(), true);
   useTheme.setState(useTheme.getInitialState(), true);
   useUi.setState(useUi.getInitialState(), true);
   lynx.fetch = realFetch;
@@ -130,23 +152,68 @@ test('the state: only {working: boolean} is a room', async () => {
   expect(useLink.getState().room).toBeNull();
 });
 
-test('a link that ends closes the screen', async () => {
-  withHost(true);
-  await linked();
-  await act(async () => forgetLink(currentDoor()));
-  expect(close).toHaveBeenCalledTimes(1);
-  expect(useLink.getState().room).toBeNull();
-});
+// Sent from the element or the page's own views to the page.
+const say = async (el: Element | null, name: string, detail: unknown) => {
+  expect(el).toBeTruthy();
+  await act(async () => {
+    el?.dispatchEvent(new CustomEvent(`bindEvent:${name}`, { detail }));
+  });
+  await settle();
+};
+const element = () => document.querySelector('shino-room');
+const picture = (state: string, words = '') =>
+  say(element(), 'state', { state, words });
+const size = (width: number, height = 600) =>
+  say(element()?.parentElement ?? null, 'layoutchange', { width, height });
+const keyboard = async (status: 'on' | 'off') => {
+  await act(async () => {
+    lynx
+      .getJSModule('GlobalEventEmitter')
+      .emit('keyboardstatuschanged', [status, status === 'on' ? 300 : 0]);
+  });
+  await settle();
+};
 
-test('the menu has the row while the PC offers the room; it opens it in the theme', async () => {
+const mine = (id: string, text: string, more: Partial<Mine> = {}): Mine => ({
+  id,
+  role: 'me',
+  text,
+  photo: null,
+  at: Date.now(),
+  turnId: `t-${id}`,
+  read: true,
+  note: null,
+  ...more,
+});
+const hers = (id: string, text: string) => ({
+  id,
+  role: 'shino' as const,
+  text,
+  at: Date.now(),
+  turnId: `t-${id}`,
+  stopped: false,
+});
+const talked = async (messages: ReturnType<typeof hers | typeof mine>[]) => {
+  await act(async () => useChat.setState({ messages }));
+  await settle();
+};
+
+const enter = async () => {
   withHost(true);
   await linked();
-  screen();
+  const made = screen();
   await act(async () => useUi.getState().setDrawer(true));
   await settle();
   await tap('しのの部屋');
-  expect(open).toHaveBeenCalledWith('dark');
+  return made;
+};
+
+test('the menu has the row while the PC offers the room', async () => {
+  await enter();
+  expect(element()).toBeTruthy();
   expect(useUi.getState().drawer).toBe(false);
+  await tap('戻る');
+  expect(element()).toBeNull();
 
   room = null;
   await again();
@@ -162,7 +229,8 @@ test('work there is said under her name, and an errand comes first', async () =>
   const { queryByText } = screen();
   await settle();
   await tap('部屋で作業中');
-  expect(open).toHaveBeenCalledWith('dark');
+  expect(element()).toBeTruthy();
+  await tap('戻る');
 
   doing = { id: 'a', title: '星', since: '2026-12-20T13:00:00.000Z' };
   await again();
@@ -174,4 +242,178 @@ test('work there is said under her name, and an errand comes first', async () =>
   await again();
   expect(queryByText('部屋で作業中')).not.toBeInTheDocument();
   expect(queryByText('オンライン')).toBeInTheDocument();
+});
+
+test('no room any more, or no link: back to the conversation', async () => {
+  await enter();
+  room = undefined;
+  await again();
+  expect(element()).toBeNull();
+
+  room = { working: false };
+  await again();
+  await act(async () => useUi.getState().setDrawer(true));
+  await settle();
+  await tap('しのの部屋');
+  await act(async () => forgetLink(currentDoor()));
+  await settle();
+  expect(element()).toBeNull();
+  expect(useLink.getState().room).toBeNull();
+});
+
+test('the element: where the picture stands, its words and 再試行', async () => {
+  const { queryByText } = await enter();
+  expect(element()?.getAttribute('align')).toBe('top');
+  expect(element()?.getAttribute('attempt')).toBe('0');
+  await size(900);
+  expect(element()?.getAttribute('align')).toBe('center');
+  await size(360);
+  expect(element()?.getAttribute('align')).toBe('top');
+
+  expect(queryByText('接続中…')).toBeInTheDocument();
+  await picture('live');
+  expect(queryByText('接続中…')).not.toBeInTheDocument();
+  await picture('again');
+  expect(queryByText('接続中…')).toBeInTheDocument();
+  await picture('failed', '部屋につながりません（room_unreachable）');
+  expect(
+    queryByText('部屋につながりません（room_unreachable）'),
+  ).toBeInTheDocument();
+  // She can still be talked to.
+  expect(document.querySelector('#composer')).toBeTruthy();
+  await tap('再試行');
+  expect(element()?.getAttribute('attempt')).toBe('1');
+  expect(queryByText('接続中…')).toBeInTheDocument();
+});
+
+test('the conversation is put away and out again, and stays as it was left', async () => {
+  const { queryByText } = await enter();
+  await talked([hers('a', 'おかえりなさい。')]);
+  expect(queryByText('おかえりなさい。')).toBeInTheDocument();
+  await tap('会話を非表示');
+  expect(queryByText('おかえりなさい。')).not.toBeInTheDocument();
+  expect(document.querySelector('#composer')).toBeNull();
+  await tap('戻る');
+  await act(async () => useUi.getState().setDrawer(true));
+  await settle();
+  await tap('しのの部屋');
+  expect(document.querySelector('#composer')).toBeNull();
+  await tap('会話を表示');
+  expect(document.querySelectorAll('#composer')).toHaveLength(1);
+});
+
+test('six lines over the picture, two while the keyboard is up', async () => {
+  const { queryByText } = await enter();
+  await talked([1, 2, 3, 4, 5, 6, 7].map((n) => hers(`h${n}`, `話${n}`)));
+  expect(queryByText('話1')).not.toBeInTheDocument();
+  for (const n of [2, 7]) expect(queryByText(`話${n}`)).toBeInTheDocument();
+  await keyboard('on');
+  expect(queryByText('話5')).not.toBeInTheDocument();
+  for (const n of [6, 7]) expect(queryByText(`話${n}`)).toBeInTheDocument();
+  await keyboard('off');
+  expect(queryByText('話2')).toBeInTheDocument();
+});
+
+test('a long text is cut, opened and closed; a short one is not', async () => {
+  const { queryByText } = await enter();
+  const long = 'あ'.repeat(80);
+  await talked([hers('a', 'はい。'), hers('b', long)]);
+  expect(queryByText(long)?.getAttribute('text-maxline')).toBe('3');
+  expect(queryByText('はい。')?.getAttribute('text-maxline')).toBe('-1');
+  expect(
+    document.querySelectorAll('[accessibility-label="もっと見る"]'),
+  ).toHaveLength(1);
+  await tap('もっと見る');
+  expect(queryByText(long)?.getAttribute('text-maxline')).toBe('-1');
+  await tap('閉じる');
+  expect(queryByText(long)?.getAttribute('text-maxline')).toBe('3');
+});
+
+test('she thinks, or the turn waits its place, where her reply will be', async () => {
+  const { queryByText } = await enter();
+  const streaming = {
+    id: 's',
+    turnId: 't',
+    full: '',
+    text: '',
+    thinking: true,
+    queued: null,
+  };
+  await act(async () => useChat.setState({ streaming, phase: 'answering' }));
+  await settle();
+  expect(labelled('考えています')).toBeTruthy();
+  expect(labelled('停止')).toBeTruthy();
+  await act(async () =>
+    useChat.setState({
+      streaming: { ...streaming, thinking: false, queued: 2 },
+    }),
+  );
+  await settle();
+  expect(queryByText('順番待ち（2 番目）')).toBeInTheDocument();
+});
+
+test('a bigger thing is one short line, and goes to the conversation', async () => {
+  await enter();
+  await talked([mine('a', '', { photo: { data: null, width: 1, height: 1 } })]);
+  await tap('写真');
+  expect(element()).toBeNull();
+});
+
+test('the lines: words, and short ones for the rest', () => {
+  const notice = (kind: Notice['kind'], text: string | null) =>
+    ({
+      id: `n-${kind}`,
+      role: 'notice',
+      at: 0,
+      notice: { kind, text } as Notice,
+    }) satisfies Item;
+  const items: Item[] = [
+    { id: 'd', role: 'date', at: 0 },
+    mine('a', '見て', { photo: { data: null, width: 1, height: 1 } }),
+    mine('b', '送って', { note: 'failed', cause: 'turn' }),
+    { ...hers('c', 'はい。'), stopped: true },
+    { id: 'ui', role: 'surface', surfaceId: 's' },
+    { id: 'card', role: 'app', cardId: 'k' },
+    { id: 'u', role: 'undo', undoId: 'u' },
+    { id: 'h', role: 'hold', holdIds: ['h'] },
+    { id: 'j', role: 'jobs', ids: ['j'] },
+    { id: 'y', role: 'cost', noticeId: 'y', stop: {} as never },
+    notice('reminder', '薬の時間です'),
+    notice('reply', '見えました。'),
+    { id: 's', role: 'streaming' },
+  ];
+  const said = (l: Line) =>
+    `${l.who} ${l.kind}${l.kind === 'arriving' ? '' : ` ${l.text}`}`;
+  expect(linesOf(items, () => '家計簿', 99).map(said)).toEqual([
+    'me short 写真',
+    'me words 見て',
+    'me words 送って',
+    'me short 応答の生成に失敗しました（done: failed）',
+    'shino words はい。',
+    'shino short 停止しました',
+    'shino short 画面',
+    'shino short 家計簿',
+    'shino short 取り消し',
+    'shino short 承認待ち',
+    'shino short 仕事',
+    'shino short 費用',
+    'shino short リマインダー：薬の時間です',
+    'shino words 見えました。',
+    'shino arriving',
+  ]);
+  expect(linesOf(items, () => undefined, 2).map(said)).toEqual([
+    'shino words 見えました。',
+    'shino arriving',
+  ]);
+});
+
+test('long: more than three lines, a half-width character counting half', () => {
+  expect(isLong('あ'.repeat(54), 18)).toBe(false);
+  expect(isLong('あ'.repeat(55), 18)).toBe(true);
+  expect(isLong('a'.repeat(108), 18)).toBe(false);
+  expect(isLong('a'.repeat(109), 18)).toBe(true);
+  expect(isLong('ｱ'.repeat(108), 18)).toBe(false);
+  expect(isLong('一\n二\n三', 18)).toBe(false);
+  expect(isLong('一\n二\n三\n四', 18)).toBe(true);
+  expect(isLong('一\n\n\n四', 18)).toBe(true);
 });

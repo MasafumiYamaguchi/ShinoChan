@@ -71,6 +71,14 @@ test('the picture keeps its shape, centred, and is never dragged off', () => {
   expect([far.x, far.y]).toEqual([400 - 1600, 0]);
 });
 
+test('with height to spare it stands in the middle, or at the top', () => {
+  const view = { zoom: 1, x: 0, y: 0 };
+  expect(place(view, BOX, PICTURE, true).y).toBe(0);
+  expect(zoomAt(view, 1, 100, 300, BOX, PICTURE, true).y).toBe(0);
+  // Zoomed past the height there is none left: the top has no say.
+  expect(place({ zoom: 4, x: 0, y: -100 }, BOX, PICTURE, true).y).toBe(-100);
+});
+
 test('zoom holds the point under the pointer, from 1 to 6 times', () => {
   const one = place({ zoom: 1, x: 0, y: 0 }, BOX, PICTURE);
   const two = zoomAt(one, 4, 100, 300, BOX, PICTURE);

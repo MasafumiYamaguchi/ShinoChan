@@ -7,6 +7,8 @@ type UiState = {
   sheet: 'theme' | 'forget' | 'add' | 'app' | null;
   // A word about what was just done, above the message box; it goes by itself.
   said: string | null;
+  // The conversation over her room's screen is out; kept while the app is open.
+  roomTalk: boolean;
   setDrawer: (open: boolean) => void;
   setSheet: (sheet: UiState['sheet']) => void;
 };
@@ -15,6 +17,7 @@ export const useUi = create<UiState>((set) => ({
   drawer: false,
   sheet: null,
   said: null,
+  roomTalk: true,
   setDrawer: (drawer) => set({ drawer }),
   setSheet: (sheet) => set({ sheet }),
 }));

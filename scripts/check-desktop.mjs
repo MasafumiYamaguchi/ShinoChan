@@ -512,7 +512,8 @@ try {
     40_000,
   );
   await shot(app, 'room-work');
-  const screen = page.locator('.room-screen');
+  const element = page.locator('shino-room');
+  const screen = page.locator('shino-room canvas');
   // The canvas's own pixels: how many are not black, and a sum that says when they change.
   const seen = () =>
     screen.evaluate((c) => {
@@ -529,42 +530,99 @@ try {
   const live = () =>
     until(async () => (await seen()).lit > 1000, 'the room on screen');
   const watching = () => rooms.asked - rooms.ended;
+  // The alpha of the canvas's pixel at this share of its size.
+  const drawn = (fx, fy) =>
+    screen.evaluate(
+      (c, [x, y]) =>
+        c
+          .getContext('2d')
+          .getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1)
+          .data[3] > 0,
+      [fx, fy],
+    );
+  const widthOf = async () =>
+    Math.round((await page.locator('lynx-view').boundingBox()).width);
   await tap(page, '部屋で作業中');
   await live();
   const first = await seen();
   await until(async () => (await seen()).sum !== first.sum, 'it moves');
   assert.equal(watching(), 1);
-  // The page beneath is inert, and the keys are the layer's.
-  assert.ok(await page.locator('lynx-view').evaluate((v) => v.inert));
-  assert.equal(
-    await page.evaluate(() => document.activeElement.className),
-    'room-back',
-  );
+  // A narrow window: the picture stands at the top.
+  assert.equal(await element.getAttribute('align'), 'top');
+  assert.ok(await drawn(0.5, 0.01), 'drawn from the top');
+  assert.ok(!(await drawn(0.5, 0.99)), 'room to spare below');
   await shot(app, 'room');
 
   step('zoom, drag, double click');
   const area = await screen.boundingBox();
-  const middle = [area.x + area.width / 2, area.y + area.height / 2];
-  await page.mouse.move(...middle);
+  const high = [area.x + area.width / 2, area.y + 80];
+  await page.mouse.move(...high);
   await page.mouse.wheel(0, -600);
   await until(async () => Number((await seen()).zoom) > 2, 'zoomed in');
   const zoomed = await seen();
   assert.ok(zoomed.lit > first.lit * 1.5, 'the picture fills more');
   await shot(app, 'room-zoom');
   await page.mouse.down();
-  await page.mouse.move(middle[0] + 4000, middle[1], { steps: 5 });
+  await page.mouse.move(high[0] + 4000, high[1], { steps: 5 });
   await page.mouse.up();
   await page.waitForTimeout(300);
   // Dragged far: still no gap at the left.
   assert.ok(
     await screen.evaluate((c) => {
-      const at = c.getContext('2d').getImageData(1, c.height / 2, 1, 1).data;
+      const at = c.getContext('2d').getImageData(1, c.height / 4, 1, 1).data;
       return at[0] + at[1] + at[2] > 30;
     }),
     'the drag is clamped',
   );
-  await page.mouse.dblclick(...middle);
+  await page.mouse.dblclick(...high);
   await until(async () => (await seen()).zoom === '1.00', 'fitted again');
+
+  step('talking while watching');
+  const asked = rooms.asked;
+  await send('long');
+  await until(
+    () => page.locator('[accessibility-label="もっと見る"]').count(),
+    'a long reply over the picture, cut',
+    40_000,
+  );
+  await page.waitForTimeout(2500);
+  await shot(app, 'room-long');
+  // What is on the page over the picture does not move the room.
+  const more = page.locator('[accessibility-label="もっと見る"]').last();
+  const bubble = await more.boundingBox();
+  const message = await box(page).boundingBox();
+  for (const on of [bubble, message]) {
+    await page.mouse.move(on.x + 4, on.y + on.height / 2);
+    await page.mouse.wheel(0, -600);
+    await page.waitForTimeout(300);
+    assert.equal((await seen()).zoom, '1.00', 'the page kept the wheel');
+  }
+  // Beside the bubbles the pointer reaches the picture.
+  await page.mouse.move(area.x + area.width - 6, bubble.y);
+  await page.mouse.wheel(0, -300);
+  await until(async () => Number((await seen()).zoom) > 1, 'through the gap');
+  await page.mouse.dblclick(area.x + area.width - 6, bubble.y);
+  await until(async () => (await seen()).zoom === '1.00', 'fitted again');
+  await more.click();
+  await page.locator('[accessibility-label="閉じる"]').waitFor();
+  await shot(app, 'room-long-open');
+  await tap(page, '閉じる');
+  await more.waitFor();
+  await send('wait 30');
+  await page.locator('[accessibility-label="考えています"]').waitFor();
+  await shot(app, 'room-thinking');
+  await tap(page, '停止');
+  await page.locator('[accessibility-label="送信、無効"]').waitFor();
+  // One connection all along.
+  assert.equal(rooms.asked, asked);
+  assert.equal(watching(), 1);
+
+  step('the conversation put away');
+  await tap(page, '会話を非表示');
+  await box(page).waitFor({ state: 'detached' });
+  await shot(app, 'room-hidden');
+  await tap(page, '会話を表示');
+  await box(page).waitFor();
 
   step('minimised: let go; back: asked again');
   await app.main.run('electron.BrowserWindow.getAllWindows()[0].minimize()');
@@ -573,46 +631,13 @@ try {
   await until(() => watching() === 1, 'open again');
   await live();
 
-  step('Escape closes the room and nothing else');
+  step('Escape goes back and lets go');
   await page.keyboard.press('Escape');
-  await screen.waitFor({ state: 'detached' });
+  await element.waitFor({ state: 'detached' });
   await until(() => watching() === 0, 'closed at the PC', 3_000);
-  assert.equal(await page.locator('lynx-view').evaluate((v) => v.inert), false);
-  await tap(page, 'メニュー');
-  await page.getByText('設定', { exact: true }).first().click();
-  await says(page, '再接続');
-  const openByModule = () =>
-    page.evaluate(async () => {
-      const { key } = JSON.parse(document.getElementById('config').textContent);
-      await fetch('/desk/api/ShinoRoom/open', {
-        method: 'POST',
-        headers: { 'x-desk-key': key },
-        body: '["light"]',
-      });
-    });
-  await openByModule();
-  await live();
-  await page.keyboard.press('Escape');
-  await screen.waitFor({ state: 'detached' });
-  await page.waitForTimeout(800);
-  assert.ok(await page.getByText('再接続').count(), 'still on the settings');
-  await page.keyboard.press('Escape');
   await box(page).waitFor();
 
-  step('from the menu; errors, 再試行, ×');
-  const peek = async () => {
-    await tap(page, 'メニュー');
-    await tap(page, 'しのの部屋');
-  };
-  // Said while the layer is up: the page's own door to the PC.
-  const say = (text) =>
-    page.evaluate(async (said) => {
-      await fetch('/v1/turns', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ clientTurnId: `room-${said}`, text: said }),
-      });
-    }, text);
+  step('from the menu; errors, talking without the picture, 再試行');
   await send('roombusy');
   await page.waitForTimeout(2500);
   await tap(page, 'メニュー');
@@ -621,27 +646,50 @@ try {
   await tap(page, 'しのの部屋');
   await says(page, 'ほかの画面で開いています（429）');
   await shot(app, 'room-busy');
-  await page.getByRole('button', { name: '戻る' }).last().click();
-  await screen.waitFor({ state: 'detached' });
+  const before = turns();
   await send('room');
+  await until(() => turns() === before + 1, 'sent with no picture');
   await page.waitForTimeout(2500);
-  await peek();
+  await tap(page, '再試行');
   await live();
   // A drop while watching: one try by itself, then the button.
-  const before = rooms.asked;
-  await say('roomlost');
+  const sofar = rooms.asked;
+  await send('roomlost');
   await says(page, '部屋につながりません（room_unreachable）');
-  assert.equal(rooms.asked, before + 1, 'tried once by itself');
+  assert.equal(rooms.asked, sofar + 1, 'tried once by itself');
   assert.equal(watching(), 0);
+  await page.waitForTimeout(2000);
   await shot(app, 'room-lost');
-  await say('room');
+  await send('room');
   await page.waitForTimeout(2500);
-  await page.getByText('再試行').click();
+  await tap(page, '再試行');
   await live();
-  await page.getByRole('button', { name: '戻る' }).last().click();
-  await screen.waitFor({ state: 'detached' });
-  await until(() => watching() === 0, 'closed by ×', 3_000);
-  await box(page).waitFor();
+
+  step('a wide window with the room, and after it');
+  await app.main.run(
+    'electron.BrowserWindow.getAllWindows()[0].setContentSize(1100, 760)',
+  );
+  await until(async () => (await widthOf()) === 1100, 'the whole window');
+  await until(
+    async () => (await element.getAttribute('align')) === 'center',
+    'in the middle',
+  );
+  await live();
+  // The column at the left.
+  assert.ok((await box(page).boundingBox()).x < 100);
+  assert.ok((await box(page).boundingBox()).width < 440);
+  await shot(app, 'room-wide');
+  await app.main.run("(electron.nativeTheme.themeSource = 'dark')");
+  await until(
+    () => page.evaluate(() => document.body.className === 'theme-dark'),
+    'the dark shell',
+  );
+  await shot(app, 'room-wide-dark');
+  await app.main.run("(electron.nativeTheme.themeSource = 'light')");
+  await tap(page, '戻る');
+  await element.waitFor({ state: 'detached' });
+  await until(() => watching() === 0, 'closed by 戻る', 3_000);
+  await until(async () => (await widthOf()) === 760, 'the page as before');
 
   step('a wide window');
   await app.main.run(

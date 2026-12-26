@@ -1,5 +1,7 @@
 package dev.shinochan.app
 
+import com.lynx.tasm.behavior.LynxProp
+import com.lynx.tasm.behavior.utils.PropsUpdater
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -167,6 +169,59 @@ class RoomZoomTest {
         assertEquals(1f, z.zoom)
     }
 
+    // A wide picture in a tall view, as on a phone held upright: shown at half the height.
+    private fun upright() = zoom(vw = 1000, vh = 2000, iw = 500, ih = 250).apply { alignTop = true }
+
+    @Test fun `aligned to the top, a picture shorter than the view lies there`() {
+        val z = upright()
+        assertEquals(listOf(2f, 0f, 0f), at(z))
+        z.pan(0f, 300f)
+        assertEquals(0f, z.top)
+        z.alignTop = false
+        assertEquals(listOf(2f, 0f, 750f), at(z))
+    }
+
+    @Test fun `zoomed in it fills as ever, and zoomed out it is back at the top`() {
+        val z = upright()
+        // Shorter still: it stays at the top, held across only.
+        z.zoomBy(2f, 250f, 100f)
+        assertEquals(listOf(4f, -250f, 0f), at(z))
+        // Taller than the view: the point under the finger holds, and no gap at an edge.
+        z.zoomBy(3f, 500f, 300f)
+        assertEquals(12f, z.scale)
+        assertEquals(500f, z.left + 187.5f * z.scale, 0.01f)
+        assertEquals(-600f, z.top, 0.01f)
+        z.pan(0f, 1e6f)
+        assertEquals(0f, z.top, 0.01f)
+        z.pan(0f, -1e6f)
+        assertEquals(-1000f, z.top, 0.01f)
+        z.zoomBy(0.001f, 500f, 1900f)
+        assertEquals(listOf(2f, 0f, 0f), at(z))
+    }
+
+    @Test fun `a double tap goes in from the top and back`() {
+        val z = upright()
+        z.doubleTap(600f, 200f)
+        assertEquals(2.5f, z.zoom)
+        assertEquals(0f, z.top)
+        assertEquals(600f, z.left + 300 * z.scale, 0.01f)
+        z.doubleTap(10f, 10f)
+        assertEquals(listOf(2f, 0f, 0f), at(z))
+    }
+
+    // The keyboard comes up: what was at the top must not jump to the bottom of the picture.
+    @Test fun `a view that grows too small for it shows its middle`() {
+        val z = upright()
+        z.zoomBy(2f, 500f, 100f)
+        z.view(1000, 400)
+        assertEquals(400f / 2, z.top + 125 * z.scale, 0.01f)
+    }
+
+    @Test fun `a picture as tall as the view or taller is as in the middle`() {
+        val z = zoom(vw = 2000, vh = 1000).apply { alignTop = true }
+        assertEquals(listOf(2f, 500f, 0f), at(z))
+    }
+
     @Test fun `nothing before there is a view and a picture`() {
         val z = RoomZoom()
         z.zoomBy(2f, 1f, 1f)
@@ -226,5 +281,19 @@ class RoomDoorTest {
             assertEquals(RoomDoor.Ended(RoomFault.AUTH, false), door.watch().run { })
         }
         assertEquals(RoomDoor.Ended(RoomFault.REMOVED, false), RoomDoor(OkHttpClient()) { null }.watch().run { })
+    }
+}
+
+// Lynx's own look-up of an element's prop setter, run on RoomUI.
+class RoomPropsTest {
+    @Test fun `Lynx finds the setter written for the room element`() {
+        val find = PropsUpdater::class.java.getDeclaredMethod("findLynxUISetter", Class::class.java)
+        find.isAccessible = true
+        assertEquals(`RoomUI$$PropsSetter`::class.java, find.invoke(null, RoomUI::class.java).javaClass)
+    }
+
+    @Test fun `the props have their names`() {
+        val named = RoomUI::class.java.declaredMethods.mapNotNull { it.getAnnotation(LynxProp::class.java)?.name }
+        assertEquals(listOf("align", "attempt"), named.sorted())
     }
 }

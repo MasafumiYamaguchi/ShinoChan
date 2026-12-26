@@ -1,6 +1,9 @@
-// The room's viewer of the desktop host (docs/desktop-host.md): a layer over the app's page
-// that reads GET /v1/room/screen and draws it on a canvas. It only watches. The request goes
-// as the page's own do: with the stand-in, which the main process swaps for the token.
+// The desktop host's <shino-room> (docs/desktop-host.md): her room's picture, which reads
+// GET /v1/room/screen and draws it on a canvas. It only watches; the bar, the conversation
+// and the words are the page's (src/screens/Room.tsx). Placed, it connects; removed or
+// minimised, it lets go. It says how things are in its `state` event: {state, words}. The
+// request goes as the page's own do: with the stand-in, which the main process swaps for the
+// token.
 import { createFrames, place, zoomAt } from './room-core.js';
 
 const SILENCE_MS = 25_000;
@@ -16,142 +19,119 @@ const ERRORS = {
   unauthorized: '接続が解除されました（401）',
 };
 
-const make = (tag, className, text) => {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text) node.textContent = text;
-  return node;
-};
+const STYLE = `
+:host { display: block; overflow: hidden; }
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active { cursor: grabbing; }
+`;
 
-/** view: the page beneath; focused(), focusBox(): the shell's. */
-export function createRoom({ view, focused, focusBox }) {
-  let layer = null; // everything of one opening
-  let hidden = false;
+let hidden = false;
+// The ones on the page.
+const placed = new Set();
 
-  function open(theme) {
-    if (layer) return;
-    const root = make('div', `room theme-${theme}`);
-    root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-modal', 'true');
-    root.setAttribute('aria-label', 'しのの部屋');
-    const bar = make('div', 'room-bar');
-    const shut = make('button', 'room-back');
-    shut.type = 'button';
-    shut.setAttribute('aria-label', '戻る');
-    // The page's own chevron-left (src/ui/icons.ts).
-    shut.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
-    bar.append(shut, make('h1', 'room-title', 'しのの部屋'));
-    const area = make('div', 'room-area');
-    const canvas = make('canvas', 'room-screen');
-    const panel = make('div', 'room-state');
-    panel.setAttribute('role', 'status');
-    const words = make('p', 'room-words');
-    const retry = make('button', 'room-retry', '再試行');
-    retry.type = 'button';
-    panel.append(words, retry);
-    area.append(canvas, panel);
-    root.append(bar, area);
+// Minimised or hidden: nothing is asked for; back again, it starts over.
+export function roomShown(on) {
+  hidden = !on;
+  for (const room of placed) room.shown(on);
+}
 
-    // back: the rects as they come; front: the last whole picture, the only one shown.
-    const back = document.createElement('canvas');
-    const front = document.createElement('canvas');
-    layer = {
-      root,
-      area,
-      canvas,
-      panel,
-      words,
-      retry,
-      back,
-      front,
-      picture: null,
-      dirty: [],
-      view: { zoom: 1, x: 0, y: 0 },
-      from: focused(),
-      stop: null,
-      silence: 0,
-      again: 0,
-      drawing: false,
-      resized: new ResizeObserver(() => draw()),
-    };
+/** onPlaced(true): one is on the page; (false): none is any more. */
+export function defineRoom(onPlaced) {
+  customElements.define(
+    'shino-room',
+    class extends HTMLElement {
+      static observedAttributes = ['align', 'attempt'];
 
-    shut.addEventListener('click', close);
-    retry.addEventListener('click', connect);
-    gestures(canvas);
-    view.inert = true;
-    document.body.append(root);
-    layer.resized.observe(area);
-    shut.focus();
-    if (!hidden) connect();
-  }
+      connectedCallback() {
+        this.room ??= createRoom(this);
+        placed.add(this.room);
+        onPlaced(true);
+        this.room.start();
+      }
 
-  function close() {
-    const l = layer;
-    if (!l) return;
-    drop();
-    layer = null;
-    l.resized.disconnect();
-    l.root.remove();
-    view.inert = false;
-    if (l.from?.isConnected && l.from !== document.body) l.from.focus();
-    else focusBox();
-  }
+      disconnectedCallback() {
+        this.room.stop();
+        placed.delete(this.room);
+        onPlaced(placed.size > 0);
+      }
 
-  // Minimised or hidden: nothing is asked for; back again, it starts over.
-  function shown(on) {
-    hidden = !on;
-    if (!layer) return;
-    if (on) connect();
-    else drop();
-  }
+      attributeChangedCallback(name, was, now) {
+        if (!this.isConnected || was === now) return;
+        if (name === 'attempt') this.room.again();
+        else this.room.draw();
+      }
+    },
+  );
+}
+
+function createRoom(host) {
+  const root = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = STYLE;
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', '部屋の画面');
+  root.append(style, canvas);
+
+  // back: the rects as they come; front: the last whole picture, the only one shown.
+  const l = {
+    back: document.createElement('canvas'),
+    front: document.createElement('canvas'),
+    picture: null,
+    dirty: [],
+    view: { zoom: 1, x: 0, y: 0 },
+    stop: null,
+    silence: 0,
+    again: 0,
+    drawing: false,
+  };
+  const resized = new ResizeObserver(() => draw());
 
   // Ends the connection there is, and the clocks.
   function drop() {
-    clearTimeout(layer.silence);
-    clearTimeout(layer.again);
-    layer.stop?.abort();
-    layer.stop = null;
+    clearTimeout(l.silence);
+    clearTimeout(l.again);
+    l.stop?.abort();
+    l.stop = null;
   }
 
-  // words: what is in the way, or '' when the picture is there.
-  function say(words, again = false) {
-    layer.panel.hidden = !words;
-    // Over the last picture the words stand on a surface of their own.
-    layer.panel.classList.toggle('over', layer.picture !== null);
-    layer.words.textContent = words;
-    layer.retry.hidden = !again;
-  }
+  const say = (state, words = '') =>
+    host.dispatchEvent(new CustomEvent('state', { detail: { state, words } }));
 
   function fail(words) {
     drop();
-    layer.picture = null;
+    l.picture = null;
     draw();
-    say(words, true);
-    layer.retry.focus();
+    say('failed', words);
   }
 
   async function connect() {
     drop();
-    const l = layer;
     const stop = new AbortController();
     l.stop = stop;
     l.dirty = [];
-    const mine = () => layer === l && l.stop === stop;
+    const mine = () => l.stop === stop;
     // A picture was there on this connection: a drop is worth one try by itself.
     let live = false;
     const lost = () => {
       if (!mine()) return;
       if (!live) return fail(LOST);
       drop();
-      say('接続中…');
+      say('again');
       l.again = setTimeout(connect, AGAIN_MS);
     };
     const hear = () => {
       clearTimeout(l.silence);
       l.silence = setTimeout(lost, SILENCE_MS);
     };
-    say('接続中…');
+    // Over a picture that is still there, it is one more try.
+    say(l.picture ? 'again' : 'connecting');
     hear();
     try {
       const answer = await fetch('/v1/room/screen', {
@@ -196,8 +176,9 @@ export function createRoom({ view, focused, focusBox }) {
             for (const [x, y, w, h] of l.dirty)
               to.drawImage(l.back, x, y, w, h, x, y, w, h);
             l.dirty = [];
+            // Said once: the page has nothing to do at each frame.
+            if (!live) say('live');
             live = true;
-            say('');
             draw();
           }
         }
@@ -209,7 +190,6 @@ export function createRoom({ view, focused, focusBox }) {
 
   // The first size, or another: the picture starts empty.
   function resize({ w, h }) {
-    const l = layer;
     if (l.picture?.w !== w || l.picture?.h !== h)
       l.view = { zoom: 1, x: 0, y: 0 };
     l.picture = { w, h };
@@ -220,58 +200,55 @@ export function createRoom({ view, focused, focusBox }) {
     l.dirty = [];
   }
 
-  const box = () => ({
-    w: layer.area.clientWidth,
-    h: layer.area.clientHeight,
-  });
+  const box = () => ({ w: host.clientWidth, h: host.clientHeight });
+  const top = () => host.getAttribute('align') === 'top';
 
   // At most once a screen's refresh, and only when something changed.
   function draw() {
-    if (!layer || layer.drawing) return;
-    layer.drawing = true;
-    const l = layer;
+    if (l.drawing) return;
+    l.drawing = true;
     requestAnimationFrame(() => {
       l.drawing = false;
-      if (layer !== l) return;
       const { w, h } = box();
       const dpr = window.devicePixelRatio || 1;
       const wide = Math.round(w * dpr);
       const high = Math.round(h * dpr);
-      if (l.canvas.width !== wide) l.canvas.width = wide;
-      if (l.canvas.height !== high) l.canvas.height = high;
-      const to = l.canvas.getContext('2d');
+      if (canvas.width !== wide) canvas.width = wide;
+      if (canvas.height !== high) canvas.height = high;
+      const to = canvas.getContext('2d');
       to.clearRect(0, 0, wide, high);
       if (!l.picture || !wide || !high) return;
-      const at = place(l.view, { w, h }, l.picture);
+      const at = place(l.view, { w, h }, l.picture, top());
       l.view = at;
-      l.canvas.dataset.zoom = at.zoom.toFixed(2);
+      canvas.dataset.zoom = at.zoom.toFixed(2);
       to.drawImage(l.front, at.x * dpr, at.y * dpr, at.w * dpr, at.h * dpr);
     });
   }
 
   // The new view, drawn when it moved.
   function move(next) {
-    const was = layer.view;
-    layer.view = next;
+    const was = l.view;
+    l.view = next;
     if (was.zoom !== next.zoom || was.x !== next.x || was.y !== next.y) draw();
   }
 
-  function gestures(canvas) {
+  function gestures() {
     let held = null;
     canvas.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
-        if (!layer?.picture) return;
+        if (!l.picture) return;
         const at = canvas.getBoundingClientRect();
         move(
           zoomAt(
-            layer.view,
+            l.view,
             Math.exp(-e.deltaY * 0.002),
             e.clientX - at.left,
             e.clientY - at.top,
             box(),
-            layer.picture,
+            l.picture,
+            top(),
           ),
         );
       },
@@ -283,8 +260,8 @@ export function createRoom({ view, focused, focusBox }) {
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!held || !layer?.picture) return;
-      const { view: at } = layer;
+      if (!held || !l.picture) return;
+      const { view: at } = l;
       move(
         place(
           {
@@ -293,7 +270,8 @@ export function createRoom({ view, focused, focusBox }) {
             y: at.y + e.clientY - held.y,
           },
           box(),
-          layer.picture,
+          l.picture,
+          top(),
         ),
       );
       held = { x: e.clientX, y: e.clientY };
@@ -303,10 +281,34 @@ export function createRoom({ view, focused, focusBox }) {
         held = null;
       });
     canvas.addEventListener('dblclick', () => {
-      if (layer?.picture)
-        move(place({ zoom: 1, x: 0, y: 0 }, box(), layer.picture));
+      if (l.picture)
+        move(place({ zoom: 1, x: 0, y: 0 }, box(), l.picture, top()));
     });
   }
 
-  return { open, close, shown, isOpen: () => layer !== null };
+  gestures();
+
+  return {
+    draw,
+    start() {
+      resized.observe(host);
+      draw();
+      if (!hidden) connect();
+    },
+    stop() {
+      resized.disconnect();
+      drop();
+    },
+    // 再試行: whatever there is goes.
+    again() {
+      drop();
+      l.picture = null;
+      draw();
+      if (!hidden) connect();
+    },
+    shown(on) {
+      if (on) connect();
+      else drop();
+    },
+  };
 }

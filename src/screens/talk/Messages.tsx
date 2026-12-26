@@ -21,7 +21,7 @@ import styles from './Messages.module.css';
 // The words are copied by holding them (text-selection), or with the button under her last
 // reply where our own host app gives the page a clipboard.
 
-const NOTE: Record<NonNullable<Mine['note']>, string> = {
+export const NOTE: Record<NonNullable<Mine['note']>, string> = {
   silent: '応答なし（silent）',
   failed: '送信に失敗しました',
   stopped: '停止しました',

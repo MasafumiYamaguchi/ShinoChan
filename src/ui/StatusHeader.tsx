@@ -1,12 +1,10 @@
 import { useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
-import { roomHost } from '../native/room.js';
 import { useChat } from '../state/chat.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { isHere, presenceLine } from '../state/words.js';
-import { useTheme } from '../theme/store.js';
 import { Avatar } from './Avatar.js';
 import { IconButton } from './IconButton.js';
 import styles from './StatusHeader.module.css';
@@ -27,7 +25,6 @@ export function StatusHeader() {
   const going = line === 'オンライン' ? doing : null;
   // Work in her room, where no errand is named: a tap looks in.
   const inRoom = useLink((s) => s.room?.working === true);
-  const theme = useTheme((s) => s.theme);
   const peek = line === 'オンライン' && !doing && inRoom;
   const words = going
     ? `${going.title}を進めています`
@@ -37,7 +34,7 @@ export function StatusHeader() {
   const press = going
     ? () => nav(`/self/${going.id}`)
     : peek
-      ? () => roomHost.open(theme)
+      ? () => nav('/room')
       : undefined;
   return (
     <TopBar

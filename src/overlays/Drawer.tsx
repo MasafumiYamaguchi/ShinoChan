@@ -9,13 +9,11 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { probe } from '../dev/probe.js';
 import { hostProps } from '../native/host.js';
-import { roomHost } from '../native/room.js';
 import { loadDays, useBook } from '../state/book.js';
 import { useInsets, useSheetScreen } from '../state/insets.js';
 import { useLink } from '../state/link.js';
 import { useUi } from '../state/ui.js';
 import { dayLabel, isHere } from '../state/words.js';
-import { useTheme } from '../theme/store.js';
 import { Avatar } from '../ui/Avatar.js';
 import { Blank } from '../ui/Blank.js';
 import { Icon } from '../ui/Icon.js';
@@ -39,7 +37,6 @@ export function Drawer() {
   const hasApps = useLink((s) => s.apps !== null);
   // The PC offers her room's screen.
   const hasRoom = useLink((s) => s.room !== null);
-  const theme = useTheme((s) => s.theme);
   const insets = useInsets();
   const nav = useNavigate();
   const { pathname } = useLocation();
@@ -115,10 +112,7 @@ export function Drawer() {
                 <NavRow
                   icon="monitor"
                   label="しのの部屋"
-                  onTap={() => {
-                    setOpen(false);
-                    roomHost.open(theme);
-                  }}
+                  onTap={() => go('/room')}
                 />
               ) : null}
               {linked ? (

@@ -17,8 +17,6 @@ class TrustHost(
     private val activity: ComponentActivity,
     private val door: SendDoor,
     private val apps: AppHost,
-    // Her room's screen is a box over the page too, and follows the apps' rules.
-    private val room: RoomHost,
     // A message for the page (JS event shinoTrust, one JSON string).
     toPage: (String) -> Unit,
     // A notification's trust screen, for the page to open (JS event shinoOpenTrust).
@@ -74,16 +72,12 @@ class TrustHost(
 
             override fun alive() = !activity.isDestroyed
 
-            override fun appsOpen() = apps.isOpen() || room.isOpen()
+            override fun appsOpen() = apps.isOpen()
 
-            override fun appsShut() {
-                apps.shut()
-                room.close()
-            }
+            override fun appsShut() = apps.shut()
 
             override fun appsBlocked(on: Boolean) {
                 apps.blocked = on
-                room.blocked = on
             }
 
             override fun secure() = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0

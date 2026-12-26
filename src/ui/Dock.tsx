@@ -28,17 +28,19 @@ export function useDockLift(): number {
 export function Dock({
   lift,
   onHeight,
+  className = '',
   children,
 }: {
   lift: number;
   // Its height now: the message box grows, and a notice comes and goes.
   onHeight?: (height: number) => void;
+  className?: string;
   children: ReactNode;
 }) {
   const { bottom } = useInsets();
   return (
     <view
-      className={styles.dock}
+      className={`${styles.dock} ${className}`}
       bindlayoutchange={(e) => onHeight?.(e.detail.height)}
       style={{
         bottom: `${DOCK_BOTTOM + bottom}px`,

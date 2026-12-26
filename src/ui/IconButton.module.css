@@ -34,6 +34,11 @@
   background-color: var(--ink);
 }
 
+/* A switch that is on. */
+.on {
+  background-color: var(--primary-soft);
+}
+
 .danger {
   background-color: var(--danger);
 }

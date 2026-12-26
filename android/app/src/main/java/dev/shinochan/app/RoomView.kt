@@ -54,6 +54,12 @@ class RoomView(context: Context) : View(context) {
         contentDescription = "部屋の画面"
     }
 
+    // Where a whole picture shorter than the view lies: at its top, or in its middle.
+    fun alignTop(on: Boolean) {
+        zoom.alignTop = on
+        invalidate()
+    }
+
     // A whole picture, copied. Any thread. wanted: asked under the lock, so that nothing of a
     // connection that was given up comes after clear().
     fun show(next: Bitmap, wanted: () -> Boolean) {
@@ -86,12 +92,16 @@ class RoomView(context: Context) : View(context) {
             if (!zoom.ready) return
             matrix.setScale(zoom.scale, zoom.scale)
             matrix.postTranslate(zoom.left, zoom.top)
+            // The page's own views do not all clip their children.
+            canvas.clipRect(0, 0, width, height)
             canvas.drawBitmap(shown, matrix, paint)
         }
     }
 
     @SuppressLint("ClickableViewAccessibility") // Nothing here is a click.
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // A drag is the room's, not a scroll of what the page has around it.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
         pinch.onTouchEvent(event)
         drag.onTouchEvent(event)
         return true

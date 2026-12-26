@@ -152,7 +152,7 @@ export const phoneCan = (): Can => ({
   ui: 'shino-1',
   // Her errands are drawn here; nothing of the host's is needed for them.
   self: 1,
-  // Her room's screen is the host's to draw: only where it has the module.
+  // Her room's picture is the host's to draw: only where it has the module.
   ...(roomHost.available ? { room: 1 } : {}),
   ...(apps.canOpen() ? { apps: 1 } : {}),
   ...(sends.available ? { sends: 1 } : {}),
@@ -238,8 +238,6 @@ export function forgetLink(of: Door | null) {
   watch++;
   door = null;
   ownTurn = false;
-  // Her room's screen over the page goes with the link.
-  roomHost.close();
   useLink.setState({
     status: 'removed',
     welcome: false,
